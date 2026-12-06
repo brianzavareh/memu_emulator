@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from studio import matcher, segment
+from studio import matcher, puzzle, segment
 from studio.macro_runner import MacroRunner, StopMacro
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -271,6 +271,47 @@ def put_macro(game: str, name: str, body: Dict[str, Any]):
 def delete_macro(game: str, name: str):
     (game_dir(game, "macros") / f"{safe(name)}.json").unlink(missing_ok=True)
     return {"ok": True}
+
+
+# ---- puzzles -----------------------------------------------------------------
+@app.get("/api/games/{game}/puzzle/config")
+def puzzle_config(game: str):
+    return puzzle.load_config(str(game_dir(game)))
+
+
+@app.put("/api/games/{game}/puzzle/config")
+def put_puzzle_config(game: str, body: Dict[str, Any]):
+    puzzle.save_config(str(game_dir(game)), {**puzzle.DEFAULT_CONFIG, **body})
+    return {"ok": True}
+
+
+class PuzzleReq(BaseModel):
+    screenshot: Optional[str] = None  # saved screenshot, or live when empty
+    vm: int = 0
+    board: Optional[Dict[str, Any]] = None
+
+
+@app.post("/api/games/{game}/puzzle/read")
+def puzzle_read(game: str, body: PuzzleReq):
+    img = read_image(game_dir(game, "screenshots") / safe(body.screenshot)) if body.screenshot else live_screen(body.vm)
+    try:
+        return {"board": puzzle.read_board(img, puzzle.load_config(str(game_dir(game)))),
+                "image": None if body.screenshot else b64_png(img)}
+    except (ValueError, RuntimeError, ImportError) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/games/{game}/puzzle/solve")
+def puzzle_solve(game: str, body: PuzzleReq):
+    if not body.board:
+        raise HTTPException(400, "Read the board first")
+    gdir = str(game_dir(game))
+    t = time.time()
+    try:
+        moves = puzzle.solve(body.board, puzzle.load_config(gdir), gdir)
+    except Exception as e:  # user solver code can raise anything
+        raise HTTPException(400, f"{type(e).__name__}: {e}")
+    return {"moves": moves, "ms": int((time.time() - t) * 1000)}
 
 
 # ---- running -----------------------------------------------------------------

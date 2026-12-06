@@ -4,6 +4,7 @@ import type { TemplateInfo } from './types'
 import CaptureView from './CaptureView'
 import TemplatesView from './TemplatesView'
 import MacrosView from './MacrosView'
+import PuzzleView from './PuzzleView'
 
 type Ctx = {
   game: string
@@ -16,7 +17,7 @@ type Ctx = {
 const StudioContext = createContext<Ctx>(null!)
 export const useStudio = () => useContext(StudioContext)
 
-const TABS = { capture: 'Capture', templates: 'Templates', macros: 'Macros' } as const
+const TABS = { capture: 'Capture', templates: 'Templates', macros: 'Macros', puzzle: 'Puzzle' } as const
 type Tab = keyof typeof TABS
 
 export default function App() {
@@ -88,6 +89,7 @@ export default function App() {
               {tab === 'capture' && <CaptureView key={game} />}
               {tab === 'templates' && <TemplatesView key={game} />}
               {tab === 'macros' && <MacrosView key={game} />}
+              {tab === 'puzzle' && <PuzzleView key={game} />}
             </>
           )}
         </main>
