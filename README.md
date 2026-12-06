@@ -91,6 +91,21 @@ android_emulator/
 └── QUICK_START_GAME_AUTOMATION.md  # Game automation quick start
 ```
 
+## Bot Studio (capture items + build macros)
+
+A local web app (React + TypeScript UI, FastAPI backend) to cut items out of screenshots and build farming macros.
+
+```bash
+pip install -r requirements.txt
+cd studio/frontend && npm install && npm run build && cd ../..   # once, needs Node.js
+python -m studio                                                  # opens http://127.0.0.1:8765
+```
+
+- **Capture**: grab a BlueStacks screenshot, select an item with Quick grab (GrabCut), Smart grab (Segment Anything, optional: `pip install ultralytics`), magic wand, lasso, polygon or brush, then save it. It is stored with a transparent background in `game_solutions/<game>/templates/`.
+- **Templates**: test whether an item is found (any size between the scale range) on a screenshot or the live screen.
+- **Macros**: build steps (tap, drag & drop, swipe, waits with random ranges, wait until, if/else, loops, retries…), saved as JSON in `game_solutions/<game>/macros/`, and run them with live logs.
+- UI development: `python -m studio --no-browser` and `npm run dev` in `studio/frontend`.
+
 ## Quick Start
 
 ### Basic Usage

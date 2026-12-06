@@ -4,3 +4,5 @@ opencv-python>=4.8.0
 boxdetect>=1.0.0
 scikit-learn>=1.0.0
 
+fastapi>=0.110
+uvicorn>=0.29
