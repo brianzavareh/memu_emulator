@@ -51,7 +51,8 @@ def test_start_and_stop_use_instance_name():
     with mock.patch.dict(os.environ, {"BLUESTACKS_CONF": path}), \
          mock.patch("android_controller.vm_manager.find_hd_player", return_value="HD-Player.exe"), \
          mock.patch.object(vm, "is_vm_running", return_value=False), \
-         mock.patch.object(vm, "_player_pids", side_effect=[[], [123], [], []]), \
+         mock.patch.object(vm, "_player_pids", side_effect=[[], [123]]), \
+         mock.patch.object(vm, "_alive", side_effect=[[123], [], [], []]), \
          mock.patch("android_controller.vm_manager.time.sleep"), \
          mock.patch("android_controller.vm_manager.subprocess") as sp:
         assert vm.start_vm(1)
