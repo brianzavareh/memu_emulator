@@ -112,12 +112,17 @@ class VMManager:
 
     def _player_pids(self, instance_name: str) -> List[int]:
         """PIDs of HD-Player.exe processes running the given instance."""
-        # GUESS: the instance's HD-Player.exe command line contains "--instance <name>"
-        # (true when launched from the Multi-Instance Manager or by start_vm).
+        # Windows usually hides HD-Player's command line from non-admin processes, so match the
+        # window title (the instance's display_name) and use "--instance <name>" only as a backup.
+        title = next((i["display_name"] for i in read_bluestacks_instances() if i["name"] == instance_name),
+                     instance_name).replace("'", "''")
         ps = (
-            "Get-CimInstance Win32_Process -Filter \"Name='HD-Player.exe'\" | "
+            "$t = @(Get-Process HD-Player -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.MainWindowTitle -eq '" + title + "' } | ForEach-Object { $_.Id }); "
+            "$c = @(Get-CimInstance Win32_Process -Filter \"Name='HD-Player.exe'\" | "
             "Where-Object { $_.CommandLine -match '--instance\\s+\"?" + instance_name + "\"?(\\s|$)' } | "
-            "ForEach-Object { $_.ProcessId }"
+            "ForEach-Object { $_.ProcessId }); "
+            "$t + $c | Sort-Object -Unique"
         )
         try:
             result = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
@@ -200,7 +205,7 @@ class VMManager:
             print(f"Error starting BlueStacks instance {name}: {e}")
             return False
 
-    def stop_vm(self, vm_index: int, timeout: int = 15) -> bool:
+    def stop_vm(self, vm_index: int, timeout: int = 30) -> bool:
         """
         Stop a BlueStacks instance by closing its HD-Player.exe window.
 
@@ -211,7 +216,8 @@ class VMManager:
         vm_index : int
             Index of the instance in bluestacks.conf.
         timeout : int, optional
-            Seconds to wait for a normal close before force-killing. Default is 15.
+            Seconds to wait for a normal close before force-killing. Default is 30
+            (BlueStacks can take ~20 s to shut down cleanly).
 
         Returns
         -------
@@ -224,13 +230,21 @@ class VMManager:
         pids = self._player_pids(name)
         for pid in pids:
             subprocess.run(["taskkill", "/PID", str(pid)], capture_output=True)
+        # Track the PIDs themselves: the window title disappears well before the process exits.
         deadline = time.time() + timeout
-        while pids and time.time() < deadline:
+        while self._alive(pids) and time.time() < deadline:
             time.sleep(1)
-            pids = self._player_pids(name)
-        for pid in pids:
+        for pid in self._alive(pids):
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
-        return not self._player_pids(name)
+        time.sleep(1)
+        return not self._alive(pids)
+
+    @staticmethod
+    def _alive(pids: List[int]) -> List[int]:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq HD-Player.exe", "/FO", "CSV", "/NH"],
+                             capture_output=True, text=True).stdout
+        running = {int(row.split('","')[1]) for row in out.splitlines() if row.count('","') >= 1}
+        return [p for p in pids if p in running]
 
     def delete_vm(self, vm_index: int) -> bool:
         """
