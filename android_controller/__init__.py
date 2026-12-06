@@ -11,6 +11,7 @@ from android_controller.adb_manager import ADBManager
 from android_controller.input_manager import InputManager
 from android_controller.image_utils import ImageProcessor
 from android_controller.coordinate_utils import CoordinateConverter
+from android_controller.bot import Bot
 
 __version__ = "2.0.0"
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "InputManager",
     "ImageProcessor",
     "CoordinateConverter",
+    "Bot",
 ]
 
