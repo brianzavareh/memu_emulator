@@ -89,11 +89,7 @@ class BlueStacksController:
 
     def start_vm(self, vm_index: int, connect_adb: bool = True) -> bool:
         """
-        Check if a BlueStacks instance is running and optionally connect via ADB.
-
-        Note: BlueStacks instances must be started manually through the
-        BlueStacks application. This method checks if the instance is running
-        and connects via ADB if requested.
+        Start a BlueStacks instance (HD-Player.exe --instance) and optionally connect via ADB.
 
         Parameters
         ----------
@@ -127,10 +123,7 @@ class BlueStacksController:
 
     def stop_vm(self, vm_index: int, disconnect_adb: bool = True) -> bool:
         """
-        Disconnect ADB from a BlueStacks instance.
-
-        Note: BlueStacks instances must be stopped manually through the
-        BlueStacks application. This method only disconnects ADB.
+        Disconnect ADB from a BlueStacks instance and close it.
 
         Parameters
         ----------
@@ -142,14 +135,14 @@ class BlueStacksController:
         Returns
         -------
         bool
-            True if ADB was disconnected successfully, False otherwise.
+            True if the instance was stopped, False otherwise.
         """
         if disconnect_adb:
             self.adb_manager.disconnect(vm_index, self.config.adb_port_base)
         
         if self.active_vm_index == vm_index:
             self.active_vm_index = None
-        return True
+        return self.vm_manager.stop_vm(vm_index)
 
     def delete_vm(self, vm_index: int, force_stop: bool = True) -> bool:
         """
@@ -172,7 +165,7 @@ class BlueStacksController:
             Always returns True (for compatibility).
         """
         if force_stop:
-            self.stop_vm(vm_index, disconnect_adb=True)
+            self.adb_manager.disconnect(vm_index, self.config.adb_port_base)
         
         if self.active_vm_index == vm_index:
             self.active_vm_index = None

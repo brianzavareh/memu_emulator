@@ -102,10 +102,8 @@ class ADBManager:
         int
             ADB port number for the instance.
         """
-        # BlueStacks typically uses 5555 for the first instance
-        if vm_index == 0:
-            return base_port
-        return base_port + vm_index
+        from android_controller.config import resolve_adb_port
+        return resolve_adb_port(vm_index, base_port)
 
     def connect(self, vm_index: int, base_port: int = 5555) -> bool:
         """
