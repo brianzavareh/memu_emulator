@@ -8,7 +8,6 @@ Creating and deleting instances still has to be done in the BlueStacks Multi-Ins
 
 from typing import List, Optional, Dict, Any
 import subprocess
-import shutil
 import time
 from android_controller.config import read_bluestacks_instances, resolve_adb_port, find_hd_player
 
