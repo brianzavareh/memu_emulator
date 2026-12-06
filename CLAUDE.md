@@ -17,8 +17,8 @@ Python toolkit for automating Android games in **BlueStacks 5 on Windows** over 
 |---|---|
 | `android_controller/` | BlueStacks + ADB core. `BlueStacksController` is the entry point (screenshot, tap, swipe, drag, back, connect, start/stop instance). |
 | `android_controller/config.py` | Instances and ADB ports come from `bluestacks.conf` (`resolve_adb_port`); `vm_index` = order in that file. Env overrides: `BLUESTACKS_CONF`, `BLUESTACKS_DIR`, `ADB_PATH`. |
-| `android_controller/adb_manager.py` | Persistent `adbutils` connection, screenshots in memory (`exec:screencap`). Prefers BlueStacks' own `HD-Adb.exe` over `platform-tools/adb.exe` to avoid server clashes. |
-| `android_controller/vm_manager.py` | Start: `HD-Player.exe --instance <name>`. Stop: kill that HD-Player. |
+| `android_controller/adb_manager.py` | Persistent `adbutils` connection. Screenshots come from the BlueStacks window (`window_capture.py`, PrintWindow, ~30-75 ms) and fall back to ADB when the window is minimized; `window_capture = False` forces ADB. Prefers BlueStacks' own `HD-Adb.exe`. |
+| `android_controller/vm_manager.py` | Start: `HD-Player.exe --instance <name>`. Stop: find the HD-Player by window title, kill it, wait for exit. |
 | `android_controller/bot.py` | `Bot`: `find`, `tap`, `wait_for`, `tap_if_seen`, `retry`, `run` (screen → first matching template → handler loop). Pluggable `matcher(screen, path, threshold) -> bbox`. |
 | `studio/` | Bot Studio: `python -m studio` → http://127.0.0.1:8765. `server.py` (FastAPI), `segment.py` (GrabCut / SAM), `matcher.py` (multi-scale masked matching; `bot_matcher` plugs into `Bot`), `macro_runner.py`, `puzzle.py`. |
 | `studio/frontend/` | React + TS UI. Build once: `npm install && npm run build`. Dev: `python -m studio --no-browser` + `npm run dev`. |
@@ -56,4 +56,5 @@ cd studio\frontend && npm install && npm run build && cd ..\..
 python -m studio
 ```
 
-Tesseract: install the UB-Mannheim build, or set `TESSERACT_CMD`. In BlueStacks, enable **Settings → Advanced → Android Debug Bridge**.
+Tesseract: UB-Mannheim build; a per-user install in `%LOCALAPPDATA%\Programs\Tesseract-OCR` is found too, or set `TESSERACT_CMD`.
+If ADB can't see BlueStacks, look for an old `adb.exe` (e.g. `platform-tools`) on PATH: a stale adb server breaks BlueStacks ADB. Run `adb kill-server` or drop it from PATH. In BlueStacks, enable **Settings → Advanced → Android Debug Bridge**.
