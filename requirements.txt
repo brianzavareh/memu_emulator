@@ -5,3 +5,6 @@ boxdetect>=1.0.0
 scikit-learn>=1.0.0
 
 adbutils>=2.8.0
+fastapi>=0.110
+uvicorn>=0.29
+pytesseract>=0.3.10
