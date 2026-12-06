@@ -71,9 +71,11 @@ def save_config(game_dir: str, cfg: Dict[str, Any]) -> None:
 def _tesseract():
     import pytesseract
     cmd = os.environ.get("TESSERACT_CMD") or shutil.which("tesseract")
-    win = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
-    if not cmd and os.path.isfile(win):
-        cmd = win
+    # Admin install, or a per-user copy (installer extracted without admin rights)
+    for win in (r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+                os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe")):
+        if not cmd and os.path.isfile(win):
+            cmd = win
     if not cmd:
         raise RuntimeError("Tesseract OCR not found. Install it (Windows: UB Mannheim installer) or set TESSERACT_CMD.")
     pytesseract.pytesseract.tesseract_cmd = cmd
