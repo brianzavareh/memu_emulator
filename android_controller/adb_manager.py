@@ -14,6 +14,8 @@ import socket
 import adbutils
 from PIL import Image
 
+from android_controller.window_capture import capture_window
+
 # One adbutils device per serial, shared by every manager. adbutils talks to the
 # adb server over a socket, so no adb.exe process is spawned per tap/screenshot.
 _devices: Dict[str, adbutils.AdbDevice] = {}
@@ -85,6 +87,8 @@ class ADBManager:
         """
         from android_controller.config import BlueStacksConfig
         self.adb_path = adb_path or BlueStacksConfig.find_adb_path() or "adb"
+        self.window_capture = True  # take_screenshot_image grabs the BlueStacks window when it can
+        self._screen_sizes: Dict[int, Optional[Tuple[int, int]]] = {}
 
     def get_adb_port(self, vm_index: int, base_port: int = 5555) -> int:
         """
@@ -341,10 +345,12 @@ class ADBManager:
 
     def take_screenshot_image(self, vm_index: int, base_port: int = 5555, refresh_display: bool = True) -> Optional[Image.Image]:
         """
-        Fastest capture: PNG `screencap -p` into a PIL Image (RGBA).
+        Screenshot as a PIL Image (RGBA) at the device resolution.
 
-        Measured on BlueStacks 5 at 1920x1080: PNG ~0.25 s vs raw ~0.4-0.6 s, because the
-        8 MB raw frame costs more to move over ADB than PNG costs to encode.
+        On Windows it grabs the BlueStacks window directly (~50 ms, see window_capture) and
+        falls back to ADB when the window is minimized or missing. Set window_capture = False
+        to always use ADB. Over ADB, PNG `screencap -p` (~0.25 s at 1920x1080) beats raw
+        screencap (~0.4-0.6 s): the 8 MB raw frame costs more to move than PNG to encode.
 
         Parameters
         ----------
@@ -360,6 +366,16 @@ class ADBManager:
         Optional[Image.Image]
             Screenshot as an RGBA PIL Image, or None if failed.
         """
+        if self.window_capture:
+            from android_controller.config import read_bluestacks_instances
+            instances = read_bluestacks_instances()
+            if 0 <= vm_index < len(instances):
+                if vm_index not in self._screen_sizes:
+                    self._screen_sizes[vm_index] = self.get_screen_size(vm_index, base_port)
+                size = self._screen_sizes[vm_index]
+                img = size and capture_window(instances[vm_index]["display_name"], size)
+                if img:
+                    return img
         data = self.take_screenshot_bytes(vm_index, base_port, refresh_display)
         return Image.open(io.BytesIO(data)).convert("RGBA") if data else None
 
