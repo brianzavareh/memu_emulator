@@ -6,9 +6,8 @@ with BlueStacks instances via ADB.
 """
 
 from typing import Optional, Tuple, List, Union
-import subprocess
+from android_controller.adb_manager import run_shell
 import time
-import shutil
 from android_controller.coordinate_utils import CoordinateConverter
 
 
@@ -34,22 +33,8 @@ class InputManager:
         adb_path : Optional[str], optional
             Path to adb.exe. If None, attempts to auto-detect ADB.
         """
-        if adb_path:
-            self.adb_path = adb_path
-        else:
-            # Try to find ADB in PATH first
-            found_path = shutil.which("adb")
-            if found_path:
-                self.adb_path = found_path
-            else:
-                # Auto-detect from common locations
-                from android_controller.config import BlueStacksConfig
-                detected_path = BlueStacksConfig.find_adb_path()
-                if detected_path:
-                    self.adb_path = detected_path
-                else:
-                    # Fallback to "adb" (will fail with clear error)
-                    self.adb_path = "adb"
+        from android_controller.config import BlueStacksConfig
+        self.adb_path = adb_path or BlueStacksConfig.find_adb_path() or "adb"
 
     def get_adb_port(self, vm_index: int, base_port: int = 5555) -> int:
         """
@@ -88,15 +73,9 @@ class InputManager:
         bool
             True if command executed successfully, False otherwise.
         """
-        port = self.get_adb_port(vm_index, base_port)
+        serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
         try:
-            result = subprocess.run(
-                [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "input", command],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-            return result.returncode == 0
+            return run_shell(self.adb_path, serial, f"input {command}", timeout=10).returncode == 0
         except Exception as e:
             print(f"Error executing input command on VM {vm_index}: {e}")
             return False

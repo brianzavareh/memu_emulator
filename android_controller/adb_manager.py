@@ -8,8 +8,59 @@ from typing import Optional, List, Tuple, Dict
 import subprocess
 import time
 import os
-import shutil
-from pathlib import Path
+import io
+import socket
+
+import adbutils
+from PIL import Image
+
+from android_controller.window_capture import capture_window
+
+# One adbutils device per serial, shared by every manager. adbutils talks to the
+# adb server over a socket, so no adb.exe process is spawned per tap/screenshot.
+_devices: Dict[str, adbutils.AdbDevice] = {}
+
+
+def get_device(adb_path: str, serial: str) -> adbutils.AdbDevice:
+    """Return a cached adbutils device for serial, connecting on first use."""
+    dev = _devices.get(serial)
+    if dev is None:
+        # If no adb server is running, adbutils starts one with this binary instead of its own bundled adb.
+        os.environ["ADBUTILS_ADB_PATH"] = adb_path
+        adbutils.adb.connect(serial, timeout=10)
+        dev = _devices[serial] = adbutils.adb.device(serial)
+    return dev
+
+
+def run_shell(adb_path: str, serial: str, command: str, timeout: float = 30) -> adbutils.ShellReturn:
+    """Run a shell command, reconnecting once if the cached connection went stale."""
+    try:
+        return get_device(adb_path, serial).shell2(command, timeout=timeout)
+    except (adbutils.AdbError, OSError):
+        _devices.pop(serial, None)
+        return get_device(adb_path, serial).shell2(command, timeout=timeout)
+
+
+def exec_out(adb_path: str, serial: str, command: str, timeout: float = 30) -> bytes:
+    """Binary-safe equivalent of `adb exec-out <command>` (no pty, no CRLF mangling)."""
+    def _run() -> bytes:
+        c = get_device(adb_path, serial).open_transport(timeout=timeout)
+        try:
+            c.send_command("exec:" + command)
+            c.check_okay()
+            # Not read_until_close(): it appends 4 KB at a time (quadratic) and made screenshots take seconds.
+            c.conn.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 << 20)
+            chunks = []
+            while chunk := c.conn.recv(1 << 20):
+                chunks.append(chunk)
+            return b"".join(chunks)
+        finally:
+            c.close()
+    try:
+        return _run()
+    except (adbutils.AdbError, OSError):
+        _devices.pop(serial, None)
+        return _run()
 
 
 class ADBManager:
@@ -34,22 +85,10 @@ class ADBManager:
         adb_path : Optional[str], optional
             Path to adb.exe. If None, attempts to auto-detect ADB.
         """
-        if adb_path:
-            self.adb_path = adb_path
-        else:
-            # Try to find ADB in PATH first
-            found_path = shutil.which("adb")
-            if found_path:
-                self.adb_path = found_path
-            else:
-                # Auto-detect from common locations
-                from android_controller.config import BlueStacksConfig
-                detected_path = BlueStacksConfig.find_adb_path()
-                if detected_path:
-                    self.adb_path = detected_path
-                else:
-                    # Fallback to "adb" (will fail with clear error)
-                    self.adb_path = "adb"
+        from android_controller.config import BlueStacksConfig
+        self.adb_path = adb_path or BlueStacksConfig.find_adb_path() or "adb"
+        self.window_capture = True  # take_screenshot_image grabs the BlueStacks window when it can
+        self._screen_sizes: Dict[int, Optional[Tuple[int, int]]] = {}
 
     def get_adb_port(self, vm_index: int, base_port: int = 5555) -> int:
         """
@@ -86,15 +125,11 @@ class ADBManager:
         bool
             True if connection successful, False otherwise.
         """
-        port = self.get_adb_port(vm_index, base_port)
+        serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
+        _devices.pop(serial, None)
         try:
-            result = subprocess.run(
-                [self.adb_path, "connect", f"127.0.0.1:{port}"],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-            return "connected" in result.stdout.lower() or "already connected" in result.stdout.lower()
+            get_device(self.adb_path, serial).get_state()
+            return True
         except Exception as e:
             print(f"Error connecting to VM {vm_index} via ADB: {e}")
             return False
@@ -115,15 +150,11 @@ class ADBManager:
         bool
             True if disconnection successful, False otherwise.
         """
-        port = self.get_adb_port(vm_index, base_port)
+        serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
+        _devices.pop(serial, None)
         try:
-            result = subprocess.run(
-                [self.adb_path, "disconnect", f"127.0.0.1:{port}"],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-            return result.returncode == 0
+            adbutils.adb.disconnect(serial)
+            return True
         except Exception as e:
             print(f"Error disconnecting from VM {vm_index} via ADB: {e}")
             return False
@@ -146,18 +177,13 @@ class ADBManager:
         Optional[str]
             Command output, or None if execution failed.
         """
-        port = self.get_adb_port(vm_index, base_port)
+        serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
         try:
-            result = subprocess.run(
-                [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", command],
-                capture_output=True,
-                text=True,
-                timeout=30
-            )
+            result = run_shell(self.adb_path, serial, command)
             if result.returncode == 0:
-                return result.stdout.strip()
+                return result.output.strip()
             else:
-                print(f"ADB command failed: {result.stderr}")
+                print(f"ADB command failed: {result.output}")
                 return None
         except Exception as e:
             print(f"Error executing ADB command on VM {vm_index}: {e}")
@@ -252,15 +278,14 @@ class ADBManager:
     def take_screenshot(self, vm_index: int, save_path: Optional[str] = None, base_port: int = 5555) -> Optional[str]:
         """
         Take a screenshot of the BlueStacks instance screen.
-        
-        Uses WAKEUP refresh method to ensure the display buffer is refreshed before capturing.
 
         Parameters
         ----------
         vm_index : int
             Index of the BlueStacks instance.
         save_path : Optional[str], optional
-            Path to save the screenshot. If None, saves to /sdcard/screenshot.png on device.
+            Local path to save the PNG to. A path starting with "/" (or None, which
+            means /sdcard/screenshot.png) is written on the device instead.
         base_port : int, optional
             Base port number. Default is 5555.
 
@@ -269,53 +294,27 @@ class ADBManager:
         Optional[str]
             Path to the saved screenshot file, or None if failed.
         """
-        port = self.get_adb_port(vm_index, base_port)
-        
-        # Use device path if no save path provided
-        device_path = save_path or "/sdcard/screenshot.png"
-        
-        try:
-            # Method 2 approach: Use WAKEUP to refresh display buffer (works with BlueStacks)
-            refresh_cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "input", "keyevent", "KEYCODE_WAKEUP"]
-            subprocess.run(refresh_cmd, capture_output=True, timeout=5)
-            
-            # Take screenshot on device
-            result = subprocess.run(
-                [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "screencap", "-p", device_path],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-            
-            if result.returncode != 0:
-                print(f"Screenshot failed: {result.stderr}")
+        if save_path and not save_path.startswith("/"):
+            data = self.take_screenshot_bytes(vm_index, base_port)
+            if not data:
                 return None
-            
-            # If save_path was provided, pull the file to local system
-            if save_path and not save_path.startswith("/"):
-                local_path = save_path
-                # Pull file from device
-                pull_result = subprocess.run(
-                    [self.adb_path, "-s", f"127.0.0.1:{port}", "pull", device_path, local_path],
-                    capture_output=True,
-                    text=True,
-                    timeout=10
-                )
-                if pull_result.returncode == 0:
-                    return local_path
-                else:
-                    print(f"Failed to pull screenshot: {pull_result.stderr}")
-                    return None
-            else:
-                return device_path
-        except Exception as e:
-            print(f"Error taking screenshot on VM {vm_index}: {e}")
-            return None
+            with open(save_path, "wb") as f:
+                f.write(data)
+            return save_path
 
+        device_path = save_path or "/sdcard/screenshot.png"
+        return device_path if self.execute_command(vm_index, f"screencap -p {device_path}", base_port) is not None else None
+
+    def _wake(self, serial: str) -> None:
+        # KEYCODE_WAKEUP nudges BlueStacks to refresh its framebuffer; it never changes app state.
+        try:
+            run_shell(self.adb_path, serial, "input keyevent KEYCODE_WAKEUP", timeout=5)
+        except Exception:
+            pass
 
     def take_screenshot_bytes(self, vm_index: int, base_port: int = 5555, refresh_display: bool = True) -> Optional[bytes]:
         """
-        Take a screenshot and return as bytes.
+        Take a screenshot and return it as PNG bytes, streamed straight into memory.
 
         Parameters
         ----------
@@ -324,113 +323,61 @@ class ADBManager:
         base_port : int, optional
             Base port number. Default is 5555.
         refresh_display : bool, optional
-            Whether to refresh the display before taking screenshot. 
-            If False, takes screenshot without any interactions (no wakeup, no swipe).
-            Default is True for backward compatibility.
+            Send KEYCODE_WAKEUP first (costs one extra round trip). Default is True.
 
         Returns
         -------
         Optional[bytes]
-            Screenshot image as bytes, or None if failed.
+            Screenshot image as PNG bytes, or None if failed.
         """
-        port = self.get_adb_port(vm_index, base_port)
-        
-        # Only refresh display if requested (for non-interactive screenshots, skip this)
+        serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
         if refresh_display:
-            # Wake up screen and force refresh before taking screenshot
-            # This is especially important for multi-monitor setups where BlueStacks might not update framebuffer
-            # Note: We avoid sending BACK/HOME keys as they would close the current app
-            try:
-                # Force screen update by toggling display
-                refresh_cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "input", "keyevent", "KEYCODE_WAKEUP"]
-                subprocess.run(refresh_cmd, capture_output=True, timeout=5)
-                # Small swipe to trigger screen refresh (minimal movement to avoid app interaction)
-                swipe_cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "input", "swipe", "100", "100", "101", "101", "50"]
-                subprocess.run(swipe_cmd, capture_output=True, timeout=5)
-            except Exception as e:
-                pass  # Ignore refresh errors, continue with screenshot
-        # Try multiple screenshot methods to work around BlueStacks rendering issues
-        # Based on research: BlueStacks may have issues with carriage returns and display IDs
-        
-        # First, check for available displays
-        display_id = None
+            self._wake(serial)
         try:
-            display_check_cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "dumpsys", "SurfaceFlinger", "--display-id"]
-            display_result = subprocess.run(display_check_cmd, capture_output=True, timeout=5, text=True)
-            if display_result.returncode == 0 and display_result.stdout:
-                # Try to extract display ID (usually 0 for main display)
-                import re
-                display_ids = re.findall(r'Display\s+(\d+)', display_result.stdout)
-                if display_ids:
-                    display_id = display_ids[0]
-        except Exception:
-            pass  # Continue without display ID
-        
-        # Method 1: Use shell screencap to device, then pull (avoids text conversion issues)
-        # This method writes directly to a file on the device and pulls it, avoiding
-        # any carriage return corruption that can happen with exec-out on Windows
-        import tempfile
-        tmp_path = os.path.join(tempfile.gettempdir(), f"screenshot_{vm_index}_{int(time.time())}.png")
-        device_path = "/sdcard/screenshot.png"
-        
-        result = None
-        try:
-            # Step 1: Take screenshot to device storage
-            # ADB screencap syntax: screencap [-p] [-d display-id] <filename>
-            screencap_cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "screencap", "-p"]
-            if display_id:
-                screencap_cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "screencap", "-p", "-d", display_id]
-            screencap_cmd.append(device_path)
-            
-            screencap_result = subprocess.run(screencap_cmd, capture_output=True, timeout=10)
-            
-            if screencap_result.returncode == 0:
-                # Step 2: Pull the file from device
-                pull_cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "pull", device_path, tmp_path]
-                pull_result = subprocess.run(pull_cmd, capture_output=True, timeout=10)
-                
-                if pull_result.returncode == 0 and os.path.exists(tmp_path):
-                    # Step 3: Read the file
-                    with open(tmp_path, "rb") as f:
-                        screenshot_data = f.read()
-                    # Clean up
-                    try:
-                        os.unlink(tmp_path)
-                    except:
-                        pass
-                    # Clean up device file
-                    try:
-                        subprocess.run([self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "rm", device_path], 
-                                     capture_output=True, timeout=5)
-                    except:
-                        pass
-                    
-                    result = type('obj', (object,), {'returncode': 0, 'stdout': screenshot_data})()
-                else:
-                    # Fallback to exec-out method
-                    cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "exec-out", "screencap", "-p"]
-                    if display_id:
-                        cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "exec-out", "screencap", "-d", display_id, "-p"]
-                    result = subprocess.run(cmd, capture_output=True, timeout=10)
-                    # DO NOT process carriage returns - PNG is binary, modifying it corrupts the file
-            else:
-                # Fallback to exec-out method
-                cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "exec-out", "screencap", "-p"]
-                if display_id:
-                    cmd = [self.adb_path, "-s", f"127.0.0.1:{port}", "exec-out", "screencap", "-d", display_id, "-p"]
-                result = subprocess.run(cmd, capture_output=True, timeout=10)
-                # DO NOT process carriage returns - PNG is binary, modifying it corrupts the file
+            data = exec_out(self.adb_path, serial, "screencap -p", timeout=10)
         except Exception as e:
-            print(f"Error taking screenshot: {e}")
+            print(f"Error taking screenshot on VM {vm_index}: {e}")
             return None
-        
-        # Check result and return
-        if result and result.returncode == 0:
-            return result.stdout
-        else:
-            if result:
-                print(f"Screenshot failed: {result.stderr}")
+        if not data.startswith(b"\x89PNG"):
+            print(f"Screenshot failed: {data[:200]!r}")
             return None
+        return data
+
+    def take_screenshot_image(self, vm_index: int, base_port: int = 5555, refresh_display: bool = True) -> Optional[Image.Image]:
+        """
+        Screenshot as a PIL Image (RGBA) at the device resolution.
+
+        On Windows it grabs the BlueStacks window directly (~50 ms, see window_capture) and
+        falls back to ADB when the window is minimized or missing. Set window_capture = False
+        to always use ADB. Over ADB, PNG `screencap -p` (~0.25 s at 1920x1080) beats raw
+        screencap (~0.4-0.6 s): the 8 MB raw frame costs more to move than PNG to encode.
+
+        Parameters
+        ----------
+        vm_index : int
+            Index of the BlueStacks instance.
+        base_port : int, optional
+            Base port number. Default is 5555.
+        refresh_display : bool, optional
+            Send KEYCODE_WAKEUP first (costs one extra round trip). Default is True.
+
+        Returns
+        -------
+        Optional[Image.Image]
+            Screenshot as an RGBA PIL Image, or None if failed.
+        """
+        if self.window_capture:
+            from android_controller.config import read_bluestacks_instances
+            instances = read_bluestacks_instances()
+            if 0 <= vm_index < len(instances):
+                if vm_index not in self._screen_sizes:
+                    self._screen_sizes[vm_index] = self.get_screen_size(vm_index, base_port)
+                size = self._screen_sizes[vm_index]
+                img = size and capture_window(instances[vm_index]["display_name"], size)
+                if img:
+                    return img
+        data = self.take_screenshot_bytes(vm_index, base_port, refresh_display)
+        return Image.open(io.BytesIO(data)).convert("RGBA") if data else None
 
     def get_screen_size(self, vm_index: int, base_port: int = 5555) -> Optional[Tuple[int, int]]:
         """
@@ -458,4 +405,3 @@ class ADBManager:
             except (ValueError, IndexError):
                 pass
         return None
-

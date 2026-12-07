@@ -163,53 +163,52 @@ class BlueStacksConfig:
         """
         Auto-detect ADB executable path.
 
-        Searches for ADB in the following order (highest priority first):
-        1. Local platform-tools folder (included in repository)
-        2. System PATH
-        3. Common BlueStacks installation directories
-        4. Android SDK platform-tools directory
+        BlueStacks ships its own adb (HD-Adb.exe) and starts it in the background.
+        Two different adb versions keep killing each other's server, so BlueStacks'
+        own binary is preferred. Search order:
+        1. ADB_PATH environment variable
+        2. BlueStacks HD-Adb.exe (install dir from the registry, then default paths)
+        3. System PATH
+        4. Local platform-tools folder (included in repository)
+        5. Android SDK platform-tools directory
 
         Returns
         -------
         Optional[str]
-            Path to adb.exe if found, None otherwise.
+            Path to adb executable if found, None otherwise.
         """
-        # Priority 1: Check local platform-tools folder (included in repo)
-        # Get the project root by finding the directory containing platform-tools
-        current_file = Path(__file__).resolve()
-        project_root = current_file.parent.parent  # Go up from android_controller/ to project root
-        local_adb_path = project_root / "platform-tools" / "adb.exe"
-        if local_adb_path.exists():
-            return str(local_adb_path)
+        if os.environ.get("ADB_PATH"):
+            return os.environ["ADB_PATH"]
 
-        # Priority 2: Check if adb is in PATH
+        candidates = []
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\BlueStacks_nxt") as key:
+                candidates.append(Path(winreg.QueryValueEx(key, "InstallDir")[0]) / "HD-Adb.exe")
+        except (ImportError, OSError):
+            pass
+        candidates += [
+            Path("C:/Program Files/BlueStacks_nxt/HD-Adb.exe"),
+            Path("C:/Program Files/BlueStacks/HD-Adb.exe"),
+        ]
+        for path in candidates:
+            if path.exists():
+                return str(path)
+
         adb_in_path = shutil.which("adb")
         if adb_in_path:
             return adb_in_path
 
-        # Priority 3: Common BlueStacks installation paths
-        bluestacks_paths = [
-            Path("C:/Program Files/BlueStacks_nxt/adb.exe"),
-            Path("C:/Program Files (x86)/BlueStacks/adb.exe"),
-            Path(os.path.expanduser("~/AppData/Local/BlueStacks/adb.exe")),
-            Path("C:/ProgramData/BlueStacks_nxt/adb.exe"),
-        ]
-
-        for bluestacks_path in bluestacks_paths:
-            if bluestacks_path.exists():
-                return str(bluestacks_path)
-
-        # Priority 4: Check Android SDK platform-tools (common locations)
-        sdk_paths = [
+        project_root = Path(__file__).resolve().parent.parent
+        candidates = [
+            project_root / "platform-tools" / "adb.exe",
             Path(os.path.expanduser("~/AppData/Local/Android/Sdk/platform-tools/adb.exe")),
-            Path("C:/Users/Public/Android/platform-tools/adb.exe"),
-            Path(os.environ.get("ANDROID_HOME", "")) / "platform-tools" / "adb.exe",
-            Path(os.environ.get("ANDROID_SDK_ROOT", "")) / "platform-tools" / "adb.exe",
         ]
-
-        for sdk_path in sdk_paths:
-            if sdk_path.exists():
-                return str(sdk_path)
+        for var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+            if os.environ.get(var):
+                candidates.append(Path(os.environ[var]) / "platform-tools" / "adb.exe")
+        for path in candidates:
+            if path.exists():
+                return str(path)
 
         return None
-

@@ -8,7 +8,6 @@ Creating and deleting instances still has to be done in the BlueStacks Multi-Ins
 
 from typing import List, Optional, Dict, Any
 import subprocess
-import shutil
 import time
 from android_controller.config import read_bluestacks_instances, resolve_adb_port, find_hd_player
 
@@ -36,22 +35,8 @@ class VMManager:
         adb_path : Optional[str], optional
             Path to adb.exe. If None, attempts to auto-detect.
         """
-        if adb_path:
-            self.adb_path = adb_path
-        else:
-            # Try to find ADB in PATH first
-            found_path = shutil.which("adb")
-            if found_path:
-                self.adb_path = found_path
-            else:
-                # Auto-detect from common locations
-                from android_controller.config import BlueStacksConfig
-                detected_path = BlueStacksConfig.find_adb_path()
-                if detected_path:
-                    self.adb_path = detected_path
-                else:
-                    # Fallback to "adb" (will fail with clear error)
-                    self.adb_path = "adb"
+        from android_controller.config import BlueStacksConfig
+        self.adb_path = adb_path or BlueStacksConfig.find_adb_path() or "adb"
 
     def list_vms(self) -> List[Dict[str, Any]]:
         """
