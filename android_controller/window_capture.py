@@ -61,7 +61,8 @@ def capture_window(title: str, device_size: Tuple[int, int]) -> Optional[Image.I
     Screenshot of the BlueStacks window titled `title`, scaled to the device resolution.
 
     device_size is (width, height) from `wm size`; the result is rotated to match the window.
-    Returns an RGBA PIL Image, or None when the window is missing, minimized or renders black.
+    Returns an RGBA PIL Image, or None when the window is missing, minimized, renders black or is
+    much smaller than the device screen.
     """
     if sys.platform != "win32":
         return None
@@ -73,7 +74,8 @@ def capture_window(title: str, device_size: Tuple[int, int]) -> Optional[Image.I
     r = W.RECT()
     _u.GetClientRect(hwnd, ctypes.byref(r))
     w, h = r.right, r.bottom
-    if w <= 0 or h <= 0:
+    # A window much smaller than the device would give a blurry upscaled frame (bad for OCR): use ADB.
+    if w <= 0 or h <= 0 or max(w, h) < max(device_size) * 0.6:
         return None
     hdc = _u.GetWindowDC(hwnd)
     mdc = _g.CreateCompatibleDC(hdc)
