@@ -1,13 +1,15 @@
 """
 BlueStacks instance management module.
 
-This module handles BlueStacks instance detection and status checking via ADB.
-Note: BlueStacks instances must be created and managed manually through the BlueStacks GUI.
+Instances and their ADB ports are read from bluestacks.conf. Instances are
+started with HD-Player.exe --instance <name> and stopped by closing that process.
+Creating and deleting instances still has to be done in the BlueStacks Multi-Instance Manager.
 """
 
 from typing import List, Optional, Dict, Any
 import subprocess
-import shutil
+import time
+from android_controller.config import read_bluestacks_instances, resolve_adb_port, find_hd_player
 
 
 class VMManager:
@@ -33,61 +35,87 @@ class VMManager:
         adb_path : Optional[str], optional
             Path to adb.exe. If None, attempts to auto-detect.
         """
-        if adb_path:
-            self.adb_path = adb_path
-        else:
-            # Try to find ADB in PATH first
-            found_path = shutil.which("adb")
-            if found_path:
-                self.adb_path = found_path
-            else:
-                # Auto-detect from common locations
-                from android_controller.config import BlueStacksConfig
-                detected_path = BlueStacksConfig.find_adb_path()
-                if detected_path:
-                    self.adb_path = detected_path
-                else:
-                    # Fallback to "adb" (will fail with clear error)
-                    self.adb_path = "adb"
+        from android_controller.config import BlueStacksConfig
+        self.adb_path = adb_path or BlueStacksConfig.find_adb_path() or "adb"
 
     def list_vms(self) -> List[Dict[str, Any]]:
         """
-        List all available BlueStacks instances detected via ADB.
+        List BlueStacks instances.
+
+        Reads bluestacks.conf when it is found; otherwise lists localhost ADB devices.
 
         Returns
         -------
         List[Dict[str, Any]]
-            List of dictionaries containing instance information.
-            Each dictionary contains 'index' and 'name' keys.
+            Dicts with 'index', 'name', 'display_name', 'port', 'device_id' and 'running'.
         """
+        connected = self._adb_devices()
         instances = []
-        try:
-            # Get connected ADB devices
-            result = subprocess.run(
-                [self.adb_path, "devices"],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-            
-            if result.returncode == 0:
-                lines = result.stdout.strip().split("\n")[1:]  # Skip header
-                for idx, line in enumerate(lines):
-                    if line.strip() and "device" in line:
-                        device_id = line.split()[0]
-                        # Check if it's a localhost connection (BlueStacks)
-                        if "127.0.0.1" in device_id or "localhost" in device_id:
-                            port = device_id.split(":")[-1] if ":" in device_id else "5555"
-                            instances.append({
-                                "index": idx,
-                                "name": f"BlueStacks_{idx}",
-                                "port": port,
-                                "device_id": device_id
-                            })
-        except Exception as e:
-            print(f"Error listing BlueStacks instances: {e}")
-        
+        for inst in read_bluestacks_instances():
+            port = resolve_adb_port(inst["index"])
+            device_id = f"127.0.0.1:{port}"
+            instances.append({
+                "index": inst["index"],
+                "name": inst["name"],
+                "display_name": inst["display_name"],
+                "port": str(port),
+                "device_id": device_id,
+                "running": device_id in connected,
+            })
+        if instances:
+            return instances
+
+        # No bluestacks.conf: fall back to whatever localhost devices ADB sees
+        local = [d for d in connected if d.startswith(("127.0.0.1", "localhost"))]
+        for idx, device_id in enumerate(local):
+            instances.append({
+                "index": idx,
+                "name": f"BlueStacks_{idx}",
+                "display_name": f"BlueStacks_{idx}",
+                "port": device_id.split(":")[-1],
+                "device_id": device_id,
+                "running": True,
+            })
         return instances
+
+    def _adb_devices(self) -> List[str]:
+        """Return serials of devices in 'device' state from `adb devices`."""
+        try:
+            result = subprocess.run([self.adb_path, "devices"], capture_output=True, text=True, timeout=10)
+        except Exception as e:
+            print(f"Error running adb devices: {e}")
+            return []
+        lines = result.stdout.strip().split("\n")[1:]  # Skip header
+        return [l.split()[0] for l in lines if l.strip().endswith("device")]
+
+    def _instance_name(self, vm_index: int) -> Optional[str]:
+        instances = read_bluestacks_instances()
+        if 0 <= vm_index < len(instances):
+            return instances[vm_index]["name"]
+        print(f"BlueStacks instance {vm_index} not found in bluestacks.conf")
+        return None
+
+    def _player_pids(self, instance_name: str) -> List[int]:
+        """PIDs of HD-Player.exe processes running the given instance."""
+        # Windows usually hides HD-Player's command line from non-admin processes, so match the
+        # window title (the instance's display_name) and use "--instance <name>" only as a backup.
+        title = next((i["display_name"] for i in read_bluestacks_instances() if i["name"] == instance_name),
+                     instance_name).replace("'", "''")
+        ps = (
+            "$t = @(Get-Process HD-Player -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.MainWindowTitle -eq '" + title + "' } | ForEach-Object { $_.Id }); "
+            "$c = @(Get-CimInstance Win32_Process -Filter \"Name='HD-Player.exe'\" | "
+            "Where-Object { $_.CommandLine -match '--instance\\s+\"?" + instance_name + "\"?(\\s|$)' } | "
+            "ForEach-Object { $_.ProcessId }); "
+            "$t + $c | Sort-Object -Unique"
+        )
+        try:
+            result = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                                    capture_output=True, text=True, timeout=15)
+        except Exception as e:
+            print(f"Error listing HD-Player processes: {e}")
+            return []
+        return [int(x) for x in result.stdout.split() if x.isdigit()]
 
     def get_vm_info(self, vm_index: int) -> Optional[Dict[str, Any]]:
         """
@@ -132,44 +160,76 @@ class VMManager:
 
     def start_vm(self, vm_index: int) -> bool:
         """
-        Start a BlueStacks instance.
+        Launch a BlueStacks instance with HD-Player.exe --instance <name>.
 
-        Note: BlueStacks instances must be started manually through the
-        BlueStacks application. This method checks if the instance is running
-        via ADB.
+        Does not wait for boot; use wait_for_vm_ready for that.
 
         Parameters
         ----------
         vm_index : int
-            Index of the BlueStacks instance.
+            Index of the instance in bluestacks.conf.
 
         Returns
         -------
         bool
-            True if instance is running (detected via ADB), False otherwise.
+            True if the instance was already running or HD-Player was launched.
         """
-        return self.is_vm_running(vm_index)
+        name = self._instance_name(vm_index)
+        if name is None:
+            return False
+        if self.is_vm_running(vm_index) or self._player_pids(name):
+            return True
+        player = find_hd_player()
+        if not player:
+            print("HD-Player.exe not found. Set BLUESTACKS_DIR to the BlueStacks install folder.")
+            return False
+        try:
+            subprocess.Popen([player, "--instance", name])
+            return True
+        except Exception as e:
+            print(f"Error starting BlueStacks instance {name}: {e}")
+            return False
 
-    def stop_vm(self, vm_index: int) -> bool:
+    def stop_vm(self, vm_index: int, timeout: int = 30) -> bool:
         """
-        Stop a running BlueStacks instance.
+        Stop a BlueStacks instance by closing its HD-Player.exe window.
 
-        Note: BlueStacks instances must be stopped manually through the
-        BlueStacks application. This method is provided for API compatibility
-        but does not actually stop the instance.
+        Asks the window to close first, and force-kills it if it is still open after timeout seconds.
 
         Parameters
         ----------
         vm_index : int
-            Index of the BlueStacks instance.
+            Index of the instance in bluestacks.conf.
+        timeout : int, optional
+            Seconds to wait for a normal close before force-killing. Default is 30
+            (BlueStacks can take ~20 s to shut down cleanly).
 
         Returns
         -------
         bool
-            Always returns True (for compatibility).
+            True if no HD-Player process for the instance is left.
         """
-        print("Note: BlueStacks instances must be stopped manually through the BlueStacks application.")
-        return True
+        name = self._instance_name(vm_index)
+        if name is None:
+            return False
+        pids = self._player_pids(name)
+        for pid in pids:
+            subprocess.run(["taskkill", "/PID", str(pid)], capture_output=True)
+        # Track the PIDs themselves: the window title disappears well before the process exits.
+        deadline = time.time() + timeout
+        while self._alive(pids) and time.time() < deadline:
+            time.sleep(1)
+        for pid in self._alive(pids):
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        time.sleep(1)
+        return not self._alive(pids)
+
+    @staticmethod
+    def _alive(pids: List[int]) -> List[int]:
+        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq HD-Player.exe", "/FO", "CSV", "/NH"],
+                             capture_output=True, text=True).stdout
+        running = {int(row.split('","')[1]) for row in out.splitlines() if row.count('","') >= 1}
+        return [p for p in pids if p in running]
 
     def delete_vm(self, vm_index: int) -> bool:
         """
@@ -214,7 +274,7 @@ class VMManager:
         if adb_manager is not None:
             try:
                 devices = adb_manager.get_connected_devices()
-                port = adb_port_base if vm_index == 0 else adb_port_base + vm_index
+                port = resolve_adb_port(vm_index, adb_port_base)
                 device_address = f"127.0.0.1:{port}"
                 return device_address in devices
             except Exception:
@@ -229,7 +289,7 @@ class VMManager:
                 timeout=10
             )
             if result.returncode == 0:
-                port = adb_port_base if vm_index == 0 else adb_port_base + vm_index
+                port = resolve_adb_port(vm_index, adb_port_base)
                 device_address = f"127.0.0.1:{port}"
                 return device_address in result.stdout
         except Exception:
@@ -254,27 +314,21 @@ class VMManager:
         bool
             True if instance is ready within timeout, False otherwise.
         """
-        import time
         start_time = time.time()
-        
         while time.time() - start_time < timeout:
-            if self.is_vm_running(vm_index, adb_port_base=adb_port_base):
-                # Additional check: try to get instance info to ensure it's responsive
-                if self.get_vm_info(vm_index) is not None:
-                    # Try to execute a simple ADB command to verify responsiveness
-                    port = adb_port_base if vm_index == 0 else adb_port_base + vm_index
-                    try:
-                        result = subprocess.run(
-                            [self.adb_path, "-s", f"127.0.0.1:{port}", "shell", "getprop", "sys.boot_completed"],
-                            capture_output=True,
-                            text=True,
-                            timeout=5
-                        )
-                        if result.returncode == 0 and "1" in result.stdout:
-                            return True
-                    except Exception:
-                        pass
+            # Re-read each time: BlueStacks may write a new port to the conf while booting
+            serial = f"127.0.0.1:{resolve_adb_port(vm_index, adb_port_base)}"
+            try:
+                # A freshly launched instance is not listed by adb until we connect to it
+                subprocess.run([self.adb_path, "connect", serial], capture_output=True, text=True, timeout=5)
+                result = subprocess.run(
+                    [self.adb_path, "-s", serial, "shell", "getprop", "sys.boot_completed"],
+                    capture_output=True, text=True, timeout=5
+                )
+                if result.returncode == 0 and result.stdout.strip() == "1":
+                    return True
+            except Exception:
+                pass
             time.sleep(2)
-        
-        return False
 
+        return False
