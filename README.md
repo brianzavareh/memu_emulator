@@ -1,410 +1,387 @@
-# BlueStacks Emulator Controller
+# 🤖 BlueStacks Game Bot Toolkit
 
-A modular Python package for controlling BlueStacks emulators via ADB. This package provides a high-level, object-oriented interface for managing BlueStacks instances and performing ADB operations.
+> Let your games farm themselves while you sleep, without paying for a single cloud API.
 
-## Features
+This repo turns **BlueStacks 5 on Windows** into a playground for game bots. It talks to the emulator over ADB, looks at the screen with OpenCV and Tesseract, and taps like a (slightly too patient) human.
 
-- **Modular Architecture**: Separated into distinct modules for instance detection, ADB operations, and configuration
-- **Easy to Use**: High-level controller class that combines all functionality
-- **Flexible Configuration**: Customizable settings for ADB ports and timeouts
-- **Comprehensive Operations**: Detect running instances; execute ADB commands; install APKs
-- **Status Monitoring**: Check instance status, running state, and ADB connectivity
-- **Screenshot Capture**: Take screenshots of the emulator screen for analysis
-- **Gesture Control**: Full gesture support (tap, swipe, long press, drag, pinch zoom)
-- **Image Processing**: Template matching, color detection, and image analysis utilities
-- **Game Automation**: Ready-to-use examples for automating games using screenshots and gestures
+You get three ways to automate, from "no code at all" to "write your own solver":
 
-## Prerequisites
+| You want to… | Use | Code? |
+|---|---|---|
+| Tap through daily rewards, menus, a fixed routine | **Macro** built in Bot Studio | None |
+| Farm forever: battle → collect → repeat, react to whatever pops up | **Code bot** (`Bot.run`) | ~20 lines |
+| Solve a logic puzzle (Sudoku, Crowns, …) and play the answer | **Puzzle solver** | Optional |
 
-- Python 3.7 or higher
-- BlueStacks installed on your system
-- ADB (Android Debug Bridge) - **Included in this repository** in the `platform-tools/` folder, or can be installed separately
+*(The repo is called `memu_emulator` for historical reasons. Everything targets BlueStacks.)*
 
-## Installation
+---
 
-### 1. Create Virtual Environment
+## 📖 The story in one picture
 
-**Windows:**
-```bash
+Every bot here does the same three things over and over: **look**, **decide**, **act**.
+
+```mermaid
+flowchart LR
+    A["📸 Look<br/>screenshot of BlueStacks"] --> B["🔎 Decide<br/>which item is on screen?"]
+    B --> C["👆 Act<br/>tap / swipe / drag<br/>with random offsets"]
+    C --> D["⏳ Wait<br/>random delay range"]
+    D --> A
+```
+
+Screenshots come straight from the BlueStacks window (about 30 to 75 ms each), so a bot can look many times a second. Every tap lands a few pixels off-centre and every pause is a random range, so the bot never moves like a metronome.
+
+---
+
+## 🧱 What's inside
+
+```mermaid
+flowchart TB
+    subgraph You
+        UI["🖥️ Bot Studio<br/>React + TypeScript UI<br/>http://127.0.0.1:8765"]
+        PY["🐍 Your bot script<br/>examples/auto_farm_bot.py"]
+    end
+    subgraph Backend["studio/ (FastAPI)"]
+        SEG["segment.py<br/>GrabCut / SAM cut-outs"]
+        MAT["matcher.py<br/>multi-scale masked matching"]
+        MAC["macro_runner.py<br/>runs JSON macros"]
+        PUZ["puzzle.py<br/>read · solve · play boards"]
+    end
+    subgraph Core["android_controller/"]
+        BOT["bot.py<br/>Bot: find · tap · wait_for · run"]
+        CTL["BlueStacksController"]
+        CAP["window_capture.py<br/>fast screenshots"]
+        ADB["adb_manager.py<br/>persistent ADB"]
+        VM["vm_manager.py<br/>start / stop instances"]
+    end
+    GAME[("📁 game_solutions/my_game/<br/>templates · macros · board.json · solver.py")]
+    BS["📱 BlueStacks 5"]
+
+    UI --> Backend
+    PY --> BOT
+    Backend --> CTL
+    BOT --> CTL
+    CTL --> CAP & ADB & VM
+    CAP & ADB & VM --> BS
+    Backend <--> GAME
+    BOT <--> GAME
+```
+
+| Folder | What lives there |
+|---|---|
+| `android_controller/` | The engine. `BlueStacksController` takes screenshots, taps, swipes, drags, presses Back, and starts or stops instances. `Bot` adds the farming loop. |
+| `studio/` | **Bot Studio**, the no-code web app (FastAPI backend + React UI in `studio/frontend/`). |
+| `game_solutions/<game>/` | Everything for one game: item pictures, macros, puzzle board, solver. `crowns/` is a full working example. |
+| `examples/` | Small scripts, including `auto_farm_bot.py`, the reference farming bot. |
+| `tests/` | Offline tests with synthetic images and a fake controller. No emulator needed. |
+
+---
+
+## 🚀 Chapter 1: Getting ready (10 minutes)
+
+### 1. Prepare BlueStacks
+
+1. Install **BlueStacks 5** and create an instance (or use the default one).
+2. Open the instance, then go to **Settings → Advanced** and switch on **Android Debug Bridge (ADB)**.
+3. Install your game inside BlueStacks and open it once.
+
+The toolkit reads `bluestacks.conf` to find each instance and its ADB port, so you never type a port by hand. Instance `0` is the first instance in that file, `1` the second, and so on.
+
+### 2. Install the Python side
+
+```bat
+git clone https://github.com/brianzavareh/memu_emulator.git
+cd memu_emulator
 setup_env.bat
 ```
 
-**Linux/Mac:**
-```bash
-chmod +x setup_env.sh
-./setup_env.sh
+`setup_env.bat` creates the `android_env` virtual environment and installs `requirements.txt`. Next time, just run `android_env\Scripts\activate.bat`.
+
+### 3. Build Bot Studio (once, needs Node.js)
+
+```bat
+cd studio\frontend
+npm install
+npm run build
+cd ..\..
 ```
 
-**Manual Setup:**
-```bash
-# Create virtual environment
-python -m venv android_env
+### 4. Optional extras
 
-# Activate virtual environment
-# Windows:
-android_env\Scripts\activate
-# Linux/Mac:
-source android_env/bin/activate
+| Extra | Needed for | How |
+|---|---|---|
+| **Tesseract OCR** | Reading digits in puzzles, finding text on screen | Install the [UB-Mannheim build](https://github.com/UB-Mannheim/tesseract/wiki). A per-user install in `%LOCALAPPDATA%\Programs\Tesseract-OCR` is found too, or set `TESSERACT_CMD`. |
+| **Segment Anything** | "Smart grab" in the Capture tab | `pip install ultralytics` |
 
-# Install dependencies
-pip install -r requirements.txt
-```
-
-### 2. ADB Configuration
-
-**ADB is included in this repository** in the `platform-tools/` folder. The package will automatically detect and use it. No additional configuration is needed.
-
-If you prefer to use a system-wide ADB installation:
-- Make sure ADB is in your system PATH, or
-- Configure the ADB path manually (see Configuration section below)
-
-### 3. Verify BlueStacks Installation
-
-Make sure BlueStacks is installed and running. BlueStacks instances must be created and started manually through the BlueStacks application. The package will detect running instances via ADB.
-
-## Project Structure
-
-```
-android_emulator/
-├── android_controller/          # Main package
-│   ├── __init__.py          # Package initialization
-│   ├── config.py            # Configuration management
-│   ├── controller.py        # Main controller class
-│   ├── vm_manager.py        # VM lifecycle management
-│   ├── adb_manager.py       # ADB operations
-│   ├── input_manager.py     # Input and gesture control
-│   └── image_utils.py       # Image processing utilities
-├── platform-tools/          # ADB tools (included)
-│   ├── adb.exe              # Android Debug Bridge
-│   └── ...                  # ADB support files
-├── examples/                 # Example scripts
-│   ├── basic_usage.py       # Basic operations example
-│   ├── advanced_usage.py    # Advanced operations example
-│   ├── interactive_control.py  # Interactive CLI example
-│   └── game_automation.py   # Game automation example
-├── tests/                    # Test scripts
-│   └── test_screenshot_gestures.py  # Screenshot and gesture tests
-├── requirements.txt         # Python dependencies
-├── setup_env.bat            # Windows setup script
-├── setup_env.sh             # Linux/Mac setup script
-├── README.md                # This file
-└── QUICK_START_GAME_AUTOMATION.md  # Game automation quick start
-```
-
-## Bot Studio (capture items + build macros)
-
-A local web app (React + TypeScript UI, FastAPI backend) to cut items out of screenshots and build farming macros.
-
-```bash
-pip install -r requirements.txt
-cd studio/frontend && npm install && npm run build && cd ../..   # once, needs Node.js
-python -m studio                                                  # opens http://127.0.0.1:8765
-```
-
-- **Capture**: grab a BlueStacks screenshot, select an item with Quick grab (GrabCut), Smart grab (Segment Anything, optional: `pip install ultralytics`), magic wand, lasso, polygon or brush, then save it. It is stored with a transparent background in `game_solutions/<game>/templates/`.
-- **Templates**: test whether an item is found (any size between the scale range) on a screenshot or the live screen.
-- **Macros**: build steps (tap, drag & drop, swipe, waits with random ranges, wait until, if/else, loops, retries…), saved as JSON in `game_solutions/<game>/macros/`, and run them with live logs.
-- **Puzzle**: mark a puzzle board once (rows × columns, number-pad buttons), then read it (digits with Tesseract OCR, colours → regions), solve it (built-in Sudoku and Crowns, or your own `game_solutions/<game>/solver.py`) and play the answer. Also available as the "Solve puzzle" macro step. Needs [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) installed (or `TESSERACT_CMD` set).
-- UI development: `python -m studio --no-browser` and `npm run dev` in `studio/frontend`.
-
-## Quick Start
-
-### Basic Usage
+### 5. Say hello
 
 ```python
 from android_controller import BlueStacksController
 
-# Create controller
+bs = BlueStacksController()
+bs.connect_adb(0)
+bs.take_screenshot_image(0).save("hello.png")   # what the emulator sees
+bs.tap(0, 540, 960)                              # tap the middle of a 1080x1920 screen
+```
+
+If `hello.png` shows your game, you're ready. If not, see [Troubleshooting](#-when-things-go-wrong).
+
+---
+
+## 🎨 Chapter 2: Bot Studio, building a bot without code
+
+```bat
+python -m studio
+```
+
+Your browser opens **http://127.0.0.1:8765**. Pick a game in the top bar (or press **＋** to create one) and the BlueStacks instance number. Then work through the tabs from left to right.
+
+```mermaid
+flowchart LR
+    C["📸 Capture<br/>cut out items"] --> T["🔎 Templates<br/>test they're found"]
+    T --> M["📜 Macros<br/>chain steps"]
+    M --> R["▶️ Run bot<br/>once, N times, forever"]
+    P["🧩 Puzzle<br/>mark board, solve"] --> R
+```
+
+### 📸 Capture: teach the bot what things look like
+
+Press **Capture from BlueStacks**, then cut out the item you care about (a button, a coin, an enemy). The tools:
+
+- **Quick grab** (GrabCut): drag a box around the item and it cuts out the background for you. Click inside to refine (left = keep, right = remove).
+- **Smart grab** (Segment Anything): one click on the item. Needs `ultralytics`.
+- **Magic wand, lasso, polygon, brush, eraser**: for fine touch-ups. Grow, Shrink and Invert adjust the selection.
+
+Name it (e.g. `gold_coin`) and **Save item**. It's stored as a PNG with a transparent background in `game_solutions/<game>/templates/`. The transparent part is ignored when matching, so the background behind the item can change and it's still found.
+
+![Capture tab](docs/images/capture-editor.png)
+
+### 🔎 Templates: check the bot can find it
+
+Test a saved item against a screenshot or the live screen. Matching is **multi-scale**, so one crop works even if the item is drawn bigger or smaller. Each hit shows its score and scale. If it misses, lower the threshold a little (default `0.8`) for that item only.
+
+![Templates tab finding coins at different sizes](docs/images/match-test.png)
+
+### 📜 Macros: chain steps together
+
+A macro is a list of steps saved as JSON in `game_solutions/<game>/macros/`. Every number that's a time or position can be a **random range**.
+
+| Step | What it does |
+|---|---|
+| Tap, Double tap, Long press | On an item (best match, all, random, leftmost…) or on a point |
+| Swipe, Drag | Between items or points, with random distance and duration |
+| Wait | Random pause, e.g. 1 to 3 s |
+| Wait for | Until an item appears (with timeout) |
+| If / else | Branch on "seen", "not seen", "any seen", "all seen" |
+| Loop | N times, for a time limit, or until a condition |
+| Key, Text | Android keys (Back, Home…) or typed text |
+| Call | Run another macro |
+| Solve puzzle | Read, solve and play the board (see Chapter 4) |
+| Screenshot, Log, Stop | Debugging and early exit |
+
+Each step also has options: delay after, repeat, and what to do on failure (continue, stop, retry). Press ▶ on a single step to try it, or **Run on instance** for the whole macro, and watch the live run log.
+
+![Macro editor with a loop that taps coins](docs/images/macro-editor.png)
+
+The macro above reads like a sentence: *"Up to 10 times, until no coin is left: tap a coin, then wait 1 to 3 seconds."*
+
+### ▶️ Run bot: let it go
+
+The **Run bot** tab lists everything this game can run: its own bot script (`automation.py`) and each saved macro. Choose **Runs** (`1` = once, `0` = until you press Stop) and the **Pause** between runs, then start it. Its output streams into the log.
+
+> 💡 For UI development: `python -m studio --no-browser` in one terminal and `npm run dev` in `studio/frontend` in another.
+
+---
+
+## 🐍 Chapter 3: Code bots for real farming
+
+Macros are linear. Real farming isn't: popups appear, battles end at random times, energy runs out. A **code bot** handles this with a simple idea: *look at the screen, find the first known thing on it, react, repeat.*
+
+```mermaid
+stateDiagram-v2
+    [*] --> Look
+    Look --> Stop: no_energy.png seen
+    Look --> Collect: victory.png seen
+    Look --> TapOK: ok.png seen
+    Look --> Battle: battle.png seen
+    Look --> Idle: nothing for 2 min
+    Collect --> Look
+    TapOK --> Look
+    Battle --> Look
+    Idle --> Look: press Back
+    Stop --> [*]
+```
+
+That whole diagram is this code (from [`examples/auto_farm_bot.py`](examples/auto_farm_bot.py)):
+
+```python
+from android_controller import BlueStacksController, Bot
+
 controller = BlueStacksController()
-
-# List existing BlueStacks instances (detected via ADB)
-instances = controller.list_vms()
-print(f"Found {len(instances)} BlueStacks instances")
-
-# Connect to an instance (assuming instance 0 is running)
-vm_index = 0
-if not controller.get_vm_status(vm_index)['adb_connected']:
-    controller.connect_adb(vm_index)
-
-# Execute ADB commands
-android_version = controller.execute_adb_command(
-    vm_index, 
-    "getprop ro.build.version.release"
-)
-print(f"Android Version: {android_version}")
-
-# Disconnect ADB
-controller.disconnect_adb(vm_index)
-```
-
-### Custom Configuration
-
-```python
-from android_controller import BlueStacksController, BlueStacksConfig
-
-# Create custom configuration
-config = BlueStacksConfig(
-    timeout=90,
-    adb_port_base=5555  # BlueStacks default port
-)
-
-# Create controller with custom config
-controller = BlueStacksController(config=config)
-```
-
-## Usage Examples
-
-### Example 1: Basic VM Operations
-
-See `examples/basic_usage.py` for a complete example of:
-- Listing VMs
-- Creating and starting VMs
-- Getting VM status
-- Executing ADB commands
-- Stopping VMs
-
-### Example 2: Advanced Operations
-
-See `examples/advanced_usage.py` for:
-- Custom configuration
-- Multiple VM management
-- System information retrieval
-- APK installation (commented example)
-
-### Example 3: Interactive Control
-
-Run `examples/interactive_control.py` for an interactive command-line interface:
-
-```bash
-python examples/interactive_control.py
-```
-
-## API Reference
-
-### BlueStacksController
-
-Main controller class that provides unified interface for all operations.
-
-#### Methods
-
-- `list_vms()` - List all available BlueStacks instances (detected via ADB)
-- `create_and_start_vm(vm_name=None)` - Note: BlueStacks instances must be created manually
-- `start_vm(vm_index, connect_adb=True)` - Check if instance is running and connect ADB
-- `stop_vm(vm_index, disconnect_adb=True)` - Disconnect ADB (instances must be stopped manually)
-- `delete_vm(vm_index, force_stop=True)` - Note: BlueStacks instances must be deleted manually
-- `get_vm_status(vm_index)` - Get comprehensive instance status
-- `connect_adb(vm_index)` - Connect to instance via ADB
-- `disconnect_adb(vm_index)` - Disconnect from instance via ADB
-- `execute_adb_command(vm_index, command)` - Execute ADB shell command
-- `install_apk(vm_index, apk_path)` - Install APK on instance
-- `set_active_vm(vm_index)` - Set active instance for operations
-- `get_active_vm()` - Get currently active instance index
-- `take_screenshot(vm_index, save_path=None)` - Take screenshot and save to file
-- `take_screenshot_image(vm_index)` - Take screenshot as PIL Image
-- `get_screen_size(vm_index)` - Get screen dimensions (width, height)
-- `tap(vm_index, x, y)` - Tap at coordinates
-- `swipe(vm_index, x1, y1, x2, y2, duration_ms=300)` - Swipe gesture
-- `long_press(vm_index, x, y, duration_ms=500)` - Long press gesture
-- `drag(vm_index, x1, y1, x2, y2, steps=10)` - Drag gesture
-- `back(vm_index)` - Press back button
-- `home(vm_index)` - Press home button
-- `find_template_in_screenshot(vm_index, template_path, threshold=0.8)` - Find template in screenshot
-- `tap_template(vm_index, template_path, threshold=0.8)` - Find and tap template
-
-### BlueStacksConfig
-
-Configuration class for customizing controller behavior.
-
-#### Attributes
-
-- `adb_path` - Path to adb.exe (None for auto-detect, checks local `platform-tools/` folder first)
-- `timeout` - Default timeout for operations (seconds)
-- `adb_port_base` - Base port for ADB connections (default: 5555 for BlueStacks)
-
-#### ADB Auto-Detection
-
-The package automatically detects ADB in the following order:
-1. **Local `platform-tools/` folder** (included in repository) - **Highest priority**
-2. System PATH
-3. BlueStacks installation directory
-4. Android SDK platform-tools directory
-
-You can also manually specify the ADB path:
-
-```python
-from android_controller import BlueStacksController, BlueStacksConfig
-
-config = BlueStacksConfig(
-    adb_path="C:/path/to/adb.exe"  # Custom ADB path
-)
-controller = BlueStacksController(config=config)
-```
-
-### VMManager
-
-Low-level VM management operations.
-
-### ADBManager
-
-Low-level ADB operations.
-
-### InputManager
-
-Low-level input and gesture operations.
-
-### ImageProcessor
-
-Image processing utilities for screenshot analysis.
-
-## Screenshot and Gesture Control
-
-### Taking Screenshots
-
-```python
-# Take screenshot and save to file
-screenshot_path = controller.take_screenshot(vm_index, "screenshot.png")
-
-# Take screenshot as PIL Image for processing
-screenshot = controller.take_screenshot_image(vm_index)
-if screenshot:
-    screenshot.save("my_screenshot.png")
-    print(f"Screenshot size: {screenshot.size}")
-
-# Get screen dimensions
-screen_size = controller.get_screen_size(vm_index)
-width, height = screen_size
-```
-
-### Gesture Control
-
-```python
-# Tap at coordinates
-controller.tap(vm_index, x=500, y=300)
-
-# Swipe gesture
-controller.swipe(vm_index, x1=100, y1=500, x2=900, y2=500, duration_ms=500)
-
-# Long press
-controller.long_press(vm_index, x=500, y=300, duration_ms=1000)
-
-# Drag with smooth movement
-controller.drag(vm_index, x1=100, y1=100, x2=800, y2=800, steps=20)
-
-# Navigation buttons
-controller.back(vm_index)
-controller.home(vm_index)
-```
-
-### Image Processing
-
-```python
-from android_controller import ImageProcessor
-
-# Take screenshot
-screenshot = controller.take_screenshot_image(vm_index)
-
-# Find template in screenshot
-bbox = ImageProcessor.find_template(screenshot, "button_template.png", threshold=0.8)
-if bbox:
-    x, y, w, h = bbox
-    center = ImageProcessor.get_center(bbox)
-    controller.tap(vm_index, center[0], center[1])
-
-# Find regions by color
-red_regions = ImageProcessor.find_color_region(screenshot, (255, 0, 0), tolerance=30)
-for region in red_regions:
-    center = ImageProcessor.get_center(region)
-    controller.tap(vm_index, center[0], center[1])
-```
-
-### Game Automation Example
-
-```python
-# Find and tap on a template
-if controller.tap_template(vm_index, "play_button.png", threshold=0.8):
-    print("Play button found and tapped!")
-
-# Automation loop
-for i in range(10):
-    # Take screenshot
-    screenshot = controller.take_screenshot_image(vm_index)
-    
-    # Process screenshot and make decisions
-    # ... your game logic here ...
-    
-    # Perform actions
-    controller.tap(vm_index, x, y)
-    time.sleep(2)
-```
-
-## Common ADB Commands
-
-Here are some useful ADB commands you can execute:
-
-```python
-# Get Android version
-controller.execute_adb_command(vm_index, "getprop ro.build.version.release")
-
-# Get device model
-controller.execute_adb_command(vm_index, "getprop ro.product.model")
-
-# List installed packages
-controller.execute_adb_command(vm_index, "pm list packages")
-
-# Get screen resolution
-controller.execute_adb_command(vm_index, "wm size")
-
-# Get battery level
-controller.execute_adb_command(vm_index, "dumpsys battery | grep level")
-
-# Launch an app
-controller.execute_adb_command(
-    vm_index, 
-    "monkey -p com.android.settings -c android.intent.category.LAUNCHER 1"
+controller.connect_adb(0)
+bot = Bot(controller, 0, templates_dir="game_solutions/my_game/templates")
+
+def on_victory(bot, point):
+    bot.tap(point)
+    bot.retry(lambda: bot.wait_for("ok.png", timeout=5) and bot.tap_if_seen("ok.png"), attempts=2)
+
+bot.run(
+    {
+        "no_energy.png": Bot.STOP,   # dict order = priority: stop conditions first
+        "victory.png":   on_victory,
+        "ok.png":        Bot.TAP,
+        "battle.png":    Bot.TAP,
+    },
+    idle_timeout=120,                                   # nothing recognised for 2 min…
+    on_idle=lambda b: b.controller.back(b.vm_index),    # …press Back so it never hangs
 )
 ```
 
-## Troubleshooting
+### The `Bot` toolbox
 
-### BlueStacks Instance Not Detected
+| Method | Does |
+|---|---|
+| `bot.find("x.png")` | Centre of the item on screen, or `None` |
+| `bot.tap(point)` | Tap with a small random offset |
+| `bot.tap_if_seen("x.png")` | Find and tap in one go |
+| `bot.wait_for(["a.png", "b.png"], timeout=10)` | Wait until any appears, returns `(name, point)` |
+| `bot.retry(action, attempts=3)` | Try again with random pauses |
+| `bot.sleep()` | Random human pause (`delay=(0.4, 1.0)` by default) |
+| `bot.run({...}, idle_timeout, on_idle)` | The state loop above |
 
-- Ensure BlueStacks is installed and running
-- Make sure the BlueStacks instance is fully booted before connecting
-- Verify ADB can see the instance: `adb devices`
-- Try manually connecting: `adb connect 127.0.0.1:5555`
+**Tip:** use Bot Studio's scale-tolerant matcher in code too, so crops from the Capture tab work at any size:
 
-### ADB Connection Fails
+```python
+from studio.matcher import bot_matcher
+bot = Bot(controller, 0, templates_dir=..., matcher=bot_matcher)
+```
 
-- Ensure the BlueStacks instance is fully booted before connecting
-- **ADB is included in the repository** - the package will auto-detect it from `platform-tools/` folder
-- If using system ADB, check that ADB is installed and in PATH
-- Verify the ADB port (default: 5555 for first instance)
-- Try manually connecting: `adb connect 127.0.0.1:5555`
-- Check that the `platform-tools/adb.exe` file exists in the project root
-- Enable ADB in BlueStacks settings if needed
+### The controller underneath
 
-### Instance Not Starting
+When you need raw control, `BlueStacksController` has it all, always with the instance index first:
 
-- BlueStacks instances must be started manually through the BlueStacks application
-- Check BlueStacks is running
-- Verify system resources (RAM, CPU)
-- Check BlueStacks logs for errors
+```python
+bs.take_screenshot_image(0)            # PIL image at the device's real resolution
+bs.tap(0, x, y)
+bs.swipe(0, x1, y1, x2, y2, duration_ms=300)
+bs.drag(0, x1, y1, x2, y2)
+bs.long_press(0, x, y)
+bs.back(0); bs.home(0)
+bs.find_text_coordinates(0, "Play")    # Tesseract OCR
+bs.start_vm(1); bs.stop_vm(1)          # launch / close a BlueStacks instance
+bs.execute_adb_command(0, "am force-stop com.some.game")
+```
 
-## Contributing
+To farm on several instances, run one bot per instance index.
 
-This is a modular package designed for easy extension. You can:
+---
 
-1. Add new modules in `android_controller/`
-2. Extend existing classes with new methods
-3. Create custom configuration options
-4. Add new example scripts
+## 🧩 Chapter 4: Puzzle solvers
 
-## License
+Some games aren't about tapping fast, they're about thinking. For logic puzzles the bot **reads** the board, **solves** it, then **plays** the answer.
 
-This project is provided as-is for controlling Android emulators programmatically.
+```mermaid
+flowchart LR
+    S["📸 Screenshot"] --> R["Read board<br/>colours → regions (OpenCV)<br/>digits → Tesseract"]
+    R --> V["Solve<br/>built-in Sudoku / Crowns<br/>or your solver.py"]
+    V --> P["Play moves<br/>tap cells, number pad,<br/>drags, undo"]
+```
 
-## Acknowledgments
+### In the Studio (Puzzle tab)
 
-- Designed for use with BlueStacks emulator
-- Uses ADB (Android Debug Bridge) for communication
+1. Capture a screenshot with the puzzle on it.
+2. Draw a box around the board and set rows × columns.
+3. Choose what to read (digits, colours) and the solver: **Sudoku**, **Crowns**, or **custom**.
+4. If the game has a number pad, click each button once to mark it.
+5. Press **Read board**, check the grid, **Solve**, then **Play solution**. **Live solve & play** does all three on the current screen.
 
+Everything is saved in `game_solutions/<game>/board.json`, so next time it's one click, or the **Solve puzzle** step inside a macro.
+
+![Puzzle tab solving a Sudoku](docs/images/puzzle-sudoku.png)
+
+### Your own solver
+
+For a new kind of puzzle, add `game_solutions/<game>/solver.py`:
+
+```python
+def solve(board):
+    # board = {"rows": 9, "cols": 9, "digits": [[5, None, ...], ...], "colors": [[0, 0, 1, ...], ...]}
+    return [
+        {"cell": [0, 1], "button": "3"},   # tap cell, then number-pad button "3"
+        {"cell": [2, 4], "taps": 2},       # double-tap a cell
+        {"cell": [0, 0], "drag_to": [0, 3]},
+        {"button": "undo"},
+    ]
+```
+
+### A finished example: Crowns 👑
+
+`game_solutions/crowns/` plays **Crowns** in *Daily Logic Puzzles* end to end with no setup at all. It finds the board on screen by itself, reads any N × N grid and its coloured regions, solves it, and taps every crown. If no board is showing, it opens the app and today's puzzle first.
+
+```bat
+python -m game_solutions.crowns.automation 0
+```
+
+It also appears in the Studio's **Run bot** tab, so you can play it every day on repeat.
+
+---
+
+## 🗺️ Chapter 5: Adding your own game
+
+```mermaid
+flowchart TD
+    A["＋ New game in Studio<br/>creates game_solutions/my_game/"] --> B["Capture its buttons and items"]
+    B --> Q{"What kind of game?"}
+    Q -->|"fixed routine"| M["📜 Macro"]
+    Q -->|"react to the screen"| C["🐍 Code bot with Bot.run"]
+    Q -->|"logic puzzle"| P["🧩 board.json + solver.py"]
+    M & C & P --> R["▶️ Run bot tab"]
+```
+
+Pick the lightest option that works. The folder ends up like this:
+
+```text
+game_solutions/my_game/
+├── templates/      gold_coin.png, battle.png, ok.png …   (transparent PNG cut-outs)
+├── macros/         daily_rewards.json, farm.json …
+├── board.json      puzzle grid (only for puzzles)
+├── solver.py       custom solver (optional)
+└── automation.py   code bot with main(vm_index), shown in Run bot (optional)
+```
+
+### Golden rules for a bot that behaves
+
+- ⏱️ **Random ranges, never fixed sleeps.** `1 to 3 s`, not `2 s`.
+- 🛑 **Stop conditions first** in `Bot.run` (out of energy, error screens).
+- 🧯 **Always set `idle_timeout` + `on_idle`** so a surprise popup never freezes the bot.
+- 🎯 **Tune thresholds per item**, not globally.
+- ✂️ **Cut templates from the same game**, at its real resolution.
+
+---
+
+## 🧪 Tests
+
+All tests run offline with synthetic images and a fake controller, so no emulator is needed:
+
+```bat
+python -m pytest tests
+```
+
+---
+
+## 🩺 When things go wrong
+
+| Symptom | Fix |
+|---|---|
+| ADB can't see BlueStacks | Check **Settings → Advanced → Android Debug Bridge** is on. Look for an old `adb.exe` on PATH (e.g. `platform-tools`): its server clashes with BlueStacks' own `HD-Adb.exe`. Run `adb kill-server` or remove it from PATH. |
+| Wrong instance or port | Instance numbers follow the order in `bluestacks.conf`. Override paths with `BLUESTACKS_CONF`, `BLUESTACKS_DIR` or `ADB_PATH`. |
+| Screenshots are slow or black | The fast path grabs the BlueStacks window. Don't minimise it (it falls back to slower ADB screenshots). |
+| "UI not built yet" | Run `npm install && npm run build` in `studio/frontend`. |
+| Item not found | Re-test it in the Templates tab, lower its threshold a bit, or widen the scale range. |
+| Puzzle digits read wrong | Install Tesseract (or set `TESSERACT_CMD`) and increase the cell *inset* so grid lines are ignored. |
+
+---
+
+## 🧰 Built with
+
+Python · OpenCV · Tesseract OCR · GrabCut · Segment Anything (optional) · FastAPI · React + TypeScript (Vite) · adbutils.
+Everything is **free and runs offline**. No paid or cloud APIs.
