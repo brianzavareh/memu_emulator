@@ -5,6 +5,7 @@ Daily Logic Puzzles and today's Color Links first. Reads, solves and draws every
 Run:  python -m game_solutions.dp_color_link.automation  [vm_index]
 """
 
+import random
 import sys
 import time
 from pathlib import Path
@@ -23,11 +24,15 @@ from game_solutions.dp_color_link.solver import solve_color_links
 PACKAGE = "ca.sparkandspiral.daily_logic_puzzles"
 
 
+def pause(lo: float, hi: float) -> None:
+    time.sleep(random.uniform(lo, hi))
+
+
 def tap_text(controller: BlueStacksController, vm_index: int, text: str) -> bool:
     found = controller.find_text_coordinates(vm_index, text)
     if found:
         controller.tap(vm_index, *found["center"])
-        time.sleep(1)
+        pause(0.8, 1.4)
     return bool(found)
 
 
@@ -35,25 +40,26 @@ def open_color_links(controller: BlueStacksController, vm_index: int = 0) -> boo
     """Start Daily Logic Puzzles from scratch and open today's Color Links. False if its card is missing."""
     controller.execute_adb_command(vm_index, f"am force-stop {PACKAGE}")
     controller.execute_adb_command(vm_index, f"monkey -p {PACKAGE} -c android.intent.category.LAUNCHER 1")
-    time.sleep(5)
+    pause(4.5, 6)
     tap_text(controller, vm_index, "Got it")  # "What's New" after an app update
     card = controller.find_text_coordinates(vm_index, "Color Links")
     if not card:
         print("Error: Color Links card not found in Daily Logic Puzzles.")
         return False
     controller.tap(vm_index, card["bounds"][0] + 150, card["center"][1])  # the card, left of its Play button
-    time.sleep(2.5)
+    pause(2.2, 3)
     tap_text(controller, vm_index, "OK")  # "How to Play" dialog on first open
     return True
 
 
 def draw_path(controller: BlueStacksController, vm_index: int, points) -> None:
-    """One finger stroke through every point, in a single adb call (a swipe per segment would lift the finger)."""
+    """One finger stroke through every point (a swipe per segment would lift the finger between cells)."""
     (x, y), *rest = points
     cmds = [f"input motionevent DOWN {x} {y}"]
     cmds += [f"input motionevent MOVE {px} {py}" for px, py in rest]
     cmds.append(f"input motionevent UP {rest[-1][0]} {rest[-1][1]}")
-    controller.execute_adb_command(vm_index, "; ".join(cmds))
+    for i in range(0, len(cmds), 20):  # the finger stays down between calls; chunks keep each call under the adb timeout
+        controller.execute_adb_command(vm_index, "; ".join(cmds[i:i + 20]))
 
 
 def solve_on_screen(controller: BlueStacksController, vm_index: int = 0) -> bool:
@@ -70,9 +76,12 @@ def solve_on_screen(controller: BlueStacksController, vm_index: int = 0) -> bool
         print(f"Error: no solution. Dots read: {board['dots']}")
         return False
     print(f"Solved in {time.time() - t:.2f}s")
+    jitter = board["rect"][2] // board["cols"] // 8  # small random offset inside each cell
     for path in paths.values():
-        draw_path(controller, vm_index, [board["centers"][r][c] for r, c in path])
-        time.sleep(0.2)
+        points = [(x + random.randint(-jitter, jitter), y + random.randint(-jitter, jitter))
+                  for x, y in (board["centers"][r][c] for r, c in path)]
+        draw_path(controller, vm_index, points)
+        pause(0.15, 0.4)
     print(f"Drew {len(paths)} paths.")
     return True
 
