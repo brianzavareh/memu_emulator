@@ -1,0 +1,61 @@
+import type { Board, LogLine, Macro, Match, Move, PuzzleConfig, TemplateInfo } from './types'
+
+async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const r = await fetch('/api' + url, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!r.ok) {
+    let msg = r.statusText
+    try { msg = (await r.json()).detail ?? msg } catch { /* not json */ }
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg))
+  }
+  return r.json()
+}
+
+const g = (game: string) => `/games/${encodeURIComponent(game)}`
+const e = encodeURIComponent
+
+export const api = {
+  games: () => req<string[]>('GET', '/games'),
+  createGame: (name: string) => req<{ name: string }>('POST', '/games', { name }),
+  info: () => req<{ sam_available: boolean; sam_model: string }>('GET', '/info'),
+
+  screenshots: (game: string) => req<string[]>('GET', `${g(game)}/screenshots`),
+  screenshotUrl: (game: string, name: string) => `/api${g(game)}/screenshots/${e(name)}`,
+  capture: (game: string, vm: number) => req<{ name: string }>('POST', `${g(game)}/screenshots/capture`, { vm }),
+  upload: (game: string, name: string, data: string) => req<{ name: string }>('POST', `${g(game)}/screenshots/upload`, { name, data }),
+  deleteScreenshot: (game: string, name: string) => req('DELETE', `${g(game)}/screenshots/${e(name)}`),
+
+  segment: (game: string, body: {
+    screenshot: string; method: 'grabcut' | 'sam' | 'wand'; rect?: number[] | null
+    points?: { x: number; y: number; label: number }[]; tolerance?: number; contiguous?: boolean
+  }) => req<{ mask: string }>('POST', `${g(game)}/segment`, body),
+
+  templates: (game: string) => req<TemplateInfo[]>('GET', `${g(game)}/templates`),
+  templateUrl: (game: string, name: string, v = 0) => `/api${g(game)}/templates/${e(name)}.png?v=${v}`,
+  saveTemplate: (game: string, body: { name: string; screenshot: string; mask: string; overwrite?: boolean }) =>
+    req('POST', `${g(game)}/templates`, body),
+  deleteTemplate: (game: string, name: string) => req('DELETE', `${g(game)}/templates/${e(name)}`),
+  match: (game: string, body: { template: string; screenshot?: string | null; vm: number; threshold: number; scale_min: number; scale_max: number }) =>
+    req<{ matches: Match[]; ms: number; image: string | null }>('POST', `${g(game)}/match`, body),
+
+  macros: (game: string) => req<string[]>('GET', `${g(game)}/macros`),
+  macro: (game: string, name: string) => req<Macro>('GET', `${g(game)}/macros/${e(name)}`),
+  saveMacro: (game: string, name: string, m: Macro) => req('PUT', `${g(game)}/macros/${e(name)}`, m),
+  deleteMacro: (game: string, name: string) => req('DELETE', `${g(game)}/macros/${e(name)}`),
+
+  puzzleConfig: (game: string) => req<PuzzleConfig>('GET', `${g(game)}/puzzle/config`),
+  savePuzzleConfig: (game: string, c: PuzzleConfig) => req('PUT', `${g(game)}/puzzle/config`, c),
+  puzzleRead: (game: string, body: { screenshot?: string | null; vm: number }) =>
+    req<{ board: Board; image: string | null }>('POST', `${g(game)}/puzzle/read`, body),
+  puzzleSolve: (game: string, board: Board) => req<{ moves: Move[]; ms: number }>('POST', `${g(game)}/puzzle/solve`, { board }),
+
+  run: (game: string, body: { macro?: string; inline?: Macro; vm: number; repeat?: number; pause?: number }) =>
+    req('POST', `${g(game)}/run`, body),
+  bots: (game: string) => req<{ script: boolean; script_doc: string; macros: string[] }>('GET', `${g(game)}/bots`),
+  runBot: (game: string, body: { vm: number; repeat?: number; pause?: number }) => req('POST', `${g(game)}/run_bot`, body),
+  stop: () => req('POST', '/stop'),
+  status: (since: number) => req<{ running: boolean; macro: string; step: string; log: LogLine[] }>('GET', `/status?since=${since}`),
+}
