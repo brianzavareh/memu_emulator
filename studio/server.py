@@ -335,23 +335,28 @@ class RunReq(BaseModel):
     macro: Optional[str] = None
     inline: Optional[Dict[str, Any]] = None  # run unsaved steps (e.g. "test this step")
     vm: int = 0
+    repeat: int = 1      # runs in a row; 0 = until Stop is pressed (unattended farming)
+    pause: float = 0     # seconds between runs
 
 
-@app.post("/api/games/{game}/run")
-def run(game: str, body: RunReq):
+def _start(name: str, once, repeat: int, pause: float) -> None:
+    """Run once() `repeat` times (0 = forever) in the background, logging to the Studio's run log."""
     if Run.thread and Run.thread.is_alive():
-        raise HTTPException(409, "A macro is already running")
-    macro = body.inline or get_macro(game, body.macro)
-    gdir = str(game_dir(game))
-    ctl = controller()
+        raise HTTPException(409, "A bot is already running")
     Run.stop = threading.Event()
-    Run.macro = macro.get("name") or body.macro or "test"
+    Run.macro = name
 
     def work():
-        start = time.time()
+        start, i = time.time(), 0
         try:
-            MacroRunner(ctl, body.vm, gdir, _log, Run.stop, lambda sid: setattr(Run, "step", sid)).run_macro(macro)
-            _log(f"✔ finished in {time.time() - start:.1f}s")
+            while not Run.stop.is_set() and (repeat <= 0 or i < repeat):
+                i += 1
+                if repeat != 1:
+                    _log(f"── run {i}{'' if repeat <= 0 else f' of {repeat}'} ──")
+                once()
+                if Run.stop.wait(pause if (repeat <= 0 or i < repeat) else 0):
+                    break
+            _log(f"{'■ stopped after' if Run.stop.is_set() else '✔ finished'} {i} run(s) in {time.time() - start:.1f}s")
         except StopMacro as e:
             _log(f"■ stopped: {e}")
         except Exception as e:  # keep the server alive and show the error in the UI
@@ -361,8 +366,64 @@ def run(game: str, body: RunReq):
 
     Run.thread = threading.Thread(target=work, daemon=True)
     Run.thread.start()
+
+
+@app.post("/api/games/{game}/run")
+def run(game: str, body: RunReq):
+    macro = body.inline or get_macro(game, body.macro)
+    gdir = str(game_dir(game))
+    ctl = controller()
+    runner = lambda: MacroRunner(ctl, body.vm, gdir, _log, Run.stop,
+                                 lambda sid: setattr(Run, "step", sid)).run_macro(macro)
+    _start(macro.get("name") or body.macro or "test", runner, body.repeat, body.pause)
     return {"ok": True}
 
+
+# ---- game bots: game_solutions/<game>/automation.py with main(vm_index) -------
+@app.get("/api/games/{game}/bots")
+def bots(game: str):
+    """What can run for this game: its own bot script (puzzle solvers etc.) and its saved macros."""
+    script = game_dir(game) / "automation.py"
+    doc = ""
+    if script.is_file():
+        m = re.search(r'^"""(.*?)"""', script.read_text(encoding="utf-8"), re.S)
+        doc = " ".join(m.group(1).strip().split("\n\n")[0].split()) if m else ""  # first paragraph
+    return {"script": script.is_file(), "script_doc": doc, "macros": macros(game)}
+
+
+class LogWriter:
+    """print() from a bot script -> Studio run log, one line per log entry."""
+    def __init__(self):
+        self.buf = ""
+
+    def write(self, s: str) -> int:
+        self.buf += s
+        *lines, self.buf = self.buf.split("\n")
+        for line in lines:
+            if line.strip():
+                _log(line)
+        return len(s)
+
+    def flush(self) -> None:
+        pass
+
+
+@app.post("/api/games/{game}/run_bot")
+def run_bot(game: str, body: RunReq):
+    if not (game_dir(game) / "automation.py").is_file():
+        raise HTTPException(404, f"{game} has no automation.py bot")
+    import contextlib
+    import importlib
+    module = importlib.import_module(f"game_solutions.{safe(game)}.automation")
+
+    def once():
+        with contextlib.redirect_stdout(LogWriter()):
+            code = module.main(body.vm)
+        if code:
+            raise RuntimeError(f"bot exited with code {code}")
+
+    _start(f"{game} bot", once, body.repeat, body.pause)
+    return {"ok": True}
 
 @app.post("/api/stop")
 def stop():

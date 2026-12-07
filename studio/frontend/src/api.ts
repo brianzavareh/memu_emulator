@@ -52,7 +52,10 @@ export const api = {
     req<{ board: Board; image: string | null }>('POST', `${g(game)}/puzzle/read`, body),
   puzzleSolve: (game: string, board: Board) => req<{ moves: Move[]; ms: number }>('POST', `${g(game)}/puzzle/solve`, { board }),
 
-  run: (game: string, body: { macro?: string; inline?: Macro; vm: number }) => req('POST', `${g(game)}/run`, body),
+  run: (game: string, body: { macro?: string; inline?: Macro; vm: number; repeat?: number; pause?: number }) =>
+    req('POST', `${g(game)}/run`, body),
+  bots: (game: string) => req<{ script: boolean; script_doc: string; macros: string[] }>('GET', `${g(game)}/bots`),
+  runBot: (game: string, body: { vm: number; repeat?: number; pause?: number }) => req('POST', `${g(game)}/run_bot`, body),
   stop: () => req('POST', '/stop'),
   status: (since: number) => req<{ running: boolean; macro: string; step: string; log: LogLine[] }>('GET', `/status?since=${since}`),
 }
