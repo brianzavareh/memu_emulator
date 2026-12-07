@@ -67,9 +67,8 @@ class InputManager:
         int
             ADB port number for the instance.
         """
-        if vm_index == 0:
-            return base_port
-        return base_port + vm_index
+        from android_controller.config import resolve_adb_port
+        return resolve_adb_port(vm_index, base_port)
 
     def _execute_input_command(self, vm_index: int, command: str, base_port: int = 5555) -> bool:
         """
