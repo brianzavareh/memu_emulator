@@ -1,6 +1,6 @@
 """
-Crowns automation: opens Daily Logic Puzzles in BlueStacks, opens today's Crowns, reads the board,
-solves it and taps the crowns. Use solve_on_screen() alone for a board that is already open (archives).
+Crowns automation: plays the Crowns board on screen (any day, e.g. from the archives); with no board
+on screen it opens Daily Logic Puzzles and today's Crowns first. Reads, solves and taps the crowns.
 
 Needs no setup: the board position, grid size (any N x N) and regions are read from the screenshot.
 Run:  python -m game_solutions.crowns.automation  [vm_index]
@@ -72,6 +72,10 @@ def main(vm_index: int = 0) -> int:
     if not controller.connect_adb(vm_index):
         print(f"Error: cannot connect to BlueStacks instance {vm_index} over ADB.")
         return 1
+    try:  # a board already open (e.g. an archive day the user picked) is played as is
+        return 0 if solve_on_screen(controller, vm_index) else 1
+    except ValueError:
+        print("No Crowns board on screen, opening today's puzzle.")
     if not open_crowns(controller, vm_index):
         return 1
     try:

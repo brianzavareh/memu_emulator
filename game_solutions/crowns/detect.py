@@ -14,6 +14,8 @@ def find_board(img: np.ndarray) -> Tuple[int, int, int, int]:
     """(x, y, w, h) of the board: the biggest roughly square dark outline."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     dark = (gray < 90).astype(np.uint8)
+    # The outer border can have light 1-2 px gaps where cell lines meet it; close them so it stays one shape.
+    dark = cv2.morphologyEx(dark, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
     contours, _ = cv2.findContours(dark, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     best = None
     for c in contours:
