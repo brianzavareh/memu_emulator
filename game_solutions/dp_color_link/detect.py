@@ -1,76 +1,95 @@
 """
-Read a Color Links board from a screenshot with no setup: grid position, size and the coloured dots.
+Read a Color Links board from a screenshot with no setup: grid position and size, and the coloured dots.
 
-Grid lines are thin light-grey lines on a lighter background; dots are saturated discs in cell centres,
-paired by colour.
+The grid is drawn with thin light-grey lines; dots are saturated discs centred in their cells.
 """
-from typing import Dict, List, Tuple
+from typing import Dict, List
 
 import cv2
 import numpy as np
 
 
-def _runs(on: np.ndarray) -> List[Tuple[int, int]]:
-    """(start, end) of every run of True values."""
-    edges = np.diff(np.concatenate([[0], on.astype(np.int8), [0]]))
-    return list(zip(np.where(edges == 1)[0], np.where(edges == -1)[0] - 1))
+class NoBoard(ValueError):
+    "No Color Links grid on screen (as opposed to a grid that could not be read)."
+
+
+def _runs(on: np.ndarray) -> List[float]:
+    """Centres of consecutive True runs."""
+    pos, start = [], None
+    for i, v in enumerate(np.append(on, False)):
+        if v and start is None:
+            start = i
+        elif not v and start is not None:
+            pos.append((start + i - 1) / 2)
+            start = None
+    return pos
+
+
+def _evenly_spaced(pos: List[float]) -> List[float]:
+    """Longest run of consecutive positions with equal gaps (within 8%)."""
+    best: List[float] = pos[:1]
+    for i in range(len(pos) - 1):
+        run = [pos[i], pos[i + 1]]
+        gap = pos[i + 1] - pos[i]
+        for p in pos[i + 2:]:
+            if abs(p - run[-1] - gap) > gap * 0.08:
+                break
+            run.append(p)
+        if len(run) > len(best):
+            best = run
+    return best
+
+
+def find_grid(img: np.ndarray):
+    """(x_lines, y_lines): pixel positions of the grid lines, outer border included."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(int)
+    bg = int(np.median(gray))
+    line = (hsv[..., 1] < 40) & (gray < bg - 6) & (gray > bg - 90)  # faint grey, not text, not dots
+    ys = _evenly_spaced(_runs(line.mean(axis=1) > 0.5))  # drops other grey bars (e.g. the button bar)
+    if len(ys) < 4:
+        raise NoBoard("No Color Links grid found on screen")
+    top, bottom = int(ys[0]), int(ys[-1])
+    xs = _runs(line[top:bottom].mean(axis=0) > 0.5)
+    cell = (bottom - top) / (len(ys) - 1)
+    w = img.shape[1]
+    # a full-width board can lose its outer border at the screen edge: a line one cell from the edge
+    if xs and abs(xs[0] - cell) < cell * 0.15:
+        xs.insert(0, 0.0)
+    if xs and abs(w - 1 - xs[-1] - cell) < cell * 0.15:
+        xs.append(float(w - 1))
+    if len(xs) < 4:
+        raise ValueError("Could not read the Color Links grid columns")
+    return xs, ys
 
 
 def read_board(img: np.ndarray) -> Dict:
-    """
-    Returns {"rows", "cols", "rect": (x, y, w, h), "centers": [[(x, y)]], "dots": {colour_id: [(r, c), (r, c)]},
-    "colors": {colour_id: (b, g, r)}}. Raises ValueError when no board or an unpaired dot is found.
-    """
-    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    sat = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 1]
-    line = (gray >= 200) & (gray <= 240) & (sat < 30)
-
-    # Horizontal grid lines: rows where most of the width is line-grey.
-    rows = [(a + b) / 2 for a, b in _runs(line.mean(axis=1) > 0.5)]
-    if len(rows) < 3:
-        raise ValueError("No Color Links grid found on screen")
-    cell = float(np.median(np.diff(rows)))
-    # Keep the longest chain of evenly spaced lines (drops stray lines above/below the grid).
-    best, chain = [rows[0]], [rows[0]]
-    for y in rows[1:]:
-        chain = chain + [y] if abs(y - chain[-1] - cell) < cell * 0.15 else [y]
-        if len(chain) > len(best):
-            best = chain
-    rows = best
-    n_rows = len(rows) - 1
-    if n_rows < 3:
-        raise ValueError("No Color Links grid found on screen")
-
-    # Horizontal extent of the grid from where a grid line actually runs.
-    xs = np.where(line[int(round(rows[0]))])[0]
-    x0, x1 = xs.min(), xs.max()
-    n_cols = int(round((x1 - x0 + 1) / cell))
-    y0 = rows[0]
-    cell_w = (x1 - x0 + 1) / n_cols
-
-    centers = [[(int(x0 + (c + 0.5) * cell_w), int(y0 + (r + 0.5) * cell)) for c in range(n_cols)]
-               for r in range(n_rows)]
-
-    # Dots: the median colour of a small patch in each cell centre, if saturated.
-    colors: List[np.ndarray] = []
-    dots: Dict[int, List[Tuple[int, int]]] = {}
-    k = max(2, int(cell * 0.1))
-    for r in range(n_rows):
-        for c in range(n_cols):
+    """Screenshot (BGR) -> {"rows", "cols", "dots": {color: [(r, c), (r, c)]}, "palette", "centers"}."""
+    xs, ys = find_grid(img)
+    rows, cols = len(ys) - 1, len(xs) - 1
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    centers = [[(int((xs[c] + xs[c + 1]) / 2), int((ys[r] + ys[r + 1]) / 2)) for c in range(cols)]
+               for r in range(rows)]
+    found = []  # (r, c, bgr)
+    for r in range(rows):
+        for c in range(cols):
             x, y = centers[r][c]
-            patch = img[y - k:y + k, x - k:x + k].reshape(-1, 3)
-            bgr = np.median(patch, axis=0)
-            if cv2.cvtColor(np.uint8([[bgr]]), cv2.COLOR_BGR2HSV)[0, 0, 1] < 80:
-                continue
-            for i, ref in enumerate(colors):
-                if np.abs(ref - bgr).max() < 40:
-                    dots[i].append((r, c))
-                    break
-            else:
-                colors.append(bgr)
-                dots[len(colors) - 1] = [(r, c)]
-    bad = {i: p for i, p in dots.items() if len(p) != 2}
-    if bad or not dots:
-        raise ValueError(f"Dots not in pairs: {bad or 'no dots'}")
-    return {"rows": n_rows, "cols": n_cols, "rect": (int(x0), int(y0), int(x1 - x0 + 1), int(rows[-1] - y0)),
-            "centers": centers, "dots": dots, "colors": {i: tuple(int(v) for v in col) for i, col in enumerate(colors)}}
+            d = int(min(xs[c + 1] - xs[c], ys[r + 1] - ys[r]) * 0.2)
+            # a dot covers the centre and diagonal points; a drawn path line (thin) does not
+            probes = [(x, y), (x - d, y - d), (x + d, y - d), (x - d, y + d), (x + d, y + d)]
+            if all(hsv[py, px, 1] > 90 and hsv[py, px, 2] > 60 for px, py in probes):
+                patch = img[y - d // 2:y + d // 2 + 1, x - d // 2:x + d // 2 + 1].reshape(-1, 3)
+                found.append((r, c, np.median(patch, axis=0)))
+    palette: List[np.ndarray] = []
+    dots: Dict[int, List] = {}
+    for r, c, bgr in found:  # a colour renders identically on both dots; distinct ones can be close (blues)
+        k = next((i for i, p in enumerate(palette) if np.abs(p - bgr).max() < 15), None)
+        if k is None:
+            k = len(palette)
+            palette.append(bgr)
+        dots.setdefault(k, []).append((r, c))
+    bad = {k: v for k, v in dots.items() if len(v) != 2}
+    if not dots or bad:
+        raise ValueError(f"Dots don't come in pairs: {bad or 'no dots'}")
+    return {"rows": rows, "cols": cols, "dots": dots, "centers": centers,
+            "palette": ["#%02x%02x%02x" % (int(p[2]), int(p[1]), int(p[0])) for p in palette]}

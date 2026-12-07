@@ -1,67 +1,71 @@
 """
-Color Links solver: connect each pair of dots with a path so that every cell is used and no paths cross.
+Color Links (Flow-style) solver: join each pair of same-coloured dots with a path so that paths never
+cross and every cell is used.
 
-SAT encoding (python-sat): every cell has one colour and the path uses some edges between
-neighbouring cells. A used edge joins cells of the same colour; a dot has exactly one used edge, any
-other cell exactly two. That allows stray closed loops, so any loop found is forbidden and the solver
-runs again.
+Solved as one 0/1 integer program with scipy's HiGHS (scipy comes with scikit-learn). Each path is
+directed from its first dot to its second:
+  - every cell gets exactly one colour; dots keep theirs
+  - every cell has one incoming step (except a path's first dot) and one outgoing (except its last)
+  - a step joins two cells of the same colour
+  - an order number per cell grows by at least 1 along every step, so no closed loops (MTZ)
 """
-from itertools import combinations
 from typing import Dict, List, Optional, Tuple
 
-from pysat.solvers import Minisat22
+import numpy as np
+from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.sparse import coo_matrix
 
 Cell = Tuple[int, int]
 
 
 def solve_color_links(rows: int, cols: int, dots: Dict[int, List[Cell]]) -> Optional[Dict[int, List[Cell]]]:
-    """Returns {colour: [cells from one dot to the other]} or None if there is no solution."""
-    colors = list(dots)
-    cells = [(r, c) for r in range(rows) for c in range(cols)]
-    var = {(cell, k): i + 1 for i, (cell, k) in enumerate((cell, k) for cell in cells for k in colors)}
-    dot_color = {cell: k for k, pair in dots.items() for cell in pair}
+    """dots: {color: [end_a, end_b]} -> {color: [end_a, ..., end_b]} covering every cell, or None."""
+    N, colors = rows * cols, list(dots)
+    K = len(colors)
+    und = [(r * cols + c, r * cols + c + 1) for r in range(rows) for c in range(cols - 1)] + \
+          [(r * cols + c, (r + 1) * cols + c) for r in range(rows - 1) for c in range(cols)]
+    arcs = und + [(b, a) for a, b in und]
+    E, A = len(und), len(arcs)
+    X, D, U = 0, N * K, N * K + A          # offsets: colour x[i,k], step d[arc], order u[i]
+    nvar = U + N
+    start = {dots[c][0][0] * cols + dots[c][0][1]: k for k, c in enumerate(colors)}
+    goal = {dots[c][1][0] * cols + dots[c][1][1]: k for k, c in enumerate(colors)}
 
-    def nbrs(cell: Cell) -> List[Cell]:
-        r, c = cell
-        return [(rr, cc) for rr, cc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1))
-                if 0 <= rr < rows and 0 <= cc < cols]
+    r_i, c_i, vals, lo, hi = [], [], [], [], []
 
-    edges = sorted({tuple(sorted((cell, n))) for cell in cells for n in nbrs(cell)})
-    edge = {e: len(var) + i + 1 for i, e in enumerate(edges)}
+    def add(coefs, l, h):
+        row = len(lo)
+        for v, w in coefs:
+            r_i.append(row); c_i.append(v); vals.append(w)
+        lo.append(l); hi.append(h)
 
-    clauses = []
-    for cell in cells:
-        xs = [var[cell, k] for k in colors]
-        clauses.append(xs)  # at least one colour
-        clauses += [[-a, -b] for a, b in combinations(xs, 2)]  # at most one
-        if cell in dot_color:
-            clauses.append([var[cell, dot_color[cell]]])
-        want = 1 if cell in dot_color else 2  # used edges at this cell
-        es = [edge[tuple(sorted((cell, n)))] for n in nbrs(cell)]
-        clauses += [list(s) for s in combinations(es, len(es) - want + 1)]  # at least `want`
-        clauses += [[-v for v in s] for s in combinations(es, want + 1)]  # at most `want`
-    for (u, v), e in edge.items():
-        for k in colors:  # used edge -> same colour at both ends
-            clauses += [[-e, -var[u, k], var[v, k]], [-e, var[u, k], -var[v, k]]]
+    for i in range(N):
+        add([(X + i * K + k, 1) for k in range(K)], 1, 1)
+        for k in (start.get(i), goal.get(i)):
+            if k is not None:
+                add([(X + i * K + k, 1)], 1, 1)
+        inn = 0 if i in start else 1
+        out = 0 if i in goal else 1
+        add([(D + j, 1) for j, (a, b) in enumerate(arcs) if b == i], inn, inn)
+        add([(D + j, 1) for j, (a, b) in enumerate(arcs) if a == i], out, out)
+    for j, (a, b) in enumerate(und):
+        for k in range(K):  # a step either way => same colour
+            add([(X + a * K + k, 1), (X + b * K + k, -1), (D + j, 1), (D + E + j, 1)], -np.inf, 1)
+            add([(X + b * K + k, 1), (X + a * K + k, -1), (D + j, 1), (D + E + j, 1)], -np.inf, 1)
+    for j, (a, b) in enumerate(arcs):  # u[b] >= u[a] + 1 when the step a->b is used
+        add([(U + b, 1), (U + a, -1), (D + j, -N)], 1 - N, np.inf)
 
-    with Minisat22(bootstrap_with=clauses) as sat:
-        while sat.solve():
-            model = set(v for v in sat.get_model() if v > 0)
-            used = {cell: [n for n in nbrs(cell) if edge[tuple(sorted((cell, n)))] in model] for cell in cells}
-
-            def walk(start: Cell) -> List[Cell]:
-                path = [start]
-                while True:
-                    nxt = [n for n in used[path[-1]] if n not in path[-2:-1] and n != start]
-                    if not nxt:
-                        return path
-                    path.append(nxt[0])
-
-            paths = {k: walk(a) for k, (a, _) in dots.items()}
-            seen = {cell for p in paths.values() for cell in p}
-            stray = [cell for cell in cells if cell not in seen]
-            if not stray:
-                return paths
-            loop = walk(stray[0]) + [stray[0]]
-            sat.add_clause([-edge[tuple(sorted(pair))] for pair in zip(loop, loop[1:])])
-    return None
+    integrality = np.r_[np.ones(U), np.zeros(N)]
+    ub = np.r_[np.ones(U), np.full(N, N)]
+    res = milp(np.zeros(nvar), integrality=integrality, bounds=Bounds(0, ub),
+               constraints=LinearConstraint(coo_matrix((vals, (r_i, c_i)), shape=(len(lo), nvar)).tocsr(), lo, hi))
+    if res.x is None:
+        return None
+    nxt = {a: b for j, (a, b) in enumerate(arcs) if res.x[D + j] > 0.5}
+    paths = {}
+    for k, c in enumerate(colors):
+        p = [dots[c][0][0] * cols + dots[c][0][1]]
+        while p[-1] not in goal:
+            p.append(nxt[p[-1]])
+        paths[c] = [(i // cols, i % cols) for i in p]
+    return paths
