@@ -4,3 +4,4 @@ opencv-python>=4.8.0
 boxdetect>=1.0.0
 scikit-learn>=1.0.0
 
+python-sat>=1.8.dev0
