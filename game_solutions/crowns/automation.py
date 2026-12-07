@@ -1,4 +1,4 @@
-﻿"""
+"""
 Crowns automation: opens Daily Logic Puzzles in BlueStacks, opens today's Crowns, reads the board,
 solves it and taps the crowns. Use solve_on_screen() alone for a board that is already open (archives).
 

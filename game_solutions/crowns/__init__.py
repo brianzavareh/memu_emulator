@@ -1,4 +1,4 @@
-﻿"""
+"""
 Crowns game automation package.
 
 - detect: reads the board (position, grid size, regions) from a screenshot
