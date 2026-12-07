@@ -118,6 +118,24 @@ class MacroRunner:
             return all(seen) and bool(seen)
         return any(seen)
 
+    def solve_puzzle(self, s: Dict[str, Any]) -> None:
+        """Read the board from the live screen, solve it with the game's solver and tap the answer."""
+        from studio import puzzle
+        cfg = puzzle.load_config(self.game_dir)
+        screen = self.screen()
+        try:
+            moves = s.get("moves")
+            if moves is None:
+                board = puzzle.read_board(screen, cfg)
+                self.log(f"  board read: {board['rows']}x{board['cols']}")
+                moves = puzzle.solve(board, cfg, self.game_dir)
+            self.log(f"  playing {len(moves)} moves")
+            delay = cfg.get("move_delay")
+            puzzle.play(self.c, self.vm, (screen.shape[1], screen.shape[0]), moves, cfg, self.sleep,
+                        lambda: rand_range(delay, 0.05))
+        except (ValueError, RuntimeError) as e:
+            raise StepFailed(str(e))
+
     # ---- running -------------------------------------------------------
     def run_macro(self, macro: Dict[str, Any]) -> None:
         self.defaults = {**(self.defaults if self.depth else {}), **macro.get("defaults", {})}
@@ -235,6 +253,8 @@ class MacroRunner:
             path = os.path.join(folder, time.strftime("run_%Y%m%d_%H%M%S.png"))
             cv2.imwrite(path, self.screen())
             self.log(f"  saved {os.path.basename(path)}")
+        elif t == "solve_puzzle":
+            self.solve_puzzle(s)
         elif t == "log":
             self.log(f"  {s.get('message', '')}")
         elif t == "stop":

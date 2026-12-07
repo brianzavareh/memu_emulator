@@ -1,4 +1,4 @@
-import type { LogLine, Macro, Match, TemplateInfo } from './types'
+import type { Board, LogLine, Macro, Match, Move, PuzzleConfig, TemplateInfo } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch('/api' + url, {
@@ -46,7 +46,16 @@ export const api = {
   saveMacro: (game: string, name: string, m: Macro) => req('PUT', `${g(game)}/macros/${e(name)}`, m),
   deleteMacro: (game: string, name: string) => req('DELETE', `${g(game)}/macros/${e(name)}`),
 
-  run: (game: string, body: { macro?: string; inline?: Macro; vm: number }) => req('POST', `${g(game)}/run`, body),
+  puzzleConfig: (game: string) => req<PuzzleConfig>('GET', `${g(game)}/puzzle/config`),
+  savePuzzleConfig: (game: string, c: PuzzleConfig) => req('PUT', `${g(game)}/puzzle/config`, c),
+  puzzleRead: (game: string, body: { screenshot?: string | null; vm: number }) =>
+    req<{ board: Board; image: string | null }>('POST', `${g(game)}/puzzle/read`, body),
+  puzzleSolve: (game: string, board: Board) => req<{ moves: Move[]; ms: number }>('POST', `${g(game)}/puzzle/solve`, { board }),
+
+  run: (game: string, body: { macro?: string; inline?: Macro; vm: number; repeat?: number; pause?: number }) =>
+    req('POST', `${g(game)}/run`, body),
+  bots: (game: string) => req<{ script: boolean; script_doc: string; macros: string[] }>('GET', `${g(game)}/bots`),
+  runBot: (game: string, body: { vm: number; repeat?: number; pause?: number }) => req('POST', `${g(game)}/run_bot`, body),
   stop: () => req('POST', '/stop'),
   status: (since: number) => req<{ running: boolean; macro: string; step: string; log: LogLine[] }>('GET', `/status?since=${since}`),
 }

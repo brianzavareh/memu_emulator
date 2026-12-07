@@ -18,6 +18,7 @@ const STEP_TYPES: Record<StepType, { icon: string; name: string; group: string; 
   loop: { icon: '🔁', name: 'Loop', group: 'Logic', make: () => ({ times: 10, steps: [] }) },
   call: { icon: '📦', name: 'Run macro', group: 'Logic', make: () => ({ macro: '' }) },
   stop: { icon: '⏹', name: 'Stop', group: 'Logic', make: () => ({}) },
+  solve_puzzle: { icon: '🧩', name: 'Solve puzzle', group: 'Logic', make: () => ({}) },
   key: { icon: '⌨', name: 'Key', group: 'Device', make: () => ({ key: 'back' }) },
   text: { icon: '🔤', name: 'Type text', group: 'Device', make: () => ({ text: '' }) },
   screenshot: { icon: '📸', name: 'Save screenshot', group: 'Device', make: () => ({}) },
@@ -355,6 +356,8 @@ function StepFields({ s, set, macros }: { s: Step; set: (p: Partial<Step>) => vo
       return <Field label="Text"><input value={s.text ?? ''} onChange={e => set({ text: e.target.value })} /></Field>
     case 'log':
       return <Field label="Message"><input value={s.message ?? ''} onChange={e => set({ message: e.target.value })} /></Field>
+    case 'solve_puzzle':
+      return <span className="muted">Reads the board on screen, solves it and taps the answer, using the settings in the Puzzle tab.</span>
     case 'stop':
       return <Field label="Reason"><input value={s.message ?? ''} onChange={e => set({ message: e.target.value })} /></Field>
     default:

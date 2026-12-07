@@ -104,6 +104,7 @@ python -m studio                                                  # opens http:/
 - **Capture**: grab a BlueStacks screenshot, select an item with Quick grab (GrabCut), Smart grab (Segment Anything, optional: `pip install ultralytics`), magic wand, lasso, polygon or brush, then save it. It is stored with a transparent background in `game_solutions/<game>/templates/`.
 - **Templates**: test whether an item is found (any size between the scale range) on a screenshot or the live screen.
 - **Macros**: build steps (tap, drag & drop, swipe, waits with random ranges, wait until, if/else, loops, retries…), saved as JSON in `game_solutions/<game>/macros/`, and run them with live logs.
+- **Puzzle**: mark a puzzle board once (rows × columns, number-pad buttons), then read it (digits with Tesseract OCR, colours → regions), solve it (built-in Sudoku and Crowns, or your own `game_solutions/<game>/solver.py`) and play the answer. Also available as the "Solve puzzle" macro step. Needs [Tesseract](https://github.com/UB-Mannheim/tesseract/wiki) installed (or `TESSERACT_CMD` set).
 - UI development: `python -m studio --no-browser` and `npm run dev` in `studio/frontend`.
 
 ## Quick Start
