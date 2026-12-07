@@ -1,4 +1,4 @@
-﻿"""Window capture must fail soft so screenshots fall back to ADB."""
+"""Window capture must fail soft so screenshots fall back to ADB."""
 import sys
 from pathlib import Path
 
