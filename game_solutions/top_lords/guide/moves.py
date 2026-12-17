@@ -106,15 +106,16 @@ def hold_at(holds, t):
 def sheet(video, plan, crop, t0, out_png, div=None):
     """Guide frames at every move start/end, troop x marked: check the move list by eye."""
     import cv2
-    v = cv2.VideoCapture(video); tiles = []
-    for m in plan["moves"]:
-        for tt, xx in ((m["t0"], m["x0"]), (m["t1"], m["x1"])):
-            v.set(0, (t0 + tt) * 1000); ok, f = v.read()
-            if not ok: continue
-            W = f.shape[1]; f = f[:, int(crop[0] * W):int(crop[1] * W)]; f = cv2.resize(f, (240, int(240 * f.shape[0] / f.shape[1])))
-            d = div(tt) if div else 0.5; px = int((xx + d) * 240)
-            cv2.line(f, (px, int(.5 * f.shape[0])), (px, int(.9 * f.shape[0])), (0, 0, 255), 2)
-            cv2.putText(f, f"{tt:.2f}s {xx:+.3f}", (4, 18), 0, 0.5, (0, 0, 255), 2); tiles.append(f)
+    import auto
+    tiles = []; pts = [(tt, xx) for m in plan["moves"] for tt, xx in ((m["t0"], m["x0"]), (m["t1"], m["x1"]))]
+    fr = auto.frames_at(video, [t0 + tt for tt, _ in pts])
+    for tt, xx in pts:
+        f = fr.get(t0 + tt)
+        if f is None: continue
+        W = f.shape[1]; f = f[:, int(crop[0] * W):int(crop[1] * W)]; f = cv2.resize(f, (240, int(240 * f.shape[0] / f.shape[1])))
+        d = div(tt) if div else 0.5; px = int((xx + d) * 240)
+        cv2.line(f, (px, int(.5 * f.shape[0])), (px, int(.9 * f.shape[0])), (0, 0, 255), 2)
+        cv2.putText(f, f"{tt:.2f}s {xx:+.3f}", (4, 18), 0, 0.5, (0, 0, 255), 2); tiles.append(f)
     if not tiles: return
     h = max(f.shape[0] for f in tiles); tiles = [cv2.copyMakeBorder(f, 0, h - f.shape[0], 0, 2, 0) for f in tiles]
     rows = [np.hstack(tiles[i:i + 8] + [np.zeros_like(tiles[0])] * (8 - len(tiles[i:i + 8]))) for i in range(0, len(tiles), 8)]

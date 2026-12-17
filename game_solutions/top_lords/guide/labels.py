@@ -90,10 +90,11 @@ def first_mismatch(video, meta, run_dir, step=0.5, t1=None):
     import glob
     fr = sorted(glob.glob(os.path.join(run_dir, "t*.jpg"))); ft = np.array([float(os.path.basename(p)[1:-4]) for p in fr])
     if not len(fr): return None
-    v = cv2.VideoCapture(video); jobs = []
-    for t in np.arange(1.0, min(ft.max(), t1 or 1e9), step):
-        v.set(0, (t + meta["t0"]) * 1000); ok, g = v.read()
-        if not ok: break
+    import auto
+    ts = list(np.arange(1.0, min(ft.max(), t1 or 1e9), step)); fv = auto.frames_at(video, [t + meta["t0"] for t in ts]); jobs = []
+    for t in ts:
+        g = fv.get(t + meta["t0"])
+        if g is None: break
         W = g.shape[1]; jobs.append((t, g[:, int(meta["crop"][0] * W):int(meta["crop"][1] * W)], fr[int(np.argmin(abs(ft - t)))]))
     from concurrent.futures import ThreadPoolExecutor  # Tesseract runs as a subprocess: threads use all CPU cores
     with ThreadPoolExecutor(os.cpu_count() or 4) as ex:

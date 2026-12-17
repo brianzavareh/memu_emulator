@@ -81,6 +81,17 @@ def open_video(video):
     return v if v.isOpened() else cv2.VideoCapture(video)
 
 
+def frames_at(video, times):
+    """{t: frame} for video times t, in one forward pass: a seek (set) costs ~0.5 s per call on these files."""
+    v = open_video(video); fps = v.get(5) or 30; want = sorted(set(round(t * fps) for t in times if t >= 0)); got, i = {}, -1
+    for k in want:
+        while i < k:
+            if not v.grab(): return {t: got.get(round(t * fps)) for t in times}
+            i += 1
+        ok, f = v.retrieve(); got[k] = f if ok else None
+    return {t: got.get(round(t * fps)) for t in times}
+
+
 def frames(video, step=0.1, crop=None):
     v = open_video(video); fps = v.get(5); i, nxt = -1, 0.0
     while True:
