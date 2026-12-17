@@ -22,6 +22,7 @@ Living notes: update after every attempt that teaches something.
 - With that start, the live clock matches the guide within ~0.1 s (layout correlation).
 
 ## MEmu input/capture
+- **Check the emulator frame rate first.** MEmu here was capped at 20 FPS (`fps` guest property in `MemuHyperv VMs/<vm>/<vm>.memu`; measure with `dumpsys SurfaceFlinger --latency "SurfaceView - <activity>#0"`). Guides are recorded at 60 FPS; at 20 FPS our archers broke barrels ~0.5 s slower. Set MEmu Settings → Frame rate 60.
 - Raw /dev/input writes are ignored. `input swipe` lifts the finger, lags ~0.3 s, and gave 0 kills.
 - Held finger: Android's built-in `monkey --port 1080` (adb forward tcp:1080) with `touch down/move/up`: ~4 ms per command, no download. Keep its `adb shell` open for the whole run; it exits when the client disconnects.
 - Screenshots: Windows Graphics Capture (~10 ms, works covered, not minimized). ADB screencap is mostly black.
@@ -35,3 +36,4 @@ Living notes: update after every attempt that teaches something.
 - 18–33 (new guide OMsEhe96uI4): 0:38, 0:44 best (run 20). ~Half the runs die at 15 s (barrel 5 unbroken). Waiting under the barrel from 3 s stops that but costs a unit (26–35 s). Aiming at the barrel's x was worse (3/3 died at 15 s).
 - 34–42 (wait ≤0.7 s under barrel 5 from 3 s): 48, 29, 15, 46, 38, 40 s. Reaching the lane 0.3 s early (37–39): all died at 15 s. Kill gap vs guide ≈ 20 at 32–40 s; barrel "280" left at 2 HP at ~35 s.
 - Hard 36 has no pre-battle screen (map tap → battle). Strength gap must come from account upgrades.
+- 43–46: longer late barrel wait (2 s) worse (15, 22, 33 s). Measured game FPS = 20 → asked Brian to set MEmu to 60.

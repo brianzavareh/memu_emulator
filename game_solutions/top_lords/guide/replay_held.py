@@ -88,7 +88,7 @@ while True:
         if AIM and tgt > 0.08:
             bx = nearest_barrel_x(f, lastdiv)
             if bx is not None and abs((bx - lastdiv) - tgt) < 0.12: tgt = bx - lastdiv; act = "aim "
-        if t > HOLDFROM and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < HOLDMAX and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
+        if t > HOLDFROM and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < (HOLDMAX if t < 10 else float(os.environ.get("HOLDLATE", HOLDMAX))) and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
             holding = True; hold_used += 0.04; act = "hold "
         elif wnow < 0.05: hold_used = 0.0
         if holding: pass  # stay put: finger not moved
