@@ -25,7 +25,8 @@ def ytdlp(*args):
 
 
 GUIDE_CHANNELS = ["UCp6S9Vq1hObHRSd_dUEgSKg",  # PIRX Parx: "Top Lords Breakout: Hard Stage 47 - 99.81%" shorts, Hard 41-48 + Nightmare
-                  "UCtnZYHqbxTj27-ue1CPFYtw"]  # Look It Up Here: "... Hard Stage 47 | Walkthrough"
+                  "UCtnZYHqbxTj27-ue1CPFYtw",  # Look It Up Here: "... Hard Stage 47 | Walkthrough"
+                  "UCeA-F4u2rxbegeovYnOPccA"]  # [ENTO] alliance breakouts: "Top Lords nightmare stage 8" (Brian's pick, not in search)
 
 
 def find_guides(stage, difficulty="hard", n=50):
@@ -45,6 +46,9 @@ def find_guides(stage, difficulty="hard", n=50):
             vid, views, title = (line.split("|", 2) + ["", ""])[:3]
             if vid in seen or not title_matches(title, stage, difficulty): continue
             seen.add(vid); out.append({"id": vid, "views": int(views) if views.isdigit() else 0, "title": title})
+    picks = json.load(open(os.path.join(GAME, "guides.json"))).get(f"{difficulty.lower()} {stage}", [])
+    for vid in picks:  # hand-picked guides (search never returns some of them)
+        if vid not in seen: seen.add(vid); out.append({"id": vid, "views": 0, "title": f"(hand-picked) {difficulty} stage {stage}"})
     return sorted(out, key=lambda g: -g["views"])
 
 
@@ -96,7 +100,8 @@ def troop_group(f, last, y0=.55, y1=.92):
     H, W = f.shape[:2]; m = cv2.inRange(cv2.cvtColor(f[int(y0 * H):int(y1 * H)], cv2.COLOR_BGR2HSV), (100, 170, 90), (125, 255, 255))
     if cv2.countNonZero(m) <= 0.0003 * H * W: return np.nan
     n, lab, st, cen = cv2.connectedComponentsWithStats(cv2.dilate(m, np.ones((int(.02 * H), int(.06 * W)), np.uint8)))
-    big = st[1:, 4].max(); ks = [k for k in range(1, n) if st[k, 4] >= 0.3 * big]
+    px = np.bincount(lab[m > 0], minlength=n)  # real blue pixels per group: dilation made thin tree shadows look big (N8 guide)
+    big = px[1:].max(); ks = [k for k in range(1, n) if px[k] >= 0.3 * big]
     k = min(ks, key=lambda k: abs(cen[k][0] / W - last)) if not np.isnan(last) else max(ks, key=lambda k: st[k, 4])
     return float(np.median(np.nonzero((lab == k) & (m > 0))[1])) / W
 
@@ -198,12 +203,13 @@ def deviation_summary(log_csv, plan_csv):
 
 
 def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"):
-    env = dict(os.environ, STEP=os.environ.get("STEP", "17"), RATIO="1.07", HOLDUNTIL="6", WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY=os.environ.get("EARLY", "0.25"), SSHIFT="0", BXOFF="0",
-               OPENAIM="0", CARDPRESS="0", SKIPTAP="0", ENDT=str(meta.get("endt", 99)), ENDSIDE=str(meta.get("end_side", 1)))
+    env = dict(os.environ, STEP=os.environ.get("STEP", "17"), RATIO="1.07", HOLDUNTIL=os.environ.get("HOLDUNTIL", "6"), WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY=os.environ.get("EARLY", "0.25"), SSHIFT="0", BXOFF="0",
+               OPENAIM="0", SKIPTAP="0", ENDT=str(meta.get("endt", 99)), ENDSIDE=str(meta.get("end_side", 1)))
     if start != "tryagain": env["STARTTAP"] = start
-    env.update(WALLGUIDE="1", DODGEGUIDE="1", CLAMP="1")  # follow the guide's side of the wall, no dodge from boxes the guide breaks, stay in its range
+    env.update(WALLGUIDE="1", DODGEGUIDE="1", CLAMP="1", CARDPRESS=os.environ.get("CARDPRESS", "0"), OPENLEAD=os.environ.get("OPENLEAD", "0.15"))  # a finger pressed during the card is never honoured (tested N8: troop frozen); first move on the guide's time  # follow the guide's side of the wall, no dodge from boxes the guide breaks, stay in its range
     if not meta.get("roadc"): env["DIVLOCK"] = "1"
     if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
+    if meta.get("moves"): env["MOVES"] = meta["moves"]  # exact guide moves (moves.py): replaces the rule layers
     env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]
     py = sys.executable; end = f"{meta['battle_len'] + 1:.1f}"
     for k in range(1, tries + 1):
@@ -221,6 +227,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
                        ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT", "ENDSIDE", "EARLY", "WALLGUIDE", "DODGEGUIDE", "CLAMP", "DIVLOCK", "ROADC", "ARMYW")}, "meta": meta}, open(dst, "w"), indent=1)
             shutil.copy(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), dst.replace(".json", ".win_log.csv"))
             shutil.copy(plan_csv, dst.replace(".json", ".guide.csv"))
+            if meta.get("moves"): shutil.copy(meta["moves"], dst.replace(".json", ".moves.json"))
             return k
     return None
 
@@ -270,7 +277,10 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain"):
     cands = [c for c in cands if c["title_seen"] == (d, stage)]  # refuse footage of another stage/difficulty
     if not cands: print(f"no guide whose battle title reads {d} stage {stage}", flush=True); return "no-guide"
     g = pick_guide(cands); plan = os.path.join(os.path.dirname(g["path"]), "plan_world.csv"); meta = build_plan(g["path"], plan)
-    meta["guide"] = g["id"]; print("guide:", g["id"], "meta:", meta, flush=True)
+    meta["guide"] = g["id"]
+    if os.environ.get("MOVEMODE", "1") == "1":  # MOVEMODE=0: old per-frame follow with rule layers
+        import moves; meta["moves"] = plan.replace("plan_world.csv", "moves.json"); moves.from_video(g["path"], meta["moves"])
+    print("guide:", g["id"], "meta:", meta, flush=True)
     k = play_stage(stage, plan, meta, tries, start, d)
     print(f"WON {d} {stage} on try {k}" if k else f"no win in {tries} tries", flush=True)
     return k
