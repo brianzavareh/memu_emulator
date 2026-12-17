@@ -14,6 +14,10 @@ tv = d[:, 0] - T0V; wv = np.array([np.median(KX * (d[max(0, i-1):i+2, 1] - d[max
 xv = wv
 EARLY = float(os.environ.get("EARLY", "0"))  # reach the barrel lane this much earlier than the guide, leave on time
 SSHIFT = float(os.environ.get("SSHIFT", "0")); SSEND = float(os.environ.get("SSEND", "6")); BXOFF = float(os.environ.get("BXOFF", "0"))
+WALL = float(os.environ.get("WALL", "0.07")); WALLUNTIL = float(os.environ.get("WALLUNTIL", "99"));  # late on the enemy mass covers the wall, the guide stands centre 36.6-39.6 s
+DODGE = os.environ.get("DODGE", "1") == "1"; ENDT = float(os.environ.get("ENDT", "99"))  # end phase start (L36: 42.3)
+from boxes import contact_risk, boxes
+OPENAIM = float(os.environ.get("OPENAIM", "0")); OPENOFF = float(os.environ.get("OPENOFF", "0"))
 def target(t):
     sh = TSHIFT + SSHIFT * float(np.clip((SSEND - t) / 2, 0, 1))  # opening: our world runs ~0.9 s behind the guide's clock (its barrels start closer)
     w = float(np.interp(t + sh, tv, wv)); we = float(np.interp(t + sh + EARLY, tv, wv))
@@ -54,7 +58,9 @@ for _ in range(60):
     except Exception: r = b""
     if r: break
     time.sleep(0.25)
-def mk(cmd): sk.sendall((cmd + "\n").encode()); sk.recv(64)
+MKL = threading.Lock()
+def mk(cmd):
+    with MKL: sk.sendall((cmd + "\n").encode()); sk.recv(64)
 FY = 920; MAXS = float(sys.argv[6]) if len(sys.argv) > 6 else 40
 PRE = float(sys.argv[7]) if len(sys.argv) > 7 else 0.4  # finger goes down this long after Try Again (the guide is already moving during the intro)
 HOLDFROM = float(sys.argv[12]) if len(sys.argv) > 12 else 15.0; HOLDMAX = float(sys.argv[11]) if len(sys.argv) > 11 else 1.2  # max seconds to wait under an unbroken barrel before following the guide away
@@ -97,15 +103,34 @@ while True:
     time.sleep(0.01)
 t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
-RATIO = float(os.environ.get("RATIO", "0.95"))  # troop world move per finger move (measured 0.93-1.00)
+RATIO = float(os.environ.get("RATIO", "1.07"))  # troop world move per finger move (measured with honoured 20 px steps)
+STEP = float(os.environ.get("STEP", "20"))  # the game ignores finger moves faster than ~20 px per 16 ms frame (measured)
+VF = {"cur": 400.0, "want": 400.0, "off": 0.0, "hold": False}  # virtual (unbounded) finger x; real x = cur - off
 def grip(x):  # finger down at mid-screen; remember the troop's world x there
     global fx, W0, gx0
-    mk("touch up"); fx = 400.0; mk(f"touch down {int(fx)} {FY}"); W0 = x - lastdiv; gx0 = x
+    with MKL:
+        sk.sendall(b"touch up\n"); sk.recv(64); sk.sendall(f"touch down 400 {FY}\n".encode()); sk.recv(64)
+        VF.update(cur=400.0, want=400.0, off=0.0)
+    fx = 400.0; W0 = x - lastdiv; gx0 = x
+def streamer():  # 60 Hz finger: at most STEP px per frame; re-grip at the screen edge without stopping (the drag is relative)
+    nxt = time.perf_counter()
+    while True:
+        nxt += 1 / 60; time.sleep(max(0, nxt - time.perf_counter()))
+        if VF["hold"]: continue
+        d = float(np.clip(VF["want"] - VF["cur"], -STEP, STEP))
+        if abs(d) < 1: continue
+        with MKL:
+            new = VF["cur"] + d; real = new - VF["off"]
+            if real < 15 or real > 785:
+                sk.sendall(b"touch up\n"); sk.recv(64); sk.sendall(f"touch down 400 {FY}\n".encode()); sk.recv(64)
+                VF["off"] = VF["cur"] - 400; real = new - VF["off"]
+            sk.sendall(f"touch move {int(real)} {FY}\n".encode()); sk.recv(64); VF["cur"] = new
 hold_used = 0.0
 if pressed:  # keep the held finger; anchor its position to where the troop is now
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
     x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
+threading.Thread(target=streamer, daemon=True).start()
 last_img = -1.0; missing = 0
 while True:
     t = time.perf_counter() - t0
@@ -121,18 +146,25 @@ while True:
         if AIM and tgt > 0.08:
             bx = nearest_barrel_x(f, lastdiv)
             if bx is not None and abs((bx - lastdiv) - tgt) < 0.12: tgt = bx - lastdiv; act = "aim "
+        if t < OPENAIM and tgt > 0.08:  # opening: stand exactly under the visible barrel column (1, 3, 5), not the mapped guide spot
+            bb = [b for b in boxes(f) if b[0] > lastdiv]
+            if bb: tgt = min(bb, key=lambda b: -b[1])[0] + OPENOFF - lastdiv; act += "openaim "
+        if WALL and t < WALLUNTIL and abs(tgt) < WALL: tgt = WALL if wnow >= 0 else -WALL; act += "wall "  # stay on the side we are on (no dithering across the wall)  # never park under the white middle wall: its arrows are lost
+        endp = t > ENDT
+        if endp and tgt > 0.25: tgt = 0.65; act += "park "  # end phase: pinned against the right wall like all guides, no jitter toward the enemy mass
+        if DODGE and not endp:
+            risk = [b for b in contact_risk(f, x) if b[1] > 0.60]  # live box about to reach the troop: soldiers touching it die
+            if risk:
+                b = max(risk, key=lambda b: b[1]); side = 1 if x >= b[0] else -1
+                tgt = (b[0] + side * (b[2] / 2 + 0.08)) - lastdiv; act += "dodge "
         if HOLDFROM < t < HOLDUNTIL and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < (HOLDMAX if t < 10 else float(os.environ.get("HOLDLATE", HOLDMAX))) and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
             holding = True; hold_used += 0.04; act = "hold "
         elif wnow < 0.05: hold_used = 0.0
         if holding: pass  # stay put: finger not moved
-        elif lastdiv is not None and (abs(tgt - (x - lastdiv)) < 0.08 or not WINDUP): bias = float(np.clip(bias + GAIN * (tgt - (x - lastdiv)), -0.25, 0.25))
+        elif lastdiv is not None and not (t > ENDT) and (abs(tgt - (x - lastdiv)) < 0.08 or not WINDUP): bias = float(np.clip(bias + GAIN * (tgt - (x - lastdiv)), -0.25, 0.25))
         if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act = "regrip "  # touch was dropped
         want = 400 + (tgt - W0 + bias) * 800 / RATIO
-        if not holding and t > 6 and (want > 770 or want < 30) and EDGEGRIP:  # after the opening (its finger range is proven); finger at the screen edge: lift and re-place at centre (the drag is relative)
-            mk("touch up"); W0 += (fx - 400) * RATIO / 800; fx = 400.0; mk(f"touch down 400 {FY}"); act += "edgegrip "
-            want = 400 + (tgt - W0 + bias) * 800 / RATIO
-        ms = MAXS if t < 6 else MAXS_LATE; nfx = float(np.clip(want, fx - ms, fx + ms)); nfx = float(np.clip(nfx, 5, 795))
-        if abs(nfx - fx) >= 1 and not holding: fx = nfx; mk(f"touch move {int(fx)} {FY}"); act += f"{fx:.0f}"
+        VF["hold"] = holding; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
     log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
     if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
     time.sleep(0.02)

@@ -30,6 +30,18 @@ Living notes: update after every attempt that teaches something.
 - Screenshots: Windows Graphics Capture (~10 ms, works covered, not minimized). ADB screencap is mostly black.
 - UI: Try Again at (270, 1100) on 800×1280, see `ui.json`.
 
+## WON: L36 Hard, run 118 (x7 survivors)
+`guide/replay_held.py` with `timelines/breakout_36_hard.json` settings (env STEP=17 RATIO=1.07 HOLDUNTIL=6 WALL=0.08 DODGE=1 ENDT=42.3, lead 0.1). Not every run wins (late-game variance); retry until it does.
+
+**What finally made it work (apply to every stage):**
+1. **The game ignores finger moves faster than ~1,000 px/s** (≈17–20 px per 16 ms frame on 800 px wide). Big jumps or bursts are dropped. Stream the finger at 60 Hz in ≤17 px steps (`streamer()`), re-grip at the screen edge (lift + down at centre; the drag is relative). Max troop speed ≈1.4 world/s. Measure with `guide/measure_input.py` on a new emulator/game.
+2. Finger→troop ratio 1.07 (only valid with honoured steps). Input latency ≈0.12 s → lead the plan by 0.1 s.
+3. End phase: park pinned against the wall like the guides, no closed-loop correction or dodging (moving near the enemy mass kills soldiers).
+4. Wait under the opening barrels until they break (first 6 s only); later waits overshoot (arrows in flight finish them) and hit red signs.
+5. Never stand under the white middle wall; keep the side you're on.
+6. Pick the guide with the most survivors at the end (L36 guides: 5–7, similar).
+7. Tools: `guide/kills.py` (kill counter OCR curve vs guide), `guide/move_lag.py` (per-dash lag), `guide/boxes.py` (live boxes / contact risk), `guide/cursor_track.py`.
+
 ## Top rules (Brian, Hard/Nightmare)
 1. **Troop level doesn't matter in this mode: only movement timing.** (My earlier "strength gap" guess was wrong.)
 2. **A live box (number > 0) that reaches the troop kills the soldiers it touches.** Break every box you take before it reaches the troop line; for skipped boxes, be out of their lane when they arrive. Never walk into a live box.
@@ -85,3 +97,4 @@ L36 finding: the player lifts only to regrip after pinning the troop against a w
 - 47–56 at 60 FPS (Brian set MEmu to 60; measured 60): barrel damage pace unchanged, so FPS wasn't the gap. With ratio 0.95 + live start divider: 43, 44, 46 s, no early deaths. Shifting the plan later (−0.4/−0.7 s): worse (27–38 s). Death phase 42–46 s: pressed on the right wall, army too small. Root cause: first barrel breaks at 1.8 s vs 1.0 s in the guide (card delay), which compounds.
 - 57–63: retry fix (wait for yellow Try Again; a stray tap had opened the YouTube walkthrough). Barrel wait 1.0 s: 32.5 s. Hybrid "right at 36.5 s": 41.5, 41.9, 29.2 s. Plateau 42–46 s = army strength, not route.
 - 64–91: kill-counter OCR (guide/kills.py) shows the gap grows 16–26 s and 30–40 s. Fixes: troop tracker took blue icons on barrel "280" for the troop (now nearest cluster); barrel waits after 6 s overshot into the −300 sign (HOLDUNTIL 6); finger hit the screen edge so dashes stalled (edge regrip after 6 s, MAXS_LATE). guide/move_lag.py: per-dash lag vs guide (was 0.2–0.9 s). Guide's barrels start ~0.9 s closer at its 0 s (SSHIFT). Best still 38–42 s.
+- 92–118: wall rule, live-box dodge, input measurements (1,000 px/s cap), 60 Hz 17 px finger stream (55.7 s), end-phase park → run 118 VICTORY.
