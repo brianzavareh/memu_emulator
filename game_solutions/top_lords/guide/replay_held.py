@@ -61,18 +61,29 @@ def nearest_barrel_x(f, div):  # x of the lowest barrel blob right of the road d
     return (max(best)[1] + x0) / W if best else None
 def splash(f):  # "Reclaim the Land" intro card: saturated blue sky at the top (battle top is snow, sat ~55)
     H = f.shape[0]; return cv2.cvtColor(f[int(.03*H):int(.25*H)], cv2.COLOR_BGR2HSV)[..., 1].mean() > 110
+CARDPRESS = float(os.environ.get("CARDPRESS", "0")); pressed = False; fx = 400.0
+SKIPTAP = os.environ.get("SKIPTAP") == "1"; skipped = False  # try to skip the intro card
 c.tap(0, 270, 1100); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:
     f = grab(); sp = splash(f); seen |= sp
     if seen and not sp: break
+    if SKIPTAP and sp and not skipped: mk("tap 400 640"); skipped = True; print(f"tapped the card at {time.perf_counter() - tap_t:.2f}s")
+    if CARDPRESS and sp:  # the guide is already moving when the card ends: press and drag during the card
+        if not pressed and time.perf_counter() - tap_t > 0.3: mk("touch down 400 920"); pressed = True; fx = 400.0
+        elif pressed and fx < CARDPRESS: fx = min(fx + 15, CARDPRESS); mk(f"touch move {int(fx)} 920")
     if time.perf_counter() - tap_t > (6 if not seen else 20): print("splash not seen" if not seen else "splash never ended"); os._exit(1)
     time.sleep(0.01)
 t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
-bias = 0.0; lastdiv = 0.635  # gameplay camera with the troop mid-road
+bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
+RATIO = float(os.environ.get("RATIO", "0.95"))  # troop world move per finger move (measured 0.93-1.00)
 def grip(x):  # finger down at mid-screen; remember the troop's world x there
     global fx, W0, gx0
     mk("touch up"); fx = 400.0; mk(f"touch down {int(fx)} {FY}"); W0 = x - lastdiv; gx0 = x
-grip(0.497); hold_used = 0.0  # the troop always starts at x 0.497
+hold_used = 0.0
+if pressed:  # keep the held finger; anchor its position to where the troop is now
+    f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
+    x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
+else: grip(0.497)  # the troop always starts at x 0.497
 last_img = -1.0; missing = 0
 while True:
     t = time.perf_counter() - t0
@@ -94,7 +105,7 @@ while True:
         if holding: pass  # stay put: finger not moved
         elif lastdiv is not None: bias = float(np.clip(bias + GAIN * (tgt - (x - lastdiv)), -0.25, 0.25))
         if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act = "regrip "  # touch was dropped
-        want = 400 + (tgt - W0 + bias) * 800 / 1.07
+        want = 400 + (tgt - W0 + bias) * 800 / RATIO
         nfx = float(np.clip(want, fx - MAXS, fx + MAXS)); nfx = float(np.clip(nfx, 5, 795))
         if abs(nfx - fx) >= 1 and not holding: fx = nfx; mk(f"touch move {int(fx)} {FY}"); act += f"{fx:.0f}"
     log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
