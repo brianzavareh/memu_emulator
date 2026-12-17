@@ -51,8 +51,23 @@ def test_frontier_first_army_or_position_miss():
     f, why = tune.frontier(lt, lx, tg, la, gt, ga); assert abs(f - 3.0) < 0.06 and "off target" in why
 
 
+def _log(path, lt, x, tgt, army):
+    with open(path, "w") as f:
+        for t, xx, g, a in zip(lt, x, tgt, army): f.write(f"{t:.2f},{xx + 0.5:.4f},0,{g:.4f},0.5,0,a,{a}\n")
+
+
+def test_measure_reads_lateness_and_spot_from_the_run():
+    t = np.arange(0, 9, 1 / 30); p = moves.extract(t, _path(t)); kt, kx = np.array(p["keys"]).T
+    lt = np.arange(0, 9, 0.05); tgt = np.interp(lt, kt, kx)
+    late = np.interp(lt - 0.2, kt, kx)  # executed 0.2 s late
+    assert any(abs(dt + 0.2) < 1e-9 for dt, dx, r in tune.measure(p, p, 0, lt, late, tgt))
+    off = tgt + np.where(lt > 2.6, 0.03, 0)  # stood 0.03 right of the spot after move 0
+    assert any(abs(dx + 0.03) < 0.006 for dt, dx, r in tune.measure(p, p, 0, lt, off, tgt))
+    assert tune.measure(p, p, 0, lt, tgt, tgt) == []  # executed like the video: no change
+
+
 def test_tune_fixes_first_mistake(tmp_path, monkeypatch):
-    """Fake game: the run keeps up with the guide only if move 1 starts 0.2 s later than extracted."""
+    """Fake game: perfect execution, but the run keeps up with the guide only if move 1 starts 0.2 s later."""
     t = np.arange(0, 9, 1 / 30); p = moves.extract(t, _path(t)); mp = tmp_path / "m.json"
     import json; json.dump(p, open(mp, "w"))
     monkeypatch.setattr(tune, "guide_army", lambda v, m: (np.arange(0, 20, 0.1), np.ones(200)))
@@ -61,10 +76,9 @@ def test_tune_fixes_first_mistake(tmp_path, monkeypatch):
 
     def play(meta):
         q = json.load(open(meta["moves"])); ok = abs(q["moves"][1]["t0"] - want) < 1e-6
-        lt = np.arange(0, 12 if ok else 6, 0.05); log = tmp_path / "log.csv"
-        with open(log, "w") as f:
-            for x in lt: f.write(f"{x:.2f},0.5,0,0.0,0.5,0,a,{1.0 if x < 5.5 or ok else 0.3}\n")
-        return False, str(log)  # never a victory: tune must stop on its own
+        kt, kx = np.array(q["keys"]).T; lt = np.arange(0, 12 if ok else 6, 0.05); x = np.interp(lt, kt, kx)
+        _log(tmp_path / "log.csv", lt, x, x, np.where((lt < 5.5) | ok, 1.0, 0.3))
+        return False, str(tmp_path / "log.csv")  # never a victory: tune must stop on its own
     tune.run(8, "nightmare", {"moves": str(mp), "t0": 0.0}, "v.mp4", play, tries=40)
     st = json.load(open(tmp_path / "m.tune_nightmare8.json"))
     assert st["log"] and st["log"][0][:2] == [1, 0.2]

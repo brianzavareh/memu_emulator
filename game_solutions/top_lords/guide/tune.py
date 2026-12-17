@@ -85,51 +85,87 @@ def enemies(src, t0=0.0, step=0.5):
     return c[:, 0], k
 
 
-def culprits(plan, f, back=0):
-    """Move indices to try for a mistake at time f: the last moves that start before it, latest first."""
-    ids = [i for i, m in enumerate(plan["moves"]) if m["t0"] < f + 0.3][::-1]
-    return ids[back:back + 2]
+def culprits(plan, f):
+    """Moves that start before a mistake at time f, latest first: the nearest is checked first, then earlier ones."""
+    return [i for i, m in enumerate(plan["moves"]) if m["t0"] < f + 0.3][::-1]
+
+
+def measure(guide, plan, i, lt, lx, ltg, tol_t=0.05, tol_x=0.01):
+    """Compare our execution of move i with the guide's own frames: (dt, dx, reason) corrections, [] if it matched.
+    Arrival = first time the troop is at the move's end spot; the guide got there at its move end (t1, battle clock).
+    dt cancels our lateness, dx cancels how far we stood from the guide's spot (live units -> guide units)."""
+    m0, m = guide["moves"][i], plan["moves"][i]
+    nxt = plan["moves"][i + 1]["t0"] if i + 1 < len(plan["moves"]) else lt[-1]
+    h = (lt >= m["t1"]) & (lt <= min(m["t1"] + 0.4, nxt))
+    if not h.any(): return []
+    spot = float(np.median(ltg[h]))  # the target the replay sent for the guide's end spot
+    w = (lt >= m["t0"]) & (lt <= nxt) & ~np.isnan(lx)
+    near = lt[w][np.abs(lx[w] - spot) <= 0.015]
+    out = []
+    if len(near):
+        late = float(near[0] - m0["t1"])
+        if abs(late) >= tol_t:
+            dt = float(np.clip(-round(late / 0.05) * 0.05, -0.4, 0.4))
+            out.append((dt, 0.0, f"arrived {late:+.2f}s vs the video (there at {m0['t1']:.2f}s): start {-dt:.2f}s {'earlier' if dt < 0 else 'later'}"))
+        st = (lt >= near[0]) & (lt <= min(near[0] + 0.5, nxt)) & ~np.isnan(lx)
+    else:
+        st = (lt >= m["t1"] + 0.2) & (lt <= nxt) & ~np.isnan(lx)  # never got there: how far off did it stop?
+    if st.any() and abs(m["x1"]) > 0.05:
+        err = float(np.median(lx[st])) - spot; kx = spot / m["x1"]
+        if abs(err) >= tol_x and kx > 0.3:
+            dx = round(-err / kx / 0.005) * 0.005
+            out.append((0.0, dx, f"stood {err:+.3f} from the video's spot: aim {dx:+.3f} (video units)"))
+    return out
 
 
 def run(stage, d, meta, video, play, tries=60):
-    """play(meta) -> (won, log_csv) runs one try with meta["moves"]. Returns True once a try wins."""
+    """play(meta) -> (won, log_csv) runs one try with meta["moves"]. Returns True once a try wins.
+    Each change is measured: the moves before the first mistake are compared with the video, nearest first, and the
+    first one that was executed differently (late, early, off the spot) is corrected by the measured amount. Moves
+    that matched the video are left alone (the cause is earlier). Only if every move before the mistake matched
+    within 0.05 s / 0.01 does it try small shifts around the mistake, nearest move first."""
     base = os.path.splitext(meta["moves"])[0]; st_path = base + f".tune_{d}{stage}.json"
     best_path, work = base + ".tuned.json", base + ".try.json"
-    plan = json.load(open(meta["moves"])); state = {"best": None, "why": "", "back": 0, "tried": [], "log": []}
+    guide = json.load(open(meta["moves"])); plan = guide
+    state = {"best": None, "why": "", "tried": [], "log": []}
     if os.path.exists(st_path) and os.path.exists(best_path):  # resume
         state = json.load(open(st_path)); plan = json.load(open(best_path))
-    gt, ga = guide_army(video, meta); et, ge = enemies(video, meta["t0"])
+    gt, ga = guide_army(video, meta); et, ge = enemies(video, meta["t0"]); live = {}
 
     def attempt(p, label):
         json.dump(p, open(work, "w"), indent=1)
         won, log = play(dict(meta, moves=work))
-        if won: json.dump(p, open(best_path, "w"), indent=1); return 1e9, "VICTORY"
+        if won: json.dump(p, open(best_path, "w"), indent=1); return 1e9, "VICTORY", None
         lt, lx, ltg, la = read_live(log)
         f, why = frontier(lt, lx, ltg, la, gt, ga)
         ef = enemy_frontier(*enemies(os.path.dirname(log)), et, ge)
         if ef and ef[0] < f: f, why = ef
-        print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True); return f, why
+        print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True); return f, why, (lt, lx, ltg)
 
     def save():
         json.dump(state, open(st_path, "w"), indent=1); json.dump(plan, open(best_path, "w"), indent=1)
 
-    if state["best"] is None:
-        state["best"], state["why"] = attempt(plan, "guide moves as extracted"); save()
+    f, why, live["best"] = attempt(plan, "current moves")
+    state.update(best=f, why=why)  # measured fresh: the run the next fix is based on
+    save()
     for _ in range(tries):
-        if state["best"] >= 1e9: break
-        cands = [(i, dt, dx) for i in culprits(plan, state["best"], state["back"]) for dt, dx in DTS
-                 if [i, dt, dx] not in state["tried"]]
-        if not cands:
-            if state["back"] + 2 >= len(plan["moves"]): print("no fix found for the first mistake", flush=True); break
-            state["back"] += 2; save(); continue  # nothing near the mistake helped: the cause is an earlier move
-        i, dt, dx = cands[0]; state["tried"].append([i, dt, dx])
+        if state["best"] >= 1e9 or live["best"] is None: break
+        ids = culprits(plan, state["best"]); cands = []
+        for i in ids:
+            ms = measure(guide, plan, i, *live["best"]); cands = [(i, dt, dx, r) for dt, dx, r in ms if [i, dt, dx] not in state["tried"]]
+            if cands: break
+            print(f"  move {i} ({plan['moves'][i]['t0']:.2f}s): {'its measured fix was tried, no gain' if ms else 'matched the video'}", flush=True)
+        if not cands:  # all moves before the mistake matched the video: small shifts, nearest move first
+            cands = [(i, dt, dx, "small shift near the mistake") for i in ids[:2] for dt, dx in DTS if [i, dt, dx] not in state["tried"]]
+        if not cands: print("no fix found for the first mistake", flush=True); break
+        i, dt, dx, reason = cands[0]; state["tried"].append([i, dt, dx])
         p = __import__("moves").adjust(plan, i, dt, dx)
         if p is None: save(); continue
-        f, why = attempt(p, f"move {i} ({plan['moves'][i]['t0']:.2f}s) shift {dt:+.1f}s spot {dx:+.2f}")
+        f, why, lv = attempt(p, f"move {i} ({plan['moves'][i]['t0']:.2f}s): {reason}")
         if f > state["best"] + 0.3:
-            f2, why2 = attempt(p, "  confirm") if f < 1e9 else (f, why)  # a lucky try doesn't count: must repeat
+            f2, why2, lv2 = attempt(p, "  confirm") if f < 1e9 else (f, why, None)  # a lucky try doesn't count: must repeat
             if min(f, f2) > state["best"] + 0.3:
-                plan = p; state.update(best=min(f, f2), why=why2 if f2 < f else why, back=0, tried=[])
-                state["log"].append([i, dt, dx, state["best"]]); print(f"KEPT: now with the guide until {state['best']:.1f}s", flush=True)
+                plan = p; live["best"] = lv2 or lv; state.update(best=min(f, f2), why=why2 if f2 < f else why, tried=[])
+                state["log"].append([i, dt, dx, reason, state["best"]]); print(f"KEPT: now with the guide until {state['best']:.1f}s", flush=True)
         save()
     return state["best"] >= 1e9
