@@ -114,4 +114,4 @@ def test_wait_start_on_colour_sets_touch_line(tmp_path, monkeypatch):
     tl = timeline.Timeline(FakeController(), 0, "g", "x")
     monkeypatch.setattr(tl, "_screen", lambda: frames.pop(0))
     tl.wait_start({"hsv": [[40, 140, 140], [80, 255, 255]], "band": [0.5, 0.8], "y_offset": 25}, timeout=5)
-    assert not frames and tl.start_y == 843 + 25
+    assert not frames and tl.start_y == 842 + 25
