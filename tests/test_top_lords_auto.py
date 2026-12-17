@@ -75,3 +75,18 @@ def test_l47_ranking_prefers_most_survivors():
     assert all(auto.title_matches(c["title"], 47, "hard") for c in cands)
     assert not auto.title_matches("Trial of Nightmare Stage 13 | Watcher of Realms", 13, "nightmare")
     assert auto.pick_guide(cands)["id"] == "0zR04fctXQs"
+
+
+def test_labels_read_gate_and_barrel():
+    import shutil, cv2, numpy as np
+    if not (shutil.which("tesseract") or os.path.exists(os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe")) or os.path.exists(r"C:\Program Files\Tesseract-OCR\tesseract.exe")):
+        import pytest; pytest.skip("no tesseract")
+    import labels
+    f = np.full((1280, 800, 3), (110, 95, 90), np.uint8)  # grey road
+    cv2.rectangle(f, (180, 400), (330, 470), (40, 40, 210), -1)  # red sign
+    for (x, y), s in (((200, 455), "20"), ((470, 700), "5")):
+        cv2.putText(f, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (0, 0, 0), 9); cv2.putText(f, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (255, 255, 255), 4)
+    got = {(v, k) for _, _, v, k in labels.labels(f)}
+    assert (20, "red") in got and (5, "barrel") in got
+    g = [l for l in labels.labels(f) if l[2] != 5]  # guide broke the barrel
+    assert any("guide gone" in m for m in labels.compare(g, labels.labels(f)))

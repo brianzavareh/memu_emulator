@@ -140,7 +140,12 @@ def run(stage, d, meta, video, play, tries=60):
         f, why = frontier(lt, lx, ltg, la, gt, ga)
         ef = enemy_frontier(*enemies(os.path.dirname(log)), et, ge)
         if ef and ef[0] < f: f, why = ef
-        print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True); return f, why, (lt, lx, ltg)
+        print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True)
+        try:  # numbers on screen (barrel hits left) vs the video at the same second; printed only until it reads reliably
+            import labels; nm = labels.first_mismatch(video, meta, os.path.dirname(log), t1=f + 0.5)
+            print(f"    first number mismatch: {nm[0]:.1f}s {nm[1]}" if nm else "    numbers match the video", flush=True)
+        except Exception as e: print(f"    numbers: {e}", flush=True)
+        return f, why, (lt, lx, ltg)
 
     def save():
         json.dump(state, open(st_path, "w"), indent=1); json.dump(plan, open(best_path, "w"), indent=1)
