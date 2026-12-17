@@ -1,0 +1,9 @@
+Nightmare 2 - guide n_ZY6Nxzeek (60 survivors, no wall), our runs 2112 (30 s, other session), 2214 / 2215 (11-12 s)
+Move sheet: replay keys match the video 0-12 s; only tracker slip = road-centre misread at 10.5 s (one sample, filtered).
+2.35-2.62 s guide dash right->far left at ~2.4 screen/s; ours tops at ~1.5/s: ~0.2 s late ("off-guide 2.6 s"). Start barrels 1/1 still break 2.8/3.5 s like the video.
+2.4 s  centre red "-1" gate: we hit it (turns +0) in 2214/2215, the video leaves it until 6.2 s   -> gate_hit_02s.jpg
+7.5 s  gate at the troop: video +5, ours +2 (2112) / +5 (2215)                                  -> gate_07s.jpg
+6.5 s+ wasted arrows: our spread chips the right "-20" sign (-19, -18) and the left "80" barrel (78); video never does
+10.5 s centre crossbow barrel "5": video breaks it at 10.5 s; 2214 lets it reach the troop at "2" and dies at 11 s -> crossbow_barrel_10s.jpg
+11.5 s enemy column in the centre: video ~12 soldiers kill it, 2215 (~6) is wiped by 12.2 s     -> column_12s.jpg
+Pictures: video | run A | run B at the same battle second.
