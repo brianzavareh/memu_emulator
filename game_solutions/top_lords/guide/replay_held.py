@@ -126,6 +126,7 @@ OPENLEAD = float(os.environ.get("OPENLEAD", "0"))  # extra lead in the first 1.5
 MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's moves exactly, no rule layers
 if MOVES:
     import moves as mv
+    from auto import blue_area
     MP_ = json.load(open(MOVES)); _kt, _kx = np.array(MP_["keys"]).T
     _kt, _kx = mv.feasible(_kt, _kx, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX)  # guide units
     HOLDS = MP_["holds"]; FIXED = set(); SEEN = []
@@ -193,7 +194,7 @@ while True:
             want = 400 + (tgt - W0 + bias) * 800 / RATIO
             if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act += "regrip "
             VF["hold"] = False; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
-            log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
+            log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act},{blue_area(f):.5f}\n"); log.flush()  # army size for tune.py
             if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
             time.sleep(0.02); continue
         if WALL and t < WALLUNTIL and abs(tgt) < WALL:

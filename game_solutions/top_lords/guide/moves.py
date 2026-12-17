@@ -68,8 +68,25 @@ def extract(t, x, tol=TOL, min_move=MIN_MOVE, eps=EPS):
                                    "v": round((xb - xa) / max(t[end] - t[start], 1e-3), 3)})
     keys.append([float(t[holds[-1][1]]), holds[-1][2]])
     keys = [p for i, p in enumerate(keys) if i == 0 or p[0] > keys[i - 1][0] + 1e-6]
-    hk = [[keys[i][0], keys[i + 1][0], keys[i][1]] for i in range(len(keys) - 1) if keys[i][1] == keys[i + 1][1] and keys[i + 1][0] > keys[i][0]]
-    return {"keys": [[round(a, 3), round(b, 4)] for a, b in keys], "holds": [[round(a, 3), round(b, 3), round(c, 4)] for a, b, c in hk], "moves": moves}
+    keys = [[round(a, 3), round(b, 4)] for a, b in keys]
+    return {"keys": keys, "holds": holds_of(keys), "moves": moves}
+
+
+def holds_of(keys):
+    """Flat stretches of the key path: [[t0, t1, x]...]."""
+    return [[a[0], b[0], a[1]] for a, b in zip(keys, keys[1:]) if a[1] == b[1] and b[0] > a[0]]
+
+
+def adjust(plan, i, dt=0.0, dx=0.0):
+    """Copy of plan with move i shifted dt seconds and its end spot (the hold after it) moved dx. None if it would
+    overlap a neighbouring move."""
+    ms = plan["moves"]; m = ms[i]; nxt = ms[i + 1]["t0"] if i + 1 < len(ms) else 1e9; e = 1e-6
+    keys = [[t + (dt if m["t0"] - e <= t <= m["t1"] + e else 0), x + (dx if m["t1"] - e <= t <= nxt + e else 0)] for t, x in plan["keys"]]
+    if any(b[0] <= a[0] for a, b in zip(keys, keys[1:])): return None
+    keys = [[round(a, 3), round(b, 4)] for a, b in keys]; ms = [dict(q) for q in ms]
+    ms[i].update(t0=round(m["t0"] + dt, 3), t1=round(m["t1"] + dt, 3), x1=round(m["x1"] + dx, 4))
+    if i + 1 < len(ms): ms[i + 1]["x0"] = round(ms[i + 1]["x0"] + dx, 4)
+    return dict(plan, keys=keys, holds=holds_of(keys), moves=ms)
 
 
 def feasible(kt, kx, vmax):

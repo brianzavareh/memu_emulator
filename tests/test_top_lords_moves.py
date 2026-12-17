@@ -27,3 +27,43 @@ def test_extract_finds_exact_moves_in_noisy_track():
 def test_feasible_starts_fast_moves_early():
     kt, kx = moves.feasible([0, 1.0, 1.1, 3], [0, 0, 0.3, 0.3], vmax=1.0)
     assert abs(kt[1] - 0.8) < 1e-9 and kt[2] == 1.1  # arrives on time, leaves 0.2 s earlier
+
+
+def test_adjust_shifts_one_move_and_its_end_spot():
+    t = np.arange(0, 9, 1 / 30); p = moves.extract(t, _path(t))
+    q = moves.adjust(p, 0, dt=0.2, dx=0.03)
+    a, b = q["moves"][0], p["moves"][0]
+    assert abs(a["t0"] - b["t0"] - 0.2) < 1e-6 and abs(a["x1"] - b["x1"] - 0.03) < 1e-6
+    assert abs(moves.hold_at(q["holds"], 3.5)[2] - (b["x1"] + 0.03)) < 1e-6  # the hold after it moved too
+    assert q["moves"][1]["t0"] == p["moves"][1]["t0"]  # later moves keep their time
+    assert moves.adjust(p, 0, dt=3.0) is None  # would run into the next move
+
+
+import tune
+
+
+def test_frontier_first_army_or_position_miss():
+    gt = np.arange(0, 20, 0.1); ga = np.where(gt < 5, 1.0, 3.0)  # guide breaks a +2 barrel at 5 s
+    lt = np.arange(0, 20, 0.05); tg = np.zeros_like(lt)
+    la = np.where(lt < 5.2, 1.0, np.where(lt < 9, 3.0, 1.0))  # we lose it again at 9 s
+    assert abs(tune.frontier(lt, tg.copy(), tg, la, gt, ga)[0] - 9.0) < 0.06
+    lx = np.where((lt > 3) & (lt < 4), 0.2, 0.0)  # troop 0.2 off its target 3-4 s
+    f, why = tune.frontier(lt, lx, tg, la, gt, ga); assert abs(f - 3.0) < 0.06 and "off target" in why
+
+
+def test_tune_fixes_first_mistake(tmp_path, monkeypatch):
+    """Fake game: the run keeps up with the guide only if move 1 starts 0.2 s later than extracted."""
+    t = np.arange(0, 9, 1 / 30); p = moves.extract(t, _path(t)); mp = tmp_path / "m.json"
+    import json; json.dump(p, open(mp, "w"))
+    monkeypatch.setattr(tune, "guide_army", lambda v, m: (np.arange(0, 20, 0.1), np.ones(200)))
+    want = p["moves"][1]["t0"] + 0.2
+
+    def play(meta):
+        q = json.load(open(meta["moves"])); ok = abs(q["moves"][1]["t0"] - want) < 1e-6
+        lt = np.arange(0, 12 if ok else 6, 0.05); log = tmp_path / "log.csv"
+        with open(log, "w") as f:
+            for x in lt: f.write(f"{x:.2f},0.5,0,0.0,0.5,0,a,{1.0 if x < 5.5 or ok else 0.3}\n")
+        return False, str(log)  # never a victory: tune must stop on its own
+    tune.run(8, "nightmare", {"moves": str(mp)}, "v.mp4", play, tries=40)
+    st = json.load(open(tmp_path / "m.tune_nightmare8.json"))
+    assert st["log"] and st["log"][0][:2] == [1, 0.2]

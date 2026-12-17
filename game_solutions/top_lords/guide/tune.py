@@ -1,0 +1,108 @@
+"""Milestone tuner: replay the guide's moves, find the FIRST moment the run falls behind the guide, fix the move
+responsible (shift its timing or its end spot, one change per try), keep the change only if the run now stays with
+the guide longer. Repeat from the new first mistake; step back to earlier moves when nearby fixes don't help.
+
+    python -m game_solutions.top_lords.guide.auto 8 --difficulty nightmare --tune
+
+"Behind the guide" = army size (blue area, in units of the starting soldier) under 80% of the guide's at that time
+for 0.5 s (missed barrel, soldiers lost), or the troop away from the guide's spot for 0.5 s, or the run ending.
+State is saved after every try, so a stopped tune resumes where it left off.
+"""
+import json, os
+import numpy as np
+
+DTS = [(0.1, 0), (-0.1, 0), (0.2, 0), (-0.2, 0), (0, 0.02), (0, -0.02), (0.3, 0), (-0.3, 0), (0, 0.04), (0, -0.04)]
+
+
+def norm(t, a):
+    """Army curve in units of the starting soldier (median blue area over 0.5-2.5 s)."""
+    t, a = np.asarray(t, float), np.asarray(a, float); s = a[(t >= 0.5) & (t <= 2.5)]
+    one = np.median(s) if len(s) else np.nan
+    return a / one if one else a * np.nan
+
+
+def guide_army(video, meta):
+    import auto
+    ts, a = [], []
+    for t, f in auto.frames(video, 0.1, meta["crop"]):
+        bt = t - meta["t0"]
+        if 0 <= bt <= meta["battle_len"]: ts.append(bt); a.append(auto.blue_area(f))
+    return np.array(ts), norm(ts, a)
+
+
+def read_live(log_csv):
+    """(t, troop world x, target world x, army) from a MOVES-mode replay log (t, x, n, tgt, div, bias, act, army)."""
+    rows = []
+    for line in open(log_csv):
+        p = line.rstrip("\n").split(",")
+        if len(p) < 8 or not p[7]: continue
+        x = float(p[1]) - float(p[4]) if p[1] and p[4] else np.nan
+        rows.append((float(p[0]), x, float(p[3]), float(p[7])))
+    r = np.array(rows, float).reshape(-1, 4); return r[:, 0], r[:, 1], r[:, 2], norm(r[:, 0], r[:, 3])
+
+
+def frontier(lt, lx, ltg, la, gt, ga, tol=0.8, xtol=0.06, need=0.5, lag=0.4, react=0.15):
+    """First battle time the live run is behind the guide for `need` seconds, else the run's end. Returns (t, why).
+    Behind = army under tol x the guide's (its smallest value over the last `lag` s: our timing jitter), or the troop
+    off its own target (sent `react` s earlier) by more than xtol: the move wasn't executed."""
+    start, why = None, ""
+    for t, x, a in zip(lt, lx, la):
+        if t < 1.0: continue
+        w = (gt >= t - lag) & (gt <= t)
+        g = float(np.min(ga[w])) if w.any() else np.nan
+        bad = []
+        if not np.isnan(g) and not np.isnan(a) and a < tol * g: bad.append(f"army {a:.1f} vs {g:.1f}")
+        if not np.isnan(x) and abs(x - float(np.interp(t - react, lt, ltg))) > xtol: bad.append("off target")
+        if bad:
+            if start is None: start, why = t, " ".join(bad)
+            if t - start >= need: return start, why
+        else: start = None
+    return (float(lt[-1]) if len(lt) else 0.0), "run ended"
+
+
+def culprits(plan, f, back=0):
+    """Move indices to try for a mistake at time f: the last moves that start before it, latest first."""
+    ids = [i for i, m in enumerate(plan["moves"]) if m["t0"] < f + 0.3][::-1]
+    return ids[back:back + 2]
+
+
+def run(stage, d, meta, video, play, tries=60):
+    """play(meta) -> (won, log_csv) runs one try with meta["moves"]. Returns True once a try wins."""
+    base = os.path.splitext(meta["moves"])[0]; st_path = base + f".tune_{d}{stage}.json"
+    best_path, work = base + ".tuned.json", base + ".try.json"
+    plan = json.load(open(meta["moves"])); state = {"best": None, "why": "", "back": 0, "tried": [], "log": []}
+    if os.path.exists(st_path) and os.path.exists(best_path):  # resume
+        state = json.load(open(st_path)); plan = json.load(open(best_path))
+    gt, ga = guide_army(video, meta)
+
+    def attempt(p, label):
+        json.dump(p, open(work, "w"), indent=1)
+        won, log = play(dict(meta, moves=work))
+        if won: json.dump(p, open(best_path, "w"), indent=1); return 1e9, "VICTORY"
+        lt, lx, ltg, la = read_live(log)
+        f, why = frontier(lt, lx, ltg, la, gt, ga)
+        print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True); return f, why
+
+    def save():
+        json.dump(state, open(st_path, "w"), indent=1); json.dump(plan, open(best_path, "w"), indent=1)
+
+    if state["best"] is None:
+        state["best"], state["why"] = attempt(plan, "guide moves as extracted"); save()
+    for _ in range(tries):
+        if state["best"] >= 1e9: break
+        cands = [(i, dt, dx) for i in culprits(plan, state["best"], state["back"]) for dt, dx in DTS
+                 if [i, dt, dx] not in state["tried"]]
+        if not cands:
+            if state["back"] + 2 >= len(plan["moves"]): print("no fix found for the first mistake", flush=True); break
+            state["back"] += 2; save(); continue  # nothing near the mistake helped: the cause is an earlier move
+        i, dt, dx = cands[0]; state["tried"].append([i, dt, dx])
+        p = __import__("moves").adjust(plan, i, dt, dx)
+        if p is None: save(); continue
+        f, why = attempt(p, f"move {i} ({plan['moves'][i]['t0']:.2f}s) shift {dt:+.1f}s spot {dx:+.2f}")
+        if f > state["best"] + 0.3:
+            f2, why2 = attempt(p, "  confirm") if f < 1e9 else (f, why)  # a lucky try doesn't count: must repeat
+            if min(f, f2) > state["best"] + 0.3:
+                plan = p; state.update(best=min(f, f2), why=why2 if f2 < f else why, back=0, tried=[])
+                state["log"].append([i, dt, dx, state["best"]]); print(f"KEPT: now with the guide until {state['best']:.1f}s", flush=True)
+        save()
+    return state["best"] >= 1e9

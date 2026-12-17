@@ -264,7 +264,17 @@ def bot_lock():
     open(p, "w").write(str(os.getpid()))
 
 
-def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain"):
+def play_once(stage, plan_csv, start, d):
+    """One try per call for tune.py: (meta) -> (won, log.csv path)."""
+    st = [start]
+    def play(meta):
+        os.environ["TRY0"] = str(int(os.environ.get("TRY0", "0")) + 1)
+        k = play_stage(stage, plan_csv, meta, 1, st[0], d); st[0] = "tryagain"
+        return bool(k), os.path.join(ROOT, "screens", f"lvl36_run{stage}{1 + int(os.environ['TRY0']):03d}", "log.csv")
+    return play
+
+
+def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=False):
     """Guide search -> plan -> replay until VICTORY. Returns the winning try number, None, or "no-guide"."""
     if video: cands = [{"id": re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", video).split("&")[0], "views": 0, "title": video}]
     else: cands = find_guides(stage, d)[:candidates]
@@ -281,6 +291,9 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain"):
     if os.environ.get("MOVEMODE", "1") == "1":  # MOVEMODE=0: old per-frame follow with rule layers
         import moves; meta["moves"] = plan.replace("plan_world.csv", "moves.json"); moves.from_video(g["path"], meta["moves"])
     print("guide:", g["id"], "meta:", meta, flush=True)
+    if tune and meta.get("moves"):
+        import tune as tn
+        return 1 if tn.run(stage, d, meta, g["path"], play_once(stage, plan, start, d), tries) else None
     k = play_stage(stage, plan, meta, tries, start, d)
     print(f"WON {d} {stage} on try {k}" if k else f"no win in {tries} tries", flush=True)
     return k
@@ -291,13 +304,14 @@ def main():
     ap.add_argument("--tries", type=int, default=30); ap.add_argument("--video", help="skip the search: this YouTube id/url")
     ap.add_argument("--start", default="tryagain", help='"tryagain" (result screen) or "x,y" of the stage node on the map')
     ap.add_argument("--candidates", type=int, default=4)
+    ap.add_argument("--tune", action="store_true", help="fix the first mistake vs the guide one move at a time (tune.py)")
     ap.add_argument("--next", action="store_true", help="find the next unfinished (orange) stage on the map and win it")
     ap.add_argument("--campaign", action="store_true", help="win every unfinished stage of --difficulty (or 'all': hard then nightmare)")
     a = ap.parse_args(); bot_lock()
-    if a.stage is not None: return solve(a.stage, a.difficulty, a.tries, a.video, a.candidates, a.start)
+    if a.stage is not None: return solve(a.stage, a.difficulty, a.tries, a.video, a.candidates, a.start, a.tune)
     import campaign
     diffs = ["hard", "nightmare"] if a.difficulty == "all" else [a.difficulty]
-    campaign.run(diffs, solve, tries=a.tries, once=a.next)
+    campaign.run(diffs, lambda s, d, t: solve(s, d, t, tune=a.tune), tries=a.tries, once=a.next)
 
 
 if __name__ == "__main__":
