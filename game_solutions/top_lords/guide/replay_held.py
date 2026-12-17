@@ -117,6 +117,14 @@ if os.environ.get("GUIDE_ROADW"):  # scale guide x to this screen by the road wi
     k_ = float(np.nanmedian([np.subtract(*road_span(grab())[::-1]) for _ in range(5)])) / float(os.environ["GUIDE_ROADW"])  # median: one frame read 0.94 once
     if 0.4 < k_ < 1.2: wv = wv * k_ / KX; KX = k_
     print(f"KX {KX:.3f}")
+MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's moves exactly, no rule layers
+if MOVES:
+    import moves as mv
+    MP_ = json.load(open(MOVES)); _kt, _kx = np.array(MP_["keys"]).T
+    _kt, _kx = mv.feasible(_kt, KX * _kx + XOFF, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")))
+    HOLDS = [[a, b, KX * x + XOFF] for a, b, x in MP_["holds"]]; FIXED = set(); SEEN = []
+    def target(t): return float(np.interp(t + TSHIFT, _kt, _kx))
+    print(f"moves mode: {len(MP_['moves'])} moves, {len(HOLDS)} holds")
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
 RATIO = float(os.environ.get("RATIO", "1.07"))  # troop world move per finger move (measured with honoured 20 px steps)
 STEP = float(os.environ.get("STEP", "20"))  # the game ignores finger moves faster than ~20 px per 16 ms frame (measured)
@@ -155,6 +163,7 @@ while True:
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
     if x is None:
         missing += 1
+        if MOVES: VF["want"] = 400 + (tgt - W0 + bias) * 800 / RATIO  # troop hidden (effects): keep playing the moves
         if missing > 40: print(f"troop gone at {t:.1f}s"); break
     else:
         missing = 0
@@ -166,6 +175,20 @@ while True:
             bb = [b for b in boxes(f) if b[0] > lastdiv]
             if bb: tgt = min(bb, key=lambda b: -b[1])[0] + OPENOFF - lastdiv; act += "openaim "
         graw = tgt  # the guide's own position (before any rule)
+        if MOVES:  # open loop through each move; one correction per hold, once the troop has settled there
+            h = mv.hold_at(HOLDS, t + LEAD + TSHIFT); hid = None if h is None else h[0]
+            if h is not None and hid not in FIXED and t + LEAD + TSHIFT > h[0] + LEAD + 0.3 and t + LEAD + TSHIFT < h[1] - 0.1:
+                SEEN.append(wnow)
+                if len(SEEN) >= 4:
+                    err = h[2] - float(np.median(SEEN)); FIXED.add(hid); SEEN.clear()
+                    if abs(err) > 0.012: bias = float(np.clip(bias + err, -0.25, 0.25)); act = f"fix{err:+.3f} "
+            elif h is None: SEEN.clear()
+            want = 400 + (tgt - W0 + bias) * 800 / RATIO
+            if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act += "regrip "
+            VF["hold"] = False; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
+            log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
+            if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
+            time.sleep(0.02); continue
         if WALL and t < WALLUNTIL and abs(tgt) < WALL:
             side = (1 if graw >= 0 else -1) if WALLGUIDE and abs(graw) > 0.02 else (1 if wnow >= 0 else -1)  # WALLGUIDE: the guide's side (L47 stands just right of it)
             tgt = WALL * side; act += "wall "  # stay on the side we are on (no dithering across the wall)  # never park under the white middle wall: its arrows are lost

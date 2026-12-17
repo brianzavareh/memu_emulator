@@ -1,0 +1,121 @@
+"""Guide track -> move list (keyframes) -> replay target. Same for every stage.
+
+A guide's troop path is a few deliberate moves between holds. Following the raw track every frame copies its noise,
+and the rule layers (aim/dodge/hold/clamp) add more twitches. Instead: track the guide at full frame rate, fit a
+piecewise-linear path (start/end time and x of every move), snap holds flat, and replay only that: the finger moves
+at each move's own speed and stays still between moves.
+
+    python moves.py guide.mp4 [out.json]   # writes the move list and a keyframe sheet (out.png) to check it by eye
+"""
+import json, sys
+import numpy as np
+
+TOL = 0.012       # path fit tolerance (guide screen fractions): tracker noise is ~0.005
+MIN_MOVE = 0.015  # smaller steps are noise or soldiers dying at the group edge, not a move
+EPS = 0.008       # "still at the hold's x" when refining move start/end at full frame rate
+
+
+def clean(t, x, win=0.25):
+    """Drop NaN, replace outliers (tracker jumps to a barrel icon or shadow) by the local median, light median filter."""
+    ok = ~np.isnan(x); t, x = t[ok], x[ok]
+    if len(t) < 3: return t, x
+    dt = np.median(np.diff(t)); h = max(1, int(round(win / dt)))
+    med = np.array([np.median(x[max(0, i - h):i + h + 1]) for i in range(len(x))])
+    x = np.where(np.abs(x - med) > 0.04, med, x)
+    k = max(1, int(round(0.08 / dt)))  # ~0.17 s median keeps move edges sharp
+    return t, np.array([np.median(x[max(0, i - k):i + k + 1]) for i in range(len(x))])
+
+
+def knots(t, x, tol=TOL):
+    """Ramer-Douglas-Peucker on x(t) with vertical error: indices of the path's corners."""
+    keep = {0, len(t) - 1}; stack = [(0, len(t) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2: continue
+        line = x[a] + (x[b] - x[a]) * (t[a:b + 1] - t[a]) / max(t[b] - t[a], 1e-9)
+        i = int(np.argmax(np.abs(x[a:b + 1] - line)))
+        if abs(x[a + i] - line[i]) > tol: keep.add(a + i); stack += [(a, a + i), (a + i, b)]
+    return sorted(keep)
+
+
+def extract(t, x, tol=TOL, min_move=MIN_MOVE, eps=EPS):
+    """Track (t, world x) -> {"keys": [[t, x]...], "holds": [[t0, t1, x]...], "moves": [{t0, t1, x0, x1, v}...]}.
+    keys is the replay path (linear between keys, flat across a hold)."""
+    t, x = clean(np.asarray(t, float), np.asarray(x, float)); k = knots(t, x, tol)
+    still = [abs(x[b] - x[a]) < min_move or abs(x[b] - x[a]) / max(t[b] - t[a], 1e-9) < 0.03 for a, b in zip(k, k[1:])]
+    holds, i = [], 0  # runs of still segments -> one flat hold at the median x
+    while i < len(still):
+        if not still[i]: i += 1; continue
+        j = i
+        while j + 1 < len(still) and still[j + 1]: j += 1
+        a, b = k[i], k[j + 1]; holds.append([a, b, float(np.median(x[a:b + 1]))]); i = j + 1
+    if not holds or holds[0][0] > 0: holds.insert(0, [0, 0, float(x[0])])
+    if holds[-1][1] < len(t) - 1: holds.append([len(t) - 1, len(t) - 1, float(x[-1])])
+    keys, moves = [], []
+    for (a0, a1, xa), (b0, b1, xb) in zip(holds, holds[1:]):
+        if abs(xb - xa) < min_move: xb = xa  # tiny drift between two holds: same spot
+        # refine at full frame rate: start = last frame still at xa before the troop reaches xb; end = first frame at xb
+        mid = [m for m in k if a1 < m < b0 and abs(x[m] - xa) > eps and abs(x[m] - xb) > eps]  # corners inside the move (speed changes)
+        seg = np.arange(mid[-1] if mid else a1, b0 + 1); near_b = seg[np.abs(x[seg] - xb) <= eps]
+        end = int(near_b[0]) if len(near_b) else b0
+        seg = np.arange(a1, min(mid[0] if mid else b0, end) + 1); at_a = seg[np.abs(x[seg] - xa) <= eps]
+        start = int(at_a[-1]) if len(at_a) else a1
+        if not keys: keys.append([float(t[a0]), xa])
+        keys.append([float(t[start]), xa])
+        keys += [[float(t[m]), float(x[m])] for m in mid]
+        keys.append([float(t[end]), xb])
+        if xb != xa: moves.append({"t0": round(float(t[start]), 3), "t1": round(float(t[end]), 3), "x0": round(xa, 4), "x1": round(xb, 4),
+                                   "v": round((xb - xa) / max(t[end] - t[start], 1e-3), 3)})
+    keys.append([float(t[holds[-1][1]]), holds[-1][2]])
+    keys = [p for i, p in enumerate(keys) if i == 0 or p[0] > keys[i - 1][0] + 1e-6]
+    hk = [[keys[i][0], keys[i + 1][0], keys[i][1]] for i in range(len(keys) - 1) if keys[i][1] == keys[i + 1][1] and keys[i + 1][0] > keys[i][0]]
+    return {"keys": [[round(a, 3), round(b, 4)] for a, b in keys], "holds": [[round(a, 3), round(b, 3), round(c, 4)] for a, b, c in hk], "moves": moves}
+
+
+def feasible(kt, kx, vmax):
+    """Moves faster than the game honours (vmax, world/s) start earlier so they still arrive on the guide's time."""
+    kt = np.array(kt, float); kx = np.array(kx, float)
+    for i in range(1, len(kt)):
+        need = abs(kx[i] - kx[i - 1]) / vmax
+        if kt[i] - kt[i - 1] < need: kt[i - 1] = max(kt[i] - need, kt[i - 2] + 1e-3 if i > 1 else kt[i] - need)
+    return kt, kx
+
+
+def hold_at(holds, t):
+    """The hold [t0, t1, x] that contains guide time t, or None while moving."""
+    return next((h for h in holds if h[0] <= t <= h[1]), None)
+
+
+def sheet(video, plan, crop, t0, out_png, div=None):
+    """Guide frames at every move start/end, troop x marked: check the move list by eye."""
+    import cv2
+    v = cv2.VideoCapture(video); tiles = []
+    for m in plan["moves"]:
+        for tt, xx in ((m["t0"], m["x0"]), (m["t1"], m["x1"])):
+            v.set(0, (t0 + tt) * 1000); ok, f = v.read()
+            if not ok: continue
+            W = f.shape[1]; f = f[:, int(crop[0] * W):int(crop[1] * W)]; f = cv2.resize(f, (240, int(240 * f.shape[0] / f.shape[1])))
+            d = div(tt) if div else 0.5; px = int((xx + d) * 240)
+            cv2.line(f, (px, int(.5 * f.shape[0])), (px, int(.9 * f.shape[0])), (0, 0, 255), 2)
+            cv2.putText(f, f"{tt:.2f}s {xx:+.3f}", (4, 18), 0, 0.5, (0, 0, 255), 2); tiles.append(f)
+    if not tiles: return
+    h = max(f.shape[0] for f in tiles); tiles = [cv2.copyMakeBorder(f, 0, h - f.shape[0], 0, 2, 0) for f in tiles]
+    rows = [np.hstack(tiles[i:i + 8] + [np.zeros_like(tiles[0])] * (8 - len(tiles[i:i + 8]))) for i in range(0, len(tiles), 8)]
+    cv2.imwrite(out_png, np.vstack(rows))
+
+
+def from_video(video, out_json):
+    """Full-frame-rate guide track -> move list JSON (+ keyframe sheet next to it). Units: guide screen fractions,
+    troop minus wall (wall stages) or road centre, battle clock (t = 0 at the first battle frame)."""
+    import auto
+    r, meta = auto.track(video, step=0)
+    plan = extract(r[:, 0], r[:, 1] - r[:, 2]); plan.update(video=video, t0=meta["t0"], crop=meta["crop"], roadc=meta["roadc"])
+    json.dump(plan, open(out_json, "w"), indent=1)
+    ok = ~np.isnan(r[:, 2])
+    sheet(video, plan, meta["crop"], meta["t0"], out_json.replace(".json", ".png"), lambda tt: float(np.interp(tt, r[ok, 0], r[ok, 2])))
+    return plan, meta
+
+
+if __name__ == "__main__":
+    p, _ = from_video(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else sys.argv[1].rsplit(".", 1)[0] + "_moves.json")
+    for m in p["moves"]: print(f"{m['t0']:6.2f}-{m['t1']:6.2f}s  {m['x0']:+.3f} -> {m['x1']:+.3f}  ({m['v']:+.2f}/s)")

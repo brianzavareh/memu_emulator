@@ -113,11 +113,11 @@ def hud_red(f):
 
 
 _TRACKS = {}
-def track(video):
-    """Battle-relative track: rows (t, x, div). t = 0 at the first battle frame (HUD enemy counter on screen)."""
-    if video in _TRACKS: return _TRACKS[video]
+def track(video, step=0.1):
+    """Battle-relative track: rows (t, x, div). t = 0 at the first battle frame (HUD enemy counter on screen). step 0 = every frame."""
+    if (video, step) in _TRACKS: return _TRACKS[video, step]
     crop = game_crop(video); rows = []; last = np.nan
-    for t, f in frames(video, 0.1, crop):
+    for t, f in frames(video, step, crop):
         x = troop_group(f, last); last = x if not np.isnan(x) else last
         a, b = road_span(f); rows.append((t, x, divider_x(f) or np.nan, hud_red(f), (a + b) / 2, b - a, wall_x(f)))
     r = np.array(rows, float); bat = r[:, 3] > 0.01
@@ -129,12 +129,13 @@ def track(video):
         ok = ~np.isnan(r[:, 2]); idx = np.where(ok, np.arange(len(r)), 0); np.maximum.accumulate(idx, out=idx)
         if ok.any(): first = np.argmax(ok); idx[:first] = first; r[:, 2] = r[idx, 2]
     roadw = float(np.nanmedian(r[bat, 5]))
-    run = np.convolve(r[:, 3] > 0.01, np.ones(5), "same") >= 5  # 0.5 s of battle HUD in a row
+    nw = max(1, int(round(0.5 / np.median(np.diff(r[:, 0])))))
+    run = np.convolve(r[:, 3] > 0.01, np.ones(nw), "same") >= nw  # 0.5 s of battle HUD in a row
     t0 = max(0.0, r[np.argmax(run), 0] - 0.2) if run.any() else 0.0
     end = r[len(r) - 1 - np.argmax(run[::-1]), 0] + 0.2 if run.any() else r[-1, 0]
     r = r[(r[:, 0] >= t0) & (r[:, 0] <= end), :3]; r[:, 0] -= t0
-    _TRACKS[video] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw})
-    return _TRACKS[video]
+    _TRACKS[video, step] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw})
+    return _TRACKS[video, step]
 
 
 def count_survivors(video):
