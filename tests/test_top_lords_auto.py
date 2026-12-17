@@ -88,5 +88,6 @@ def test_labels_read_gate_and_barrel():
         cv2.putText(f, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (0, 0, 0), 9); cv2.putText(f, s, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (255, 255, 255), 4)
     got = {(v, k) for _, _, v, k in labels.labels(f)}
     assert (20, "red") in got and (5, "barrel") in got
-    g = [l for l in labels.labels(f) if l[2] != 5]  # guide broke the barrel
-    assert any("guide gone" in m for m in labels.compare(g, labels.labels(f)))
+    live = labels.labels(f); g = [(x, y, 3 if v == 5 else v, k) for x, y, v, k in live]  # guide hit the barrel twice more
+    assert any("guide 3 vs ours 5" in m for m in labels.compare(g, live))
+    assert not labels.compare(live, g)  # ahead of the guide is not a mistake
