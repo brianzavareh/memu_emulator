@@ -335,7 +335,8 @@ class ADBManager:
         serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
         if refresh_display:
             self._wake(serial)
-        for _ in range(10):  # black frames come in runs on MEmu (18 of 20 seen); ~0.3 s each
+        deadline = time.time() + 1.5  # black frames come in runs on MEmu (18 of 20 seen), ~0.2 s each
+        while True:
             try:
                 data = exec_out(self.adb_path, serial, "screencap -p", timeout=10)
             except Exception as e:
@@ -347,7 +348,8 @@ class ADBManager:
             # MEmu returns an all-black frame about half the time; those PNGs are tiny, so only check small ones.
             if len(data) > 50_000 or cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE).any():
                 return data
-        return data
+            if time.time() > deadline:
+                return data
 
     def take_screenshot_image(self, vm_index: int, base_port: int = 5555, refresh_display: bool = True) -> Optional[Image.Image]:
         """
