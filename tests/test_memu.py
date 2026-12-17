@@ -17,6 +17,7 @@ def test_parse_listvms_and_ports():
     insts = config.parse_memuc_listvms(LISTVMS)
     assert [(i["index"], i["name"], i["running"], i["adb_port"]) for i in insts] == \
         [(0, "MEmu", True, 21503), (1, "MEmu_1", False, 21513), (2, "Farm", False, 21523)]
+    assert insts[0]["window_class"] == "subWin"
     with MEMU:
         assert [config.resolve_adb_port(i) for i in (0, 1, 2)] == [21503, 21513, 21523]
 
@@ -44,3 +45,21 @@ def test_start_and_stop_use_memuc():
         assert vm.stop_vm(1)
         assert ("stop", "-i", "1") in calls
         assert not vm.start_vm(7)  # unknown instance
+
+
+def test_black_adb_frames_are_retried():
+    import io
+    from PIL import Image
+    from android_controller import adb_manager
+
+    def png(color):
+        buf = io.BytesIO()
+        Image.new("RGB", (80, 128), color).save(buf, "PNG")
+        return buf.getvalue()
+
+    frames = [png((0, 0, 0)), png((0, 0, 0)), png((10, 200, 30))]
+    adb = adb_manager.ADBManager(adb_path="adb")
+    with mock.patch.object(adb_manager, "exec_out", side_effect=lambda *a, **k: frames.pop(0)), \
+         mock.patch.object(adb, "get_adb_port", return_value=21503):
+        data = adb.take_screenshot_bytes(0, refresh_display=False)
+    assert Image.open(io.BytesIO(data)).getpixel((0, 0)) == (10, 200, 30) and not frames

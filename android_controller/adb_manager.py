@@ -12,6 +12,8 @@ import io
 import socket
 
 import adbutils
+import cv2
+import numpy as np
 from PIL import Image
 
 from android_controller.window_capture import capture_window
@@ -333,14 +335,18 @@ class ADBManager:
         serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
         if refresh_display:
             self._wake(serial)
-        try:
-            data = exec_out(self.adb_path, serial, "screencap -p", timeout=10)
-        except Exception as e:
-            print(f"Error taking screenshot on VM {vm_index}: {e}")
-            return None
-        if not data.startswith(b"\x89PNG"):
-            print(f"Screenshot failed: {data[:200]!r}")
-            return None
+        for _ in range(3):
+            try:
+                data = exec_out(self.adb_path, serial, "screencap -p", timeout=10)
+            except Exception as e:
+                print(f"Error taking screenshot on VM {vm_index}: {e}")
+                return None
+            if not data.startswith(b"\x89PNG"):
+                print(f"Screenshot failed: {data[:200]!r}")
+                return None
+            # MEmu returns an all-black frame about half the time; those PNGs are tiny, so only check small ones.
+            if len(data) > 50_000 or cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE).any():
+                return data
         return data
 
     def take_screenshot_image(self, vm_index: int, base_port: int = 5555, refresh_display: bool = True) -> Optional[Image.Image]:

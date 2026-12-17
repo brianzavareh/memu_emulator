@@ -101,6 +101,11 @@ def find_memu_dir() -> Optional[str]:
     return None
 
 
+def memuc_env() -> Dict[str, str]:
+    """Env for memuc.exe: its manifest asks for admin (WinError 740); RunAsInvoker runs it as the current user."""
+    return dict(os.environ, __COMPAT_LAYER="RunAsInvoker")
+
+
 def parse_memuc_listvms(text: str) -> List[Dict[str, Any]]:
     """Parse `memuc listvms` lines: index,title,top_hwnd,running,pid[,disk]. ADB port is 21503 + 10*index."""
     instances = []
@@ -108,10 +113,11 @@ def parse_memuc_listvms(text: str) -> List[Dict[str, Any]]:
         f = line.strip().split(",")
         if len(f) >= 5 and f[0].isdigit():
             idx = int(f[0])
-            # GUESS: MEmu draws Android in a "RenderWindow" child like LDPlayer; if not, capture falls back to ADB.
+            # "running" is unreliable when memuc runs unelevated (says 0 for a running VM); use adb instead.
+            # MEmu draws Android in a nested "subWin" child (owned by MEmuHeadless.exe).
             instances.append({"index": idx, "name": f[1], "display_name": f[1],
                               "adb_port": 21503 + 10 * idx, "running": f[3] == "1",
-                              "window_class": "RenderWindow"})
+                              "window_class": "subWin"})
     return instances
 
 
@@ -123,7 +129,7 @@ def read_memu_instances() -> List[Dict[str, Any]]:
     if not d:
         return []
     try:
-        out = subprocess.run([str(Path(d) / "memuc.exe"), "listvms"], capture_output=True,
+        out = subprocess.run([str(Path(d) / "memuc.exe"), "listvms"], capture_output=True, env=memuc_env(),
                              text=True, timeout=10, errors="replace").stdout
     except Exception as e:
         print(f"Error running memuc listvms: {e}")

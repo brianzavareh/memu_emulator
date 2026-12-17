@@ -14,7 +14,7 @@ import subprocess
 import time
 from pathlib import Path
 from android_controller.config import (read_bluestacks_instances, read_instances, resolve_adb_port,
-                                       find_hd_player, find_ldplayer_dir, find_memu_dir, emulator_name)
+                                       find_hd_player, find_ldplayer_dir, find_memu_dir, memuc_env, emulator_name)
 
 
 class VMManager:
@@ -120,7 +120,7 @@ class VMManager:
             print("memuc.exe not found. Set MEMU_DIR to the MEmu install folder.")
             return ""
         try:
-            return subprocess.run([str(Path(d) / "memuc.exe"), *args], capture_output=True,
+            return subprocess.run([str(Path(d) / "memuc.exe"), *args], capture_output=True, env=memuc_env(),
                                   text=True, timeout=180, errors="replace").stdout.strip()
         except Exception as e:
             print(f"Error running memuc {' '.join(args)}: {e}")
@@ -213,7 +213,8 @@ class VMManager:
                 self._ldconsole("launch", "--index", str(vm_index))
             return True
         if emulator_name() == "memu":
-            if "Not Running" in self._memuc("isvmrunning", "-i", str(vm_index)):
+            # memuc isvmrunning says "Not Running" for a running VM when unelevated, so ask adb.
+            if not self.is_vm_running(vm_index):
                 self._memuc("start", "-i", str(vm_index), "-t")  # -t: return now, don't wait for boot
             return True
         if self.is_vm_running(vm_index) or self._player_pids(name):
@@ -259,7 +260,10 @@ class VMManager:
             return self._ldconsole("isrunning", "--index", str(vm_index)) != "running"
         if emulator_name() == "memu":
             self._memuc("stop", "-i", str(vm_index))
-            return "Not Running" in self._memuc("isvmrunning", "-i", str(vm_index))
+            deadline = time.time() + timeout
+            while self.is_vm_running(vm_index) and time.time() < deadline:
+                time.sleep(1)
+            return not self.is_vm_running(vm_index)
         pids = self._player_pids(name)
         for pid in pids:
             subprocess.run(["taskkill", "/PID", str(pid)], capture_output=True)

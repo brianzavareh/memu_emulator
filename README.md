@@ -88,7 +88,7 @@ The toolkit reads `bluestacks.conf` to find each instance and its ADB port, so y
 
 **Using LDPlayer instead?** Install **LDPlayer 9**, then in **Settings → Advanced** set **ADB debugging** to **Open local connection** and restart it. Root is not needed. For phone games, pick **Resolution → Mobile (1080x1920)**. Then switch the toolkit as shown next.
 
-**Using MEmu?** In MEmu **Settings → Engine**, pick the resolution you want; ADB is on by default (port 21503 for the first instance). Then switch the toolkit as shown next.
+**Using MEmu?** In MEmu **Settings → Engine**, pick the resolution you want; ADB is on by default (port 21503 for the first instance). Keep the MEmu window visible and uncovered: MEmu runs as admin, so the fast screenshot copies it from the screen, and the ADB fallback is slow (~1 s). Then switch the toolkit as shown next.
 
 ### 🔀 Switching emulators
 
