@@ -63,21 +63,24 @@ def yfit(g, l, xtol=0.08):
     return (a, b) if 0.5 < a < 1.6 else (1.0, 0.0)
 
 
-def compare(guide, live, xtol=0.08, ytol=0.06, ab=None):
-    """Labels that differ: same kind, nearest x (and y within ytol: cameras differ a little). Returns text lines.
-    A barrel label the guide no longer shows but we still show = we didn't break it ("guide gone")."""
-    g, l = labels(guide) if not isinstance(guide, list) else guide, labels(live) if not isinstance(live, list) else live
-    a, b = ab or yfit(g, l, xtol)
-    top = min((gy for _, gy, _, _ in g), default=0.12)  # guide may show less of the road ahead: compare only what it shows
-    l = [(lx, a * ly + b, lv, lk) for lx, ly, lv, lk in l if a * ly + b >= max(top - 0.02, 0.2)]  # far rows: text too small to OCR
-    out, used = [], set()
-    for lx, ly, lv, lk in l:
-        c = [(abs(gx - lx) + abs(gy - ly), i) for i, (gx, gy, gv, gk) in enumerate(g) if gk == lk and i not in used and abs(gx - lx) < xtol and abs(gy - ly) < ytol]
-        if not c:
-            if lk == "barrel": out.append(f"{lk} at {lx:+.2f}: guide gone (broken) vs ours {lv}")
-            continue
-        i = min(c)[1]; used.add(i)
-        if lv > g[i][2] and lk == "barrel": out.append(f"{lk} at {lx:+.2f}: guide {g[i][2]} vs ours {lv}")  # behind only: more hits left
+def compare(guide, live, ab=(1.0, 0.0), lane=0.12, ymin=0.3, ytol=0.08):  # lanes ~0.18 apart; label x shifts ~0.1 between cameras
+    """Front barrel per lane (the next one to reach the troop), guide vs ours: "behind" if ours has more hits left, or
+    ours is a barrel the guide already broke (our front sits clearly nearer than the guide's front). Text lines."""
+    g = labels(guide) if not isinstance(guide, list) else guide
+    l = labels(live) if not isinstance(live, list) else live
+    a, b = ab; l = [(x, a * y + b, v, k) for x, y, v, k in l]
+    def fronts(ls):
+        out = {}
+        for x, y, v, k in sorted([q for q in ls if q[3] == "barrel" and q[1] >= ymin], key=lambda q: -q[1]):
+            if not any(abs(x - fx) < lane for fx in out): out[x] = (y, v)
+        return out
+    gf, lf, out = fronts(g), fronts(l), []
+    for lx, (ly, lv) in lf.items():
+        c = [gx for gx in gf if abs(gx - lx) < lane]
+        if not c: continue  # lane outside the guide's view / no barrel there: no evidence
+        gy, gv = gf[min(c, key=lambda gx: abs(gx - lx))]
+        if abs(gy - ly) < ytol and lv > gv: out.append(f"barrel at {lx:+.2f}: guide {gv} vs ours {lv}")
+        elif ly > gy + ytol: out.append(f"barrel at {lx:+.2f}: guide broke it vs ours {lv}")
     return out
 
 
@@ -87,12 +90,14 @@ def first_mismatch(video, meta, run_dir, step=0.5, t1=None):
     import glob
     fr = sorted(glob.glob(os.path.join(run_dir, "t*.jpg"))); ft = np.array([float(os.path.basename(p)[1:-4]) for p in fr])
     if not len(fr): return None
-    v = cv2.VideoCapture(video); pairs = []
+    v = cv2.VideoCapture(video); jobs = []
     for t in np.arange(1.0, min(ft.max(), t1 or 1e9), step):
         v.set(0, (t + meta["t0"]) * 1000); ok, g = v.read()
         if not ok: break
-        W = g.shape[1]; g = g[:, int(meta["crop"][0] * W):int(meta["crop"][1] * W)]
-        pairs.append((t, labels(g), labels(cv2.imread(fr[int(np.argmin(abs(ft - t)))]))))
+        W = g.shape[1]; jobs.append((t, g[:, int(meta["crop"][0] * W):int(meta["crop"][1] * W)], fr[int(np.argmin(abs(ft - t)))]))
+    from concurrent.futures import ThreadPoolExecutor  # Tesseract runs as a subprocess: threads use all CPU cores
+    with ThreadPoolExecutor(os.cpu_count() or 4) as ex:
+        pairs = list(ex.map(lambda j: (j[0], labels(j[1]), labels(cv2.imread(j[2]))), jobs))
     m = [(ly, gy) for _, g, l in pairs for lx, ly, lv, lk in l for gx, gy, gv, gk in g if lv == gv and lk == gk and abs(lx - gx) < 0.05]
     ab = (1.0, 0.0)
     if len(m) >= 4:

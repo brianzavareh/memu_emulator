@@ -137,14 +137,15 @@ def run(stage, d, meta, video, play, tries=60):
         won, log = play(dict(meta, moves=work))
         if won: json.dump(p, open(best_path, "w"), indent=1); return 1e9, "VICTORY", None
         lt, lx, ltg, la = read_live(log)
-        f, why = frontier(lt, lx, ltg, la, gt, ga)
-        ef = enemy_frontier(*enemies(os.path.dirname(log)), et, ge)
-        if ef and ef[0] < f: f, why = ef
-        print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True)
-        try:  # numbers on screen (barrel hits left) vs the video at the same second; printed only until it reads reliably
+        f, why = frontier(lt, lx, ltg, la, gt, ga); live["lane"] = None
+        if (~np.isnan(ge)).any():  # the guide shows an enemy counter (N8's recording doesn't: skip that OCR)
+            ef = enemy_frontier(*enemies(os.path.dirname(log)), et, ge)
+            if ef and ef[0] < f: f, why = ef
+        try:  # barrel numbers vs the video at the same second: the only signal for a missed barrel (army area can't see it)
             import labels; nm = labels.first_mismatch(video, meta, os.path.dirname(log), t1=f + 0.5)
-            print(f"    first number mismatch: {nm[0]:.1f}s {nm[1]}" if nm else "    numbers match the video", flush=True)
+            if nm and nm[0] < f: f, why = nm; live["lane"] = float(nm[1].split(" at ")[1].split(":")[0]) * meta.get("roadw", 1.0)
         except Exception as e: print(f"    numbers: {e}", flush=True)
+        print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True)
         return f, why, (lt, lx, ltg)
 
     def save():
@@ -155,9 +156,14 @@ def run(stage, d, meta, video, play, tries=60):
     save()
     for _ in range(tries):
         if state["best"] >= 1e9 or live["best"] is None: break
-        ids = culprits(plan, state["best"]); cands = []
+        ids = culprits(plan, state["best"]); cands = []; under = []
+        if live.get("lane") is not None:  # a barrel we're behind on: first the move that parks under that barrel's lane
+            under = [i for i, m in enumerate(plan["moves"]) if m["t0"] < state["best"] and abs(m["x1"] - live["lane"]) < 0.1]
+            ids = under[-1:] + [i for i in ids if i not in under[-1:]]
         for i in ids:
-            ms = measure(guide, plan, i, *live["best"]); cands = [(i, dt, dx, r) for dt, dx, r in ms if [i, dt, dx] not in state["tried"]]
+            ms = measure(guide, plan, i, *live["best"])
+            if live.get("lane") is not None and i in under[-1:]: ms = [c for c in ms if c[0] <= 0]  # barrel behind: arrive earlier / stand closer, never later
+            cands = [(i, dt, dx, r) for dt, dx, r in ms if [i, dt, dx] not in state["tried"]]
             if cands: break
             print(f"  move {i} ({plan['moves'][i]['t0']:.2f}s): {'its measured fix was tried, no gain' if ms else 'matched the video'}", flush=True)
         if not cands:  # all moves before the mistake matched the video: small shifts, nearest move first
