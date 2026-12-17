@@ -100,3 +100,18 @@ def test_play_path_holds_finger(tmp_path, monkeypatch):
     tl.play()
     assert [k for k, *_ in log] == ["down", "move", "move", "up", "close"]
     assert abs(log[2][2] - 300) <= 1 and 0.12 <= log[2][1] - t0 < 0.18
+
+
+def test_wait_start_on_colour_sets_touch_line(tmp_path, monkeypatch):
+    import numpy as np
+    monkeypatch.setattr(timeline, "GAMES", tmp_path)
+    blank = np.zeros((1280, 800, 3), np.uint8)
+    battle = blank.copy()
+    battle[840:846, 300:500] = (0, 255, 0)  # green bars on the troop line
+    menu = blank.copy()
+    menu[1150:1200, 0:800] = (0, 255, 0)  # green button outside the band: ignored
+    frames = [menu, battle]
+    tl = timeline.Timeline(FakeController(), 0, "g", "x")
+    monkeypatch.setattr(tl, "_screen", lambda: frames.pop(0))
+    tl.wait_start({"hsv": [[40, 140, 140], [80, 255, 255]], "band": [0.5, 0.8], "y_offset": 25}, timeout=5)
+    assert not frames and tl.start_y == 843 + 25

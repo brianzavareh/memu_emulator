@@ -147,25 +147,39 @@ class Timeline:
         self.c, self.vm = controller, vm
         self.dir = GAMES / game
         self.path = self.dir / "timelines" / f"{name}.json"
+        self.start_y = 0
 
     def _screen(self) -> Optional[np.ndarray]:
         img = self.c.take_screenshot_image(self.vm, refresh_display=False)
         return None if img is None else cv2.cvtColor(np.array(img.convert("RGB")), cv2.COLOR_RGB2BGR)
 
     def wait_start(self, start: Dict[str, Any], timeout: float = 600) -> float:
-        """Poll until the start template shows; returns the time of the screenshot that showed it."""
-        tpl = str(self.dir / "templates" / start["template"])
-        if not os.path.isfile(tpl):
+        """Poll until the level's first frame shows; returns the time of the screenshot that showed it.
+
+        start is {"template": "x.png", "threshold": 0.8} or {"hsv": [[h,s,v], [h,s,v]], "min_px": 40,
+        "band": [y0, y1] (fractions of height)}: a colour that only appears there in battle (e.g. the player's health bars). With hsv, self.start_y is set to the
+        median y of that colour, for path points whose y is null."""
+        tpl = start.get("template") and str(self.dir / "templates" / start["template"])
+        if tpl and not os.path.isfile(tpl):
             raise FileNotFoundError(tpl)
         deadline = time.perf_counter() + timeout
         while time.perf_counter() < deadline:
             t = time.perf_counter()
             screen = self._screen()
-            # One scale: templates are cut from this device, and 25 scales would add ~0.3 s of lag.
-            if screen is not None and matcher.find_best(screen, tpl, start.get("threshold", 0.8),
-                                                         scale_min=1.0, scale_max=1.0):
+            if screen is None:
+                continue
+            if tpl:
+                # One scale: templates are cut from this device, and 25 scales would add ~0.3 s of lag.
+                if matcher.find_best(screen, tpl, start.get("threshold", 0.8), scale_min=1.0, scale_max=1.0):
+                    return t
+                continue
+            lo, hi = start["hsv"]
+            y0, y1 = (round(f * screen.shape[0]) for f in start.get("band", [0, 1]))  # rows to look at
+            ys = np.nonzero(cv2.inRange(cv2.cvtColor(screen[y0:y1], cv2.COLOR_BGR2HSV), tuple(lo), tuple(hi)))[0]
+            if len(ys) >= start.get("min_px", 40):
+                self.start_y = y0 + int(np.median(ys)) + start.get("y_offset", 0)
                 return t
-        raise TimeoutError(f"{start['template']} not seen in {timeout:.0f} s")
+        raise TimeoutError(f"level start {start} not seen in {timeout:.0f} s")
 
     def _serial(self) -> str:
         return f"127.0.0.1:{self.c.adb_manager.get_adb_port(self.vm)}"
@@ -209,7 +223,7 @@ class Timeline:
         if any("path" in a for a in data["actions"]):
             touch = TouchStream(self.c.adb_manager.adb_path, self._serial())
             screen = self.c.adb_manager.get_screen_size(self.vm)
-        print(f"Waiting for {data['start']['template']} ...")
+        print(f"Waiting for the level to start: {data['start']} ...")
         t0 = self.wait_start(data["start"])
         for a in sorted(data["actions"], key=lambda a: a["t"]):
             # Times are absolute from t0, so a slow action doesn't push the later ones back.
@@ -217,6 +231,7 @@ class Timeline:
             if "path" in a:
                 pts = a["path"]
                 at = time.perf_counter() - pts[0][0]
+                pts = [[dt, x, self.start_y if y is None else y] for dt, x, y in pts]
                 touch.down(*j(pts[0][1:]), screen)
                 for dt, x, y in pts[1:]:
                     time.sleep(max(0.0, at + dt - time.perf_counter()))
