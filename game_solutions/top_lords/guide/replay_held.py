@@ -63,6 +63,13 @@ def splash(f):  # "Reclaim the Land" intro card: saturated blue sky at the top (
     H = f.shape[0]; return cv2.cvtColor(f[int(.03*H):int(.25*H)], cv2.COLOR_BGR2HSV)[..., 1].mean() > 110
 CARDPRESS = float(os.environ.get("CARDPRESS", "0")); pressed = False; fx = 400.0
 SKIPTAP = os.environ.get("SKIPTAP") == "1"; skipped = False  # try to skip the intro card
+def try_again_shown(f):  # yellow Try Again button at (270,1100) of 800x1280
+    H, W = f.shape[:2]; b, g, r = f[int(.84*H):int(.875*H), int(.27*W):int(.40*W)].reshape(-1, 3).mean(0)
+    return r > 190 and g > 150 and r - b > 50  # measured on the defeat screen: r 211 g 190 b 134
+w0 = time.perf_counter()
+while not try_again_shown(grab()):
+    if time.perf_counter() - w0 > 15: print("Try Again button not on screen"); os._exit(1)
+    time.sleep(0.2)
 c.tap(0, 270, 1100); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:
     f = grab(); sp = splash(f); seen |= sp

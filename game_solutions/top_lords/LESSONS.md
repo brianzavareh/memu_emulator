@@ -61,6 +61,10 @@ Critical: stop 1 (break barrels 1/3/5 before 4.5 s); stops 6–7 (barrels 11 →
 | 23 | 55.3 | 56.4 | -0.59 | far left |
 | 24 | 56.9 | 60.4 | +0.67 | far right |
 
+## Cursor-visible guides (better source)
+Videos recorded with a visible mouse cursor (e.g. the official ulBfl7CZSvo) show the real finger: `guide/cursor_track.py video.mp4` → `<video>_cursor.csv` (t, cursor x/y, troop x). Cursor = small white blob below the troop (found ~60% of frames; lost over bright effects). Cursor moving while the troop stays = finger lifted and re-placed.
+L36 finding: the player lifts only to regrip after pinning the troop against a wall (4.4, 13–15, 25, 27, 37–38, 47, 56–58 s); it never lifts to make the troop stop mid-road. Holding one finger (our way) is equivalent. Troop/cursor ratio there 1.26 (different screen scale). Its route matches OMsEhe96uI4 except it goes right at 36.5 s (vs 40.2) and stays left after 55 s; copying the earlier right move did not help us (42, 42, 29 s). That video's older version shows an enemy counter (215 at start) under the title.
+
 ## Attempt log (L36 Hard)
 - Tries 3–6 (`input swipe`): troop moved, 0 kills.
 - 7 (held finger, screen-x mapping): 111 kills, died 0:45.
@@ -71,3 +75,4 @@ Critical: stop 1 (break barrels 1/3/5 before 4.5 s); stops 6–7 (barrels 11 →
 - Hard 36 has no pre-battle screen (map tap → battle). Strength gap must come from account upgrades.
 - 43–46: longer late barrel wait (2 s) worse (15, 22, 33 s). Measured game FPS = 20 → asked Brian to set MEmu to 60.
 - 47–56 at 60 FPS (Brian set MEmu to 60; measured 60): barrel damage pace unchanged, so FPS wasn't the gap. With ratio 0.95 + live start divider: 43, 44, 46 s, no early deaths. Shifting the plan later (−0.4/−0.7 s): worse (27–38 s). Death phase 42–46 s: pressed on the right wall, army too small. Root cause: first barrel breaks at 1.8 s vs 1.0 s in the guide (card delay), which compounds.
+- 57–63: retry fix (wait for yellow Try Again; a stray tap had opened the YouTube walkthrough). Barrel wait 1.0 s: 32.5 s. Hybrid "right at 36.5 s": 41.5, 41.9, 29.2 s. Plateau 42–46 s = army strength, not route.
