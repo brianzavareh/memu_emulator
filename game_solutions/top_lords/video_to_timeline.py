@@ -38,17 +38,18 @@ def track(video: str, start_at: float, step: float = 0.1, end_at: Optional[float
     """[[t from battle start, x fraction], ...] every `step` seconds."""
     cap = cv2.VideoCapture(video)
     fps = cap.get(cv2.CAP_PROP_FPS)
-    end = end_at or cap.get(cv2.CAP_PROP_FRAME_COUNT) / fps
-    out, t = [], start_at
-    while t < end:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, round(t * fps))
+    cap.set(cv2.CAP_PROP_POS_FRAMES, round(start_at * fps))  # one seek, then read in order (seeks are slow)
+    out, i, next_t = [], round(start_at * fps), start_at
+    while end_at is None or next_t < end_at:
         ok, frame = cap.read()
         if not ok:
             break
-        x = troop_x(frame)
-        if x is not None:
-            out.append([round(t - start_at, 2), x])
-        t += step
+        if i / fps >= next_t - 0.5 / fps:
+            x = troop_x(frame)
+            if x is not None:
+                out.append([round(next_t - start_at, 2), x])
+            next_t += step
+        i += 1
     return out
 
 
