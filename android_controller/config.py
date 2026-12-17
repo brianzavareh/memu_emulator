@@ -122,8 +122,8 @@ def parse_memuc_listvms(text: str) -> List[Dict[str, Any]]:
 
 
 def read_memu_instances() -> List[Dict[str, Any]]:
-    """MEmu instances from `memuc listvms` (cached for 3 s: it is called on every screenshot)."""
-    if time.time() - _memu_cache[0] < 3:
+    """MEmu instances from `memuc listvms` (cached 60 s: called on every screenshot, and memuc can stall ~10 s)."""
+    if time.time() - _memu_cache[0] < 60:
         return _memu_cache[1]
     d = find_memu_dir()
     if not d:

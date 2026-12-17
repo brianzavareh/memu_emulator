@@ -8,6 +8,7 @@ the API OBS uses) streams the window, covered or not, ~1 ms per read; without th
 on-screen pixels are copied from the desktop, which only works while it is visible and not covered.
 """
 
+import atexit
 import ctypes
 import sys
 import time
@@ -143,6 +144,7 @@ def _wgc_grab(top, hwnd, w: int, h: int) -> Optional[np.ndarray]:
                 s["frame"] = None
 
             s["ctl"] = cap.start_free_threaded()
+            atexit.register(s["ctl"].stop)  # its native thread would otherwise keep Python from exiting
         except Exception as e:
             print(f"Windows Graphics Capture unavailable: {e}")
             return None

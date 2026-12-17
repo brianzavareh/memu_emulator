@@ -113,12 +113,13 @@ class TouchStream:
             raise RuntimeError("no multi-touch device in `getevent -lp`")
         self.dev, self.max = dev[0], parse_abs_ranges(lp)[dev[0]]
         self.tb = 16 if "64" in lp.strip().splitlines()[-1] else 8  # timeval size of the shell's userspace
-        self.p = subprocess.Popen([adb, "-s", serial, "shell"], stdin=subprocess.PIPE, text=True, bufsize=1)
+        # Binary stdin: in text mode Windows sends \r\n and the device shell never closes w(){ }.
+        self.p = subprocess.Popen([adb, "-s", serial, "shell"], stdin=subprocess.PIPE)
         # evdev needs whole events in one write(), so printf to a file and cat it over.
         self._send(f"t=/data/local/tmp/.tl; w(){{ printf \"$1\" > $t; cat $t > {self.dev}; }}")
 
     def _send(self, line: str) -> None:
-        self.p.stdin.write(line + "\n")
+        self.p.stdin.write((line + "\n").encode())
         self.p.stdin.flush()
 
     def _write(self, *events: Tuple[int, int, int]) -> None:
