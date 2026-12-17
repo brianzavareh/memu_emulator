@@ -13,9 +13,12 @@ d = np.genfromtxt(VID, delimiter=","); d = d[(d[:, 0] >= T0V) & (d[:, 0] <= TEND
 tv = d[:, 0] - T0V; wv = np.array([np.median(KX * (d[max(0, i-1):i+2, 1] - d[max(0, i-1):i+2, 2])) for i in range(len(d))]) + XOFF  # troop x relative to road divider, MEmu screen units
 xv = wv
 EARLY = float(os.environ.get("EARLY", "0"))  # reach the barrel lane this much earlier than the guide, leave on time
+SSHIFT = float(os.environ.get("SSHIFT", "0")); SSEND = float(os.environ.get("SSEND", "6")); BXOFF = float(os.environ.get("BXOFF", "0"))
 def target(t):
-    w = float(np.interp(t + TSHIFT, tv, wv)); we = float(np.interp(t + TSHIFT + EARLY, tv, wv))
-    return max(w, we) if EARLY and we > 0.08 else w
+    sh = TSHIFT + SSHIFT * float(np.clip((SSEND - t) / 2, 0, 1))  # opening: our world runs ~0.9 s behind the guide's clock (its barrels start closer)
+    w = float(np.interp(t + sh, tv, wv)); we = float(np.interp(t + sh + EARLY, tv, wv))
+    w = max(w, we) if EARLY and we > 0.08 else w
+    return w + BXOFF if w > 0.08 else w  # a bit right under barrels: the 8-arrow spread soldier stands left in the group
 json.dump({"video": os.path.basename(VID), "t0_video": T0V, "lead": LEAD, "gain": GAIN, "xoff": XOFF, "tshift": TSHIFT, "input": "held finger via monkey --port, world x = troop - divider", "max_step": float(sys.argv[6]) if len(sys.argv) > 6 else 40,
            "path": [[round(float(a), 2), round(float(x), 3)] for a, x in zip(tv[::3], wv[::3])]},
           open(f"game_solutions/top_lords/timelines/breakout_36_hard.try{N}.json", "w"), indent=0)
@@ -23,9 +26,17 @@ c = BlueStacksController(); c.connect_adb(0); A = c.adb_manager.adb_path
 out = f"screens/lvl36_run{N}"; os.makedirs(out, exist_ok=True); log = open(f"{out}/log.csv", "w")
 def grab():
     im = c.take_screenshot_image(0, refresh_display=False); return cv2.cvtColor(np.array(im.convert("RGB")), cv2.COLOR_RGB2BGR)
+LASTX = [0.497]
 def troop(f):
+    """Troop x = blue cluster nearest the last troop x (blue archer icons on barrels pass through the same band)."""
     H, W = f.shape[:2]; m = cv2.inRange(cv2.cvtColor(f[int(.62*H):int(.85*H)], cv2.COLOR_BGR2HSV), (100, 170, 90), (125, 255, 255))
-    xs = np.nonzero(m)[1]; return (float(np.median(xs)) / W, len(xs)) if len(xs) > 30 else (None, len(xs))
+    if cv2.countNonZero(m) <= 30: return None, 0
+    n, lab, st, cen = cv2.connectedComponentsWithStats(cv2.dilate(m, np.ones((1, int(.06 * W)), np.uint8)))  # merge units into groups
+    k = min(range(1, n), key=lambda k: abs(cen[k][0] / W - LASTX[0]) - 1e-6 * st[k, 4])
+    if abs(cen[k][0] / W - LASTX[0]) > 0.25: return None, 0  # nothing near the troop: don't jump to a barrel icon
+    xs = np.nonzero((lab == k) & (m > 0))[1]
+    if len(xs) <= 30: return None, len(xs)
+    LASTX[0] = float(np.median(xs)) / W; return LASTX[0], len(xs)
 def divider(f):
     H, W = f.shape[:2]; row = cv2.cvtColor(f[int(.5*H)-2:int(.5*H)+3], cv2.COLOR_BGR2HSV)
     snow = ((row[..., 2] > 185) & (row[..., 1] < 60)).mean(0) > .5; e = np.flatnonzero(np.diff(snow.astype(int))) / W
@@ -47,6 +58,10 @@ def mk(cmd): sk.sendall((cmd + "\n").encode()); sk.recv(64)
 FY = 920; MAXS = float(sys.argv[6]) if len(sys.argv) > 6 else 40
 PRE = float(sys.argv[7]) if len(sys.argv) > 7 else 0.4  # finger goes down this long after Try Again (the guide is already moving during the intro)
 HOLDFROM = float(sys.argv[12]) if len(sys.argv) > 12 else 15.0; HOLDMAX = float(sys.argv[11]) if len(sys.argv) > 11 else 1.2  # max seconds to wait under an unbroken barrel before following the guide away
+WINDUP = os.environ.get("WINDUP", "0") == "1"  # 1 = integrate only when settled (broke the start: bias must absorb the camera pan)
+MAXS_LATE = float(os.environ.get("MAXS_LATE", "60"))  # finger step limit after the opening (dashes need ~1.5 world/s)
+EDGEGRIP = os.environ.get("EDGEGRIP", "1") == "1"
+HOLDUNTIL = float(os.environ.get("HOLDUNTIL", "99"))  # later waits overshoot: arrows in flight finish the barrel, and extra ones hit red signs
 def barrel_ahead(f, x):  # orange barrel wood in the troop's column, between the troop and mid-screen
     H, W = f.shape[:2]; a, b = int((x - .05) * W), int((x + .05) * W)
     m = cv2.inRange(cv2.cvtColor(f[int(.30*H):int(.66*H), max(a, 0):b], cv2.COLOR_BGR2HSV), (8, 110, 90), (22, 255, 235))
@@ -106,14 +121,17 @@ while True:
         if AIM and tgt > 0.08:
             bx = nearest_barrel_x(f, lastdiv)
             if bx is not None and abs((bx - lastdiv) - tgt) < 0.12: tgt = bx - lastdiv; act = "aim "
-        if t > HOLDFROM and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < (HOLDMAX if t < 10 else float(os.environ.get("HOLDLATE", HOLDMAX))) and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
+        if HOLDFROM < t < HOLDUNTIL and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < (HOLDMAX if t < 10 else float(os.environ.get("HOLDLATE", HOLDMAX))) and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
             holding = True; hold_used += 0.04; act = "hold "
         elif wnow < 0.05: hold_used = 0.0
         if holding: pass  # stay put: finger not moved
-        elif lastdiv is not None: bias = float(np.clip(bias + GAIN * (tgt - (x - lastdiv)), -0.25, 0.25))
+        elif lastdiv is not None and (abs(tgt - (x - lastdiv)) < 0.08 or not WINDUP): bias = float(np.clip(bias + GAIN * (tgt - (x - lastdiv)), -0.25, 0.25))
         if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act = "regrip "  # touch was dropped
         want = 400 + (tgt - W0 + bias) * 800 / RATIO
-        nfx = float(np.clip(want, fx - MAXS, fx + MAXS)); nfx = float(np.clip(nfx, 5, 795))
+        if not holding and t > 6 and (want > 770 or want < 30) and EDGEGRIP:  # after the opening (its finger range is proven); finger at the screen edge: lift and re-place at centre (the drag is relative)
+            mk("touch up"); W0 += (fx - 400) * RATIO / 800; fx = 400.0; mk(f"touch down 400 {FY}"); act += "edgegrip "
+            want = 400 + (tgt - W0 + bias) * 800 / RATIO
+        ms = MAXS if t < 6 else MAXS_LATE; nfx = float(np.clip(want, fx - ms, fx + ms)); nfx = float(np.clip(nfx, 5, 795))
         if abs(nfx - fx) >= 1 and not holding: fx = nfx; mk(f"touch move {int(fx)} {FY}"); act += f"{fx:.0f}"
     log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
     if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])

@@ -30,6 +30,14 @@ Living notes: update after every attempt that teaches something.
 - Screenshots: Windows Graphics Capture (~10 ms, works covered, not minimized). ADB screencap is mostly black.
 - UI: Try Again at (270, 1100) on 800×1280, see `ui.json`.
 
+## Top rules (Brian, Hard/Nightmare)
+1. **Troop level doesn't matter in this mode: only movement timing.** (My earlier "strength gap" guess was wrong.)
+2. **A live box (number > 0) that reaches the troop kills the soldiers it touches.** Break every box you take before it reaches the troop line; for skipped boxes, be out of their lane when they arrive. Never walk into a live box.
+3. **No wasted arrows:** don't stand under the white middle wall (arrows into it are lost), don't shoot red "-N" signs, and dash across empty stretches between volleys.
+4. **Start of stage:** the first arrows matter; be under barrel 1 by the first volley.
+5. **Unit types:** regular archers shoot straight; a special soldier fires 8 arrows per attack (2 volleys of 4) at angles; stand a bit right under barrels so its spread hits them.
+6. **Avoid contact with the enemy mass** late in the stage: troops die fast when enemies reach them.
+
 ## L36 Hard script (guide OMsEhe96uI4, battle time)
 Stops ≥0.6 s, troop x relative to the road divider in divider-to-wall units (|x|>0.5 = past the measured wall, i.e. pressed against it). Moves between stops take 0.1–0.4 s.
 Critical: stop 1 (break barrels 1/3/5 before 4.5 s); stops 6–7 (barrels 11 → 47/56, -300 gate side); 13 (barrel 65 at ~26 s); 19–21 (break 280 then park far right 42.5–53 s while enemies mass left); 23 (dash far left at 55.3 s) and back far right at 56.9 s.
@@ -76,3 +84,4 @@ L36 finding: the player lifts only to regrip after pinning the troop against a w
 - 43–46: longer late barrel wait (2 s) worse (15, 22, 33 s). Measured game FPS = 20 → asked Brian to set MEmu to 60.
 - 47–56 at 60 FPS (Brian set MEmu to 60; measured 60): barrel damage pace unchanged, so FPS wasn't the gap. With ratio 0.95 + live start divider: 43, 44, 46 s, no early deaths. Shifting the plan later (−0.4/−0.7 s): worse (27–38 s). Death phase 42–46 s: pressed on the right wall, army too small. Root cause: first barrel breaks at 1.8 s vs 1.0 s in the guide (card delay), which compounds.
 - 57–63: retry fix (wait for yellow Try Again; a stray tap had opened the YouTube walkthrough). Barrel wait 1.0 s: 32.5 s. Hybrid "right at 36.5 s": 41.5, 41.9, 29.2 s. Plateau 42–46 s = army strength, not route.
+- 64–91: kill-counter OCR (guide/kills.py) shows the gap grows 16–26 s and 30–40 s. Fixes: troop tracker took blue icons on barrel "280" for the troop (now nearest cluster); barrel waits after 6 s overshot into the −300 sign (HOLDUNTIL 6); finger hit the screen edge so dashes stalled (edge regrip after 6 s, MAXS_LATE). guide/move_lag.py: per-dash lag vs guide (was 0.2–0.9 s). Guide's barrels start ~0.9 s closer at its 0 s (SSHIFT). Best still 38–42 s.
