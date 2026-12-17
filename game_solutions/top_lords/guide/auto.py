@@ -171,6 +171,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     if start != "tryagain": env["STARTTAP"] = start
     env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"
     if meta.get("roadc"): env["ROADC"] = "1"
+    env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]
     py = sys.executable; end = f"{meta['battle_len'] + 1:.1f}"
     for k in range(1, tries + 1):
         n = f"{stage}{k + int(os.environ.get("TRY0", "0")):03d}"
@@ -189,24 +190,35 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     return None
 
 
-def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("stage", type=int); ap.add_argument("--difficulty", default="hard")
-    ap.add_argument("--tries", type=int, default=30); ap.add_argument("--video", help="skip the search: this YouTube id/url")
-    ap.add_argument("--start", default="tryagain", help='"tryagain" (result screen) or "x,y" of the stage node on the map')
-    ap.add_argument("--candidates", type=int, default=4)
-    a = ap.parse_args(); s, d = a.stage, a.difficulty
-    if a.video: cands = [{"id": re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", a.video).split("&")[0], "views": 0, "title": a.video}]
-    else: cands = find_guides(s, d)[:a.candidates]
-    if not cands: sys.exit(f"no guide video found for {d} stage {s}")
-    for i, c in enumerate(cands):
-        c["path"] = download(c["id"], f"lvl{s}{d[0]}_{c['id']}")
+def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain"):
+    """Guide search -> plan -> replay until VICTORY. Returns the winning try number, None, or "no-guide"."""
+    if video: cands = [{"id": re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", video).split("&")[0], "views": 0, "title": video}]
+    else: cands = find_guides(stage, d)[:candidates]
+    if not cands: print(f"no guide video found for {d} stage {stage}", flush=True); return "no-guide"
+    for c in cands:
+        c["path"] = download(c["id"], f"lvl{stage}{d[0]}_{c['id']}")
         c["date"] = open(os.path.join(os.path.dirname(c["path"]), "upload_date.txt")).read().strip()
         c["survivors"], _ = count_survivors(c["path"])
         print(f"{c['id']}  {c['date']}  views {c['views']}  survivors {c['survivors']:.1f}  {c['title'][:60]}", flush=True)
     g = pick_guide(cands); plan = os.path.join(os.path.dirname(g["path"]), "plan_world.csv"); meta = build_plan(g["path"], plan)
-    print("guide:", g["id"], "meta:", meta, flush=True)
-    k = play_stage(s, plan, meta, a.tries, a.start, d)
-    print(f"WON on try {k}" if k else "no win yet", flush=True)
+    meta["guide"] = g["id"]; print("guide:", g["id"], "meta:", meta, flush=True)
+    k = play_stage(stage, plan, meta, tries, start, d)
+    print(f"WON {d} {stage} on try {k}" if k else f"no win in {tries} tries", flush=True)
+    return k
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("stage", type=int, nargs="?"); ap.add_argument("--difficulty", default="hard")
+    ap.add_argument("--tries", type=int, default=30); ap.add_argument("--video", help="skip the search: this YouTube id/url")
+    ap.add_argument("--start", default="tryagain", help='"tryagain" (result screen) or "x,y" of the stage node on the map')
+    ap.add_argument("--candidates", type=int, default=4)
+    ap.add_argument("--next", action="store_true", help="find the next unfinished (orange) stage on the map and win it")
+    ap.add_argument("--campaign", action="store_true", help="win every unfinished stage of --difficulty (or 'all': hard then nightmare)")
+    a = ap.parse_args()
+    if a.stage is not None: return solve(a.stage, a.difficulty, a.tries, a.video, a.candidates, a.start)
+    import campaign
+    diffs = ["hard", "nightmare"] if a.difficulty == "all" else [a.difficulty]
+    campaign.run(diffs, solve, tries=a.tries, once=a.next)
 
 
 if __name__ == "__main__":

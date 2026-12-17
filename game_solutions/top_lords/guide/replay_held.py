@@ -25,7 +25,7 @@ def target(t):
     return w + BXOFF if w > 0.08 else w  # a bit right under barrels: the 8-arrow spread soldier stands left in the group
 json.dump({"video": os.path.basename(VID), "t0_video": T0V, "lead": LEAD, "gain": GAIN, "xoff": XOFF, "tshift": TSHIFT, "input": "held finger via monkey --port, world x = troop - divider", "max_step": float(sys.argv[6]) if len(sys.argv) > 6 else 40,
            "path": [[round(float(a), 2), round(float(x), 3)] for a, x in zip(tv[::3], wv[::3])]},
-          open(f"game_solutions/top_lords/timelines/breakout_36_hard.try{N}.json", "w"), indent=0)
+          open(f"game_solutions/top_lords/timelines/{os.environ.get('TL', 'breakout_36_hard')}.try{N}.json", "w"), indent=0)
 c = BlueStacksController(); c.connect_adb(0); A = c.adb_manager.adb_path
 out = f"screens/lvl36_run{N}"; os.makedirs(out, exist_ok=True); log = open(f"{out}/log.csv", "w")
 def grab():

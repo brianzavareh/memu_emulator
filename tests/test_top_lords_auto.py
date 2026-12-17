@@ -44,3 +44,26 @@ def test_middle_wall_detected_only_on_wall_stages():
     assert 0.55 < road.wall_x(wall) < 0.7
     assert np.isnan(road.wall_x(nowall))
     assert abs(road.road_center(nowall) - 0.5) < 0.03
+
+
+def test_orange_nodes_on_chapter_map():
+    import stage_map
+    f = cv2.imread(os.path.join(DATA, "top_lords_map_ch6.jpg"))  # chapter 6: 47 and 48 unfinished (orange), 41-46 won (blue)
+    nodes = stage_map.orange_nodes(f)
+    assert len(nodes) == 2
+    assert any(abs(x - .33) < .03 and abs(y - .24) < .03 for x, y in nodes)  # 48
+    assert any(abs(x - .77) < .03 and abs(y - .26) < .03 for x, y in nodes)  # 47
+
+
+def test_read_title():
+    import pytest, shutil
+    if not (shutil.which("tesseract") or os.path.isfile(r"C:\Program Files\Tesseract-OCR\tesseract.exe")
+            or os.path.isfile(os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe"))):
+        pytest.skip("no tesseract")
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    import importlib, types
+    sys.modules.setdefault("pin", types.ModuleType("pin"))  # campaign imports pin (MEmu-only setup)
+    campaign = importlib.import_module("campaign")
+    assert campaign.read_title(cv2.imread(os.path.join(DATA, "top_lords_nowall_46.jpg"))) == ("hard", 46)
+    assert campaign.read_title(cv2.imread(os.path.join(DATA, "top_lords_wall_36.jpg"))) == ("hard", 36)
+    assert campaign.result_shown(cv2.imread(os.path.join(DATA, "top_lords_map_ch6.jpg"))) is False
