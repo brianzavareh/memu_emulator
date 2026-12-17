@@ -7,3 +7,19 @@ Move sheet: replay keys match the video 0-12 s; only tracker slip = road-centre 
 10.5 s centre crossbow barrel "5": video breaks it at 10.5 s; 2214 lets it reach the troop at "2" and dies at 11 s -> crossbow_barrel_10s.jpg
 11.5 s enemy column in the centre: video ~12 soldiers kill it, 2215 (~6) is wiped by 12.2 s     -> column_12s.jpg
 Pictures: video | run A | run B at the same battle second.
+
+== Guide UJQfvcZH0Gg (Brian, 2026-11-04, 58 survivors) = our game version (top sign -20, plain heroes; n_ZY6Nxzeek is older: -40 sign, gold heroes)
+Tries on n_ZY6Nxzeek (22): baseline 11.3; dash +0.05s 11.2/11.3; 6-10.7s spot -0.03 11.3/11.2; 10-10.85s +0.12 11.2/11.2;
+  3.8-6s spot -0.05 12.3/11.1; 10-11.3s +0.20 dodge 16.3/16.2 (troop dead by 13 s anyway); 5-6s +0.04 11.7/11.3;
+  9.7-10.75s +0.05 11.3/11.3, +0.07 11.1/11.2; 10-11.3s -0.13 13.5/13.6. None follows the video; dropped.
+Tries on UJQfvcZH0Gg (17, tuner + hand): all 10.9-12.6 s.
+Code: LIMPAD 0.04 (troop reaches +0.46 road like the guide, was capped at +0.36); backlash offset only after the first
+  reversal + direction ignores KX-calibration jitter (start moved the troop +0.02 then a -0.019 fix).
+Anchors (anchors.py, road widths, same for guide and live: labels of the same barrels line up within 0.01):
+  anchor                     guide            ours (2252/2253/2262)          measured error
+  3.5 s dash to right edge   +0.05 (moving)   -0.35 (not started)            starts ~0.15 s late (reversal slack), arrives on time at 4.0
+  5.0-5.5 right edge         +0.46/+0.44      +0.41/+0.42                    -0.04 (pinned short of the edge)
+  6.0 leave edge to gate     +0.14            +0.23..+0.27                   ~0.17 s late: finger wound past the pinned troop (troop moved 0.17 s after the target)
+  6.5-7.0 under the -1 gate  -0.01/+0.04      -0.10..-0.21                   -0.10..-0.20 left: overshoot + drift left while holding (right-side soldiers die / pushed)
+  7.5 gate at troop          +6               +1/+2                          army 4 short -> crossbow barrel "5" not broken by 10.5 -> death 11 s
+Fix tried by measurement: leave the edge 0.15 s earlier (move 3 start 5.65): 11.0 s, troop still moved at 5.89 (wind-up), gate anchor still -0.15.
