@@ -111,12 +111,18 @@ while True:
     time.sleep(0.01)
 t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
 from road import wall_x
-_lw = not np.isnan(wall_x(grab()))
-if _lw == ROADC: print(f"WARNING: live screen {'has' if _lw else 'has no'} a middle wall but ROADC={int(ROADC)} (from the guide)")
-if os.environ.get("GUIDE_ROADW"):  # scale guide x to this screen by the road widths (guide recordings differ in aspect)
-    k_ = float(np.nanmedian([np.subtract(*road_span(grab())[::-1]) for _ in range(5)])) / float(os.environ["GUIDE_ROADW"])  # median: one frame read 0.94 once
-    if 0.4 < k_ < 1.2: wv = wv * k_ / KX; KX = k_
-    print(f"KX {KX:.3f}")
+LIM = [-9.0, 9.0]  # reachable troop world x on this screen: targets beyond it only wind the closed loop up (N8: guide hugs the wall)
+def calibrate():  # off the start path (it cost ~0.1 s before the first move): wall check + road-width scale
+    global wv, KX
+    _lw = not np.isnan(wall_x(grab()))
+    if _lw == ROADC: print(f"WARNING: live screen {'has' if _lw else 'has no'} a middle wall but ROADC={int(ROADC)} (from the guide)")
+    if os.environ.get("GUIDE_ROADW"):  # scale guide x to this screen by the road widths (guide recordings differ in aspect)
+        sp_ = [road_span(grab()) for _ in range(5)]; k_ = float(np.nanmedian([b - a for a, b in sp_])) / float(os.environ["GUIDE_ROADW"])  # median: one frame read 0.94 once
+        a_, b_ = np.nanmedian([a for a, _ in sp_]), np.nanmedian([b for _, b in sp_])
+        if b_ - a_ > 0.3: LIM[:] = [a_ - lastdiv + 0.08, b_ - lastdiv - 0.08]; print(f"reachable world x {LIM[0]:.2f}..{LIM[1]:.2f}")  # troop centre stops ~0.08 inside the road edge
+        if 0.4 < k_ < 1.2: wv = wv * k_ / KX; KX = k_
+        print(f"KX {KX:.3f}")
+OPENLEAD = float(os.environ.get("OPENLEAD", "0"))  # extra lead in the first 1.5 s: the guide is often already moving when the card ends
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
 RATIO = float(os.environ.get("RATIO", "1.07"))  # troop world move per finger move (measured with honoured 20 px steps)
 STEP = float(os.environ.get("STEP", "20"))  # the game ignores finger moves faster than ~20 px per 16 ms frame (measured)
@@ -145,12 +151,12 @@ if pressed:  # keep the held finger; anchor its position to where the troop is n
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
     x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
-threading.Thread(target=streamer, daemon=True).start()
+threading.Thread(target=streamer, daemon=True).start(); threading.Thread(target=calibrate, daemon=True).start()
 last_img = -1.0; missing = 0
 while True:
     t = time.perf_counter() - t0
     if t > 63: break
-    f = grab(); x, n = troop(f); dv = divider(f); tgt = target(t + LEAD); act = ""
+    f = grab(); x, n = troop(f); dv = divider(f); tgt = target(t + LEAD + (OPENLEAD if t < 1.5 else 0)); act = ""
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
     if x is None:
@@ -179,6 +185,7 @@ while True:
             if risk:
                 b = max(risk, key=lambda b: b[1]); side = 1 if x >= b[0] else -1
                 tgt = (b[0] + side * (b[2] / 2 + hw + 0.05)) - lastdiv; act += "dodge "
+        tgt = float(np.clip(tgt, *LIM))
         if CLAMP: tgt = float(np.clip(tgt, wv.min() - 0.03, wv.max() + 0.03)) if not endp else tgt  # never further out than the guide ever went
         if HOLDFROM < t < HOLDUNTIL and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < (HOLDMAX if t < 10 else float(os.environ.get("HOLDLATE", HOLDMAX))) and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
             holding = True; hold_used += 0.04; act = "hold "
