@@ -24,11 +24,24 @@ def ytdlp(*args):
     return subprocess.run([sys.executable, "-m", "yt_dlp", *args], capture_output=True, text=True).stdout
 
 
-def find_guides(stage, difficulty="hard", n=30):
+GUIDE_CHANNELS = ["UCp6S9Vq1hObHRSd_dUEgSKg",  # PIRX Parx: "Top Lords Breakout: Hard Stage 47 - 99.81%" shorts, Hard 41-48 + Nightmare
+                  "UCtnZYHqbxTj27-ue1CPFYtw"]  # Look It Up Here: "... Hard Stage 47 | Walkthrough"
+
+
+def find_guides(stage, difficulty="hard", n=50):
     """Search YouTube; keep videos whose title names this stage and difficulty. Newest/most-viewed first."""
     seen, out = set(), []
-    for q in (f"Top Lords Breakout {difficulty} stage {stage}", f"Top Lords Breakout {stage}", f"Top Lords {difficulty} level {stage}"):
-        for line in ytdlp("--flat-playlist", "--print", "%(id)s|%(view_count)s|%(title)s", f"ytsearch{n}:{q}").splitlines():
+    queries = [f"ytsearch{n}:{q}" for q in (f"Top Lords Breakout {difficulty} stage {stage}", f"Top Lords Breakout: {difficulty} Stage {stage}",
+               f"Top Lords Breakout {difficulty} {stage}", f"Top Lords breakout {stage}", f"Top Lords {difficulty} stage {stage}")]
+    queries.append(f"https://www.youtube.com/results?search_query=Top+Lords+Breakout+{difficulty}+Stage+{stage}&sp=EgIYAQ%3D%3D")  # short videos only (Shorts)
+    channels = set(GUIDE_CHANNELS)
+    for q in queries:
+        for line in ytdlp("--flat-playlist", "--playlist-end", str(n), "--print", "%(channel_id)s|%(title)s", q).splitlines():
+            cid, title = (line.split("|", 1) + [""])[:2]
+            if cid.startswith("UC") and "top lords" in title.lower(): channels.add(cid)
+    queries += [f"https://www.youtube.com/channel/{c}/{tab}" for c in sorted(channels) for tab in ("shorts", "videos")]  # guide channels' own uploads
+    for q in queries:  # (L47: the best guide, 0zR04fctXQs "Top Lords Breakout: Hard Stage 47 - 99.81%", was outside the first 30 of one query)
+        for line in ytdlp("--flat-playlist", "--playlist-end", str(n), "--print", "%(id)s|%(view_count)s|%(title)s", q).splitlines():
             vid, views, title = (line.split("|", 2) + ["", ""])[:3]
             if vid in seen or not title_matches(title, stage, difficulty): continue
             seen.add(vid); out.append({"id": vid, "views": int(views) if views.isdigit() else 0, "title": title})
@@ -37,7 +50,7 @@ def find_guides(stage, difficulty="hard", n=30):
 
 def title_matches(title, stage, difficulty):
     t = title.lower()
-    return bool(re.search(rf"(stage|level|lv\.?)\s*{stage}\b", t)) and difficulty.lower() in t and "chapter" not in t
+    return "top lords" in t and bool(re.search(rf"(stage|level|lv\.?)\s*{stage}\b", t)) and difficulty.lower() in t and "chapter" not in t
 
 
 def download(vid, name):
@@ -184,7 +197,7 @@ def deviation_summary(log_csv, plan_csv):
 
 
 def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"):
-    env = dict(os.environ, STEP=os.environ.get("STEP", "17"), RATIO="1.07", HOLDUNTIL="6", WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY="0", SSHIFT="0", BXOFF="0",
+    env = dict(os.environ, STEP=os.environ.get("STEP", "17"), RATIO="1.07", HOLDUNTIL="6", WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY=os.environ.get("EARLY", "0.25"), SSHIFT="0", BXOFF="0",
                OPENAIM="0", CARDPRESS="0", SKIPTAP="0", ENDT=str(meta.get("endt", 99)), ENDSIDE=str(meta.get("end_side", 1)))
     if start != "tryagain": env["STARTTAP"] = start
     env.update(WALLGUIDE="1", DODGEGUIDE="1", CLAMP="1")  # follow the guide's side of the wall, no dodge from boxes the guide breaks, stay in its range
@@ -204,7 +217,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
         if won:
             dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")
             json.dump({"stage": stage, "difficulty": difficulty, "plan": os.path.basename(plan_csv), "run": n, "env": {k2: env[k2] for k2 in
-                       ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT")}, "meta": meta}, open(dst, "w"), indent=1)
+                       ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT", "ENDSIDE", "EARLY", "WALLGUIDE", "DODGEGUIDE", "CLAMP", "DIVLOCK", "ROADC", "ARMYW")}, "meta": meta}, open(dst, "w"), indent=1)
             shutil.copy(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), dst.replace(".json", ".win_log.csv"))
             shutil.copy(plan_csv, dst.replace(".json", ".guide.csv"))
             return k
@@ -221,6 +234,15 @@ def guide_title(video, meta):
         W = f.shape[1]; f = f[:, int(meta["crop"][0] * W):int(meta["crop"][1] * W)]
         t = read_title(cv2.resize(f, (800, int(800 * f.shape[0] / f.shape[1]))))
         if t: seen.append(t)
+    if not seen:  # recordings cropped above the battle title: read the result screen at the end instead
+        from studio.puzzle import _tesseract
+        n = v.get(7) / v.get(5)
+        for dt in (3.0, 2.0, 1.0, 0.5):
+            v.set(0, (n - dt) * 1000); ok, f = v.read()
+            if not ok: continue
+            g = cv2.cvtColor(f[:int(.35 * f.shape[0])], cv2.COLOR_BGR2GRAY)
+            m = re.search(r"(hard|nightmare|prologue)\s*stage\s*(\d+)", _tesseract().image_to_string(cv2.threshold(g, 200, 255, 1)[1], config="--psm 6").lower())
+            if m: seen.append((m.group(1), int(m.group(2))))
     return max(set(seen), key=seen.count) if seen else None
 
 

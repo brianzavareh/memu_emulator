@@ -67,3 +67,11 @@ def test_read_title():
     assert campaign.read_title(cv2.imread(os.path.join(DATA, "top_lords_nowall_46.jpg"))) == ("hard", 46)
     assert campaign.read_title(cv2.imread(os.path.join(DATA, "top_lords_wall_36.jpg"))) == ("hard", 36)
     assert campaign.result_shown(cv2.imread(os.path.join(DATA, "top_lords_map_ch6.jpg"))) is False
+
+
+def test_l47_ranking_prefers_most_survivors():
+    import json
+    cands = json.load(open(os.path.join(DATA, "top_lords_guides_47.json")))  # cached search + survivor counts
+    assert all(auto.title_matches(c["title"], 47, "hard") for c in cands)
+    assert not auto.title_matches("Trial of Nightmare Stage 13 | Watcher of Realms", 13, "nightmare")
+    assert auto.pick_guide(cands)["id"] == "0zR04fctXQs"

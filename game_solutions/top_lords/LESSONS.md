@@ -36,6 +36,18 @@ picks the most survivors (newest on ties), builds the plan, replays from Try Aga
 saves `timelines/breakout_<stage>_<difficulty>.json` + win log + guide csv. Start on the stage's result
 screen (Try Again) or pass `--start x,y` (stage node on the map).
 
+## WON: L47 Hard, try 28 overall (x23, beat 76.41%) - guide 0zR04fctXQs (Brian's pick)
+- **Find the best guide**: YouTube search missed it. `find_guides` now also scans the Shorts filter and
+  guide channels' own Shorts/videos tabs (PIRX Parx posts "Top Lords Breakout: Hard Stage N - 99.x%" for Hard 41-48 + Nightmare).
+  Titles must say "Top Lords"; the stage is verified in-video (battle title, or the result screen when the top is cropped).
+- **Wall stages**: wall in >= 25% of guide frames (the army hides it late); keep its dominant position, lock the live
+  wall after the camera settles (`DIVLOCK`), take the guide's side of the wall (`WALLGUIDE`), no dodge from a box the
+  guide stands under (`DODGEGUIDE`), never further out than the guide (`CLAMP`).
+- **Dashes**: arrive early in barrel lanes right of the wall (`EARLY=0.25`) and 20 px finger steps: 16 s -> 27-29 s on
+  the old guide. Crossbow-hero barrels come from those dashes.
+- Results vary a lot run to run (11 s to win with the same plan): run batches, read the per-try summary line.
+- Per-try check: `deviation.py <log.csv> <plan_world.csv>` lists guide / target / troop per 0.5 s and the rule that moved it.
+
 ## WON: L46 Hard, try 5 (x50 survivors, beat 99.74%), ~30 min from search to win
 - Guide oqwo-HZNe8s (only Hard 46 video). Plan from the pipeline, no hand-tuning of the route.
 - **No white middle wall on some stages** (46): steer by the road centre between the snow edges
