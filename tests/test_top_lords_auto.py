@@ -104,3 +104,16 @@ def test_battle_span_skips_earlier_result_screen():
     run = np.r_[np.ones(5), np.zeros(8), np.ones(100), np.zeros(10), np.ones(50)].astype(bool); t = np.arange(len(run)) * 0.1
     t0, end = auto.battle_span(t, run)
     assert abs(t0 - 1.1) < 1e-6 and abs(end - 17.4) < 1e-6  # result screen 0-0.4 s skipped, a 1 s card gap kept inside
+
+
+def test_wall_follows_camera_pan_and_ignores_white_prop():
+    import numpy as np, auto
+    from road import wall_x
+    from vworld import divider_x
+    f = np.full((640, 400, 3), 110, np.uint8); f[:, :40] = f[:, 360:] = 235  # grey road, snow both sides
+    f[:, 236:252] = 235; f[300:322, 100:116] = 235  # one middle wall at 0.61, a small white prop at 0.27 in the upper band
+    assert abs(wall_x(f) - 0.61) < 0.01 and abs(divider_x(f) - 0.61) < 0.02
+    t = np.arange(0, 3, 0.1); true = np.where(t < 1, 0.49, np.minimum(0.68, 0.49 + (t - 1) * 0.3))  # N12: camera pans 0.49 -> 0.68
+    div = true.copy(); div[5] = 0.87; wall = true.copy(); wall[12] = np.nan  # one misread, one hidden frame
+    w = auto.wall_track(t, div, wall)
+    assert np.abs(w - true).max() < 0.02  # the old mode filter froze 0.68 or 0.49 for half the battle

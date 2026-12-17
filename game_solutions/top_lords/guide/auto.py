@@ -134,6 +134,15 @@ def hud_red(f):
     m = cv2.inRange(c, (0, 120, 120), (8, 255, 255)) | cv2.inRange(c, (172, 120, 120), (180, 255, 255)); return cv2.countNonZero(m) / m.size
 
 
+def wall_track(t, div, wall):
+    """Wall x per frame on wall stages. The camera pans with the troop, so the wall really moves (N12: 0.49 <-> 0.68 in
+    ~0.6 s; the old mode filter took that for misreads and froze a stale wall, world x off by 0.19). Keep reads where the
+    two detectors agree (white bits of units fool one of them), then interpolate the gaps in time."""
+    ok = np.abs(div - wall) < 0.02
+    if not ok.any(): return div
+    return np.interp(t, t[ok], ((div + wall) / 2)[ok])
+
+
 def battle_span(t, run, min_len=3.0):
     """(t0, end) of the battle from the per-frame battle-HUD flags. Starts at the first HUD stretch of >= min_len s:
     a guide can open on an earlier try's result screen, whose red bar looks like the HUD for a moment (N14)."""
@@ -157,11 +166,7 @@ def track(video, step=0.1):
     r = np.array(rows, float); bat = r[:, 3] > 0.01
     roadc = np.mean(~np.isnan(r[bat, 6])) < 0.25  # no white middle wall on this stage (L46): road centre between the snow edges
     if roadc: r[:, 2] = r[:, 4]  # (L47: wall seen in 51% of frames, the end-phase army covers it)
-    else:  # wall stage: carry the last wall position over frames where the army or effects hide it
-        w = r[:, 2]; h, e = np.histogram(w[~np.isnan(w)], bins=40, range=(0, 1)); mode = (e[h.argmax()] + e[h.argmax() + 1]) / 2
-        r[np.abs(w - mode) > 0.07, 2] = np.nan  # misreads (army/boss white bits, L47 ~0.49) vs the real wall (~0.68, small camera pan)
-        ok = ~np.isnan(r[:, 2]); idx = np.where(ok, np.arange(len(r)), 0); np.maximum.accumulate(idx, out=idx)
-        if ok.any(): first = np.argmax(ok); idx[:first] = first; r[:, 2] = r[idx, 2]
+    else: r[:, 2] = wall_track(r[:, 0], r[:, 2], r[:, 6])
     roadw = float(np.nanmedian(r[bat, 5]))
     nw = max(1, int(round(0.5 / np.median(np.diff(r[:, 0])))))
     run = np.convolve(r[:, 3] > 0.01, np.ones(nw), "same") >= nw  # 0.5 s of battle HUD in a row

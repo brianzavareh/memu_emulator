@@ -46,13 +46,12 @@ def troop(f):
 DIVLOCK = os.environ.get("DIVLOCK") == "1"; WALLGUIDE = os.environ.get("WALLGUIDE") == "1"
 DODGEGUIDE = os.environ.get("DODGEGUIDE") == "1"; CLAMP = os.environ.get("CLAMP") == "1"
 ROADC = os.environ.get("ROADC") == "1"  # stage without the white middle wall: use the road centre between the snow edges
-from road import road_center, road_span
+from road import road_center, road_span, wall_x
+from vworld import divider_x
 def divider(f):
     if ROADC: c0 = road_center(f); return None if np.isnan(c0) else c0
-    H, W = f.shape[:2]; row = cv2.cvtColor(f[int(.5*H)-2:int(.5*H)+3], cv2.COLOR_BGR2HSV)
-    snow = ((row[..., 2] > 185) & (row[..., 1] < 60)).mean(0) > .5; e = np.flatnonzero(np.diff(snow.astype(int))) / W
-    for a, b in zip(e[::2], e[1::2]):
-        if .25 < a < .85 and .03 < b - a < .1: return (a + b) / 2
+    a, b = divider_x(f), wall_x(f)  # the same rule as the guide track (auto.wall_track): both detectors agree, else no read
+    return None if np.isnan(a) or np.isnan(b) or abs(a - b) >= 0.02 else (a + b) / 2
 
 import socket
 subprocess.run([A, "-s", "127.0.0.1:21503", "forward", "tcp:1080", "tcp:1080"], stdin=subprocess.DEVNULL)

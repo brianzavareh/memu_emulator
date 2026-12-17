@@ -118,6 +118,7 @@ def sheet(video, plan, crop, t0, out_png, div=None):
         W = f.shape[1]; f = f[:, int(crop[0] * W):int(crop[1] * W)]; f = cv2.resize(f, (240, int(240 * f.shape[0] / f.shape[1])))
         d = div(tt) if div else 0.5; px = int((xx + d) * 240)
         cv2.line(f, (px, int(.5 * f.shape[0])), (px, int(.9 * f.shape[0])), (0, 0, 255), 2)
+        if div: cv2.line(f, (int(d * 240), int(.4 * f.shape[0])), (int(d * 240), int(.6 * f.shape[0])), (0, 255, 0), 2)  # reference: wall / road centre
         cv2.putText(f, f"{tt:.2f}s {xx:+.3f}", (4, 18), 0, 0.5, (0, 0, 255), 2); tiles.append(f)
     if not tiles: return
     h = max(f.shape[0] for f in tiles); tiles = [cv2.copyMakeBorder(f, 0, h - f.shape[0], 0, 2, 0) for f in tiles]
