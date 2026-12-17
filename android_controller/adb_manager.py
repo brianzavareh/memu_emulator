@@ -335,7 +335,7 @@ class ADBManager:
         serial = f"127.0.0.1:{self.get_adb_port(vm_index, base_port)}"
         if refresh_display:
             self._wake(serial)
-        for _ in range(3):
+        for _ in range(10):  # black frames come in runs on MEmu (18 of 20 seen); ~0.3 s each
             try:
                 data = exec_out(self.adb_path, serial, "screencap -p", timeout=10)
             except Exception as e:
