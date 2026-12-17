@@ -2,23 +2,34 @@
 
 Living notes: update after every attempt that teaches something.
 
+## Fast procedure for a new guide video (second video took ~3 min to a first replay)
+1. `yt-dlp -f "bv*[ext=mp4]" <url>` (retry on HTTP 403, it resumes).
+2. `python guide/guide_track.py video.mp4` (~75 s for 69 s of 1180×2554 video) → `<video>_world.csv`: t, troop x (blue cloth median, green bars if any), road divider x.
+3. Find the guide's battle-time 0: correlate enemy/barrel layout (top of road) with a known-aligned run (`guide/align_clock.py`). The new guide's frame 0 was battle 0.
+4. Replay: `python guide/replay_held.py N lead gain xoff tshift maxstep pre <world.csv> <t0> <tend> [holdmax holdfrom aim]` (run from repo root, MEmu up, DEFEAT screen showing). Best so far: `N 0.2 0.03 0 -0.1 60 0.4 <csv> 0 60.5 1.0 15 0`.
+5. After each run: `guide/side_by_side.py screens/lvl36_runN out.jpg 2 4 6 ...` (env GUIDE, T0V) and `align_clock.py` to check the clock.
+
 ## Game mechanics
-- Troop moves only left/right on one line; enemies walk down from the top. Fixed level: same enemies, same spots.
-- Movement = hold and drag; the troop moves by the finger's delta (~1.0–1.15×), not to the finger's x.
-- Arrows fire automatically at enemies/barrels in range in front. Waiting spots matter: stand where arrows hit the right target first.
-- Barrels "+N" (right lane) add archers, red "−N" gates remove them. Pickup order matters.
-- A single unit shows no green health bar; groups do (bright green, HSV 40–80 / S,V ≥140). Player units wear saturated blue.
+- Troop moves only left/right on one line; enemies walk down. Fixed level: same enemies, same spots, same times.
+- Movement = hold and drag; the troop moves by the finger's delta (~1.07×), not to the finger's x.
+- Arrows fire automatically at what's in range in front, barrels included. Barrel number = HP; breaking it adds a unit (barrels "1/3/5" at the start each give one).
+- **Critical move (L36):** all three start barrels (1, 3, 5) must be broken before leaving the right lane at ~4.5 s. If barrel "5" survives with 1–2 HP, the troop keeps shooting it, gets 0 kills, and dies at ~15 s (seen in 7 runs).
+- The guide's archers break barrels ~0.5 s faster than ours at the same spot and time. Likely the guide account is stronger; that gap grows into half the army by ~30 s (our ceiling ≈ 40–44 s).
 
 ## Video → game mapping
-- Guide shorts are full phone recordings (e.g. 1178×2560); MEmu is 800×1280 (different aspect): never map screen x 1:1.
-- The camera pans with the troop (divider clamps), so screen x ≠ position. Measure the troop relative to the road walls.
-- MEmu walls ≈ x 0.25 / 0.76 of width; video walls ≈ 0.15 / 0.87.
-- The guide may already move during the ~1 s intro ("Reclaim Territory"); start the clock from the same event in both.
+- Use road-relative x: world = troop x − divider x (divider = white centre strip at y≈0.5; found in 92–97% of frames). Video → MEmu scale 0.72 (road 0.722 vs 0.51 of screen width). Camera has two pan states (divider ≈0.49 or ≈0.64–0.68).
+- After the Try Again tap MEmu shows a "Reclaim the Land" card (saturated blue sky at the top). Battle time 0 = the first frame after it. Touches during the card are ignored; press again once it's gone.
+- With that start, the live clock matches the guide within ~0.1 s (layout correlation).
 
 ## MEmu input/capture
-- Raw /dev/input writes (sendevent) are ignored by MEmu. `input swipe` works but lifts the finger and lags ~0.3 s.
-- Use a continuous held touch (scrcpy-server control socket) for precise paths.
-- Screenshots: Windows Graphics Capture (~1 ms, works covered, not minimized). ADB screencap is mostly black.
+- Raw /dev/input writes are ignored. `input swipe` lifts the finger, lags ~0.3 s, and gave 0 kills.
+- Held finger: Android's built-in `monkey --port 1080` (adb forward tcp:1080) with `touch down/move/up`: ~4 ms per command, no download. Keep its `adb shell` open for the whole run; it exits when the client disconnects.
+- Screenshots: Windows Graphics Capture (~10 ms, works covered, not minimized). ADB screencap is mostly black.
+- UI: Try Again at (270, 1100) on 800×1280, see `ui.json`.
 
-## Attempt log
-- L36 Hard, tries 3–6: troop moved but 0 kills; too much movement, wrong pickup order, ~1 s late start.
+## Attempt log (L36 Hard)
+- Tries 3–6 (`input swipe`): troop moved, 0 kills.
+- 7 (held finger, screen-x mapping): 111 kills, died 0:45.
+- 8–15 (old guide XgtAtwtzM34, world x): tracking error 0.04; died 12–35 s; start bugs (finger origin, intro-ignored touch).
+- 16–17: start detector fired on the intro card → fixed by splash detection.
+- 18–33 (new guide OMsEhe96uI4): 0:38, 0:44 best (run 20). ~Half the runs die at 15 s (barrel 5 unbroken). Waiting under the barrel from 3 s stops that but costs a unit (26–35 s). Aiming at the barrel's x was worse (3/3 died at 15 s).

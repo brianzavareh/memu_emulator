@@ -1,0 +1,103 @@
+# usage: hold36.py N [lead] [k] [xoff] [tshift]  - closed-loop replay of the video troop x with one held finger (monkey --port)
+import pin
+import os, sys, time, json, threading, subprocess, cv2, numpy as np
+from android_controller import BlueStacksController
+N = sys.argv[1]; LEAD = float(sys.argv[2]) if len(sys.argv) > 2 else 0.15
+GAIN = float(sys.argv[3]) if len(sys.argv) > 3 else 0.35; XOFF = float(sys.argv[4]) if len(sys.argv) > 4 else 0.0
+TSHIFT = float(sys.argv[5]) if len(sys.argv) > 5 else 0.0
+SETTLE = float(sys.argv[6]) if len(sys.argv) > 6 else 0.35
+VID = sys.argv[8] if len(sys.argv) > 8 else r"C:\Users\erfan\Downloads\Android_bot\videos\lvl36\track_world.csv"; T0V = float(sys.argv[9]) if len(sys.argv) > 9 else 1.70
+KX = 0.72  # video screen width -> MEmu screen width (road 0.722 vs 0.51 of width, divider pan 0.193 vs 0.144)
+TEND = float(sys.argv[10]) if len(sys.argv) > 10 else 61.9
+d = np.genfromtxt(VID, delimiter=","); d = d[(d[:, 0] >= T0V) & (d[:, 0] <= TEND) & ~np.isnan(d[:, 1]) & ~np.isnan(d[:, 2])]
+tv = d[:, 0] - T0V; wv = np.array([np.median(KX * (d[max(0, i-1):i+2, 1] - d[max(0, i-1):i+2, 2])) for i in range(len(d))]) + XOFF  # troop x relative to road divider, MEmu screen units
+xv = wv
+EARLY = float(os.environ.get("EARLY", "0"))  # reach the barrel lane this much earlier than the guide, leave on time
+def target(t):
+    w = float(np.interp(t + TSHIFT, tv, wv)); we = float(np.interp(t + TSHIFT + EARLY, tv, wv))
+    return max(w, we) if EARLY and we > 0.08 else w
+json.dump({"video": os.path.basename(VID), "t0_video": T0V, "lead": LEAD, "gain": GAIN, "xoff": XOFF, "tshift": TSHIFT, "input": "held finger via monkey --port, world x = troop - divider", "max_step": float(sys.argv[6]) if len(sys.argv) > 6 else 40,
+           "path": [[round(float(a), 2), round(float(x), 3)] for a, x in zip(tv[::3], wv[::3])]},
+          open(f"game_solutions/top_lords/timelines/breakout_36_hard.try{N}.json", "w"), indent=0)
+c = BlueStacksController(); c.connect_adb(0); A = c.adb_manager.adb_path
+out = f"screens/lvl36_run{N}"; os.makedirs(out, exist_ok=True); log = open(f"{out}/log.csv", "w")
+def grab():
+    im = c.take_screenshot_image(0, refresh_display=False); return cv2.cvtColor(np.array(im.convert("RGB")), cv2.COLOR_RGB2BGR)
+def troop(f):
+    H, W = f.shape[:2]; m = cv2.inRange(cv2.cvtColor(f[int(.62*H):int(.85*H)], cv2.COLOR_BGR2HSV), (100, 170, 90), (125, 255, 255))
+    xs = np.nonzero(m)[1]; return (float(np.median(xs)) / W, len(xs)) if len(xs) > 30 else (None, len(xs))
+def divider(f):
+    H, W = f.shape[:2]; row = cv2.cvtColor(f[int(.5*H)-2:int(.5*H)+3], cv2.COLOR_BGR2HSV)
+    snow = ((row[..., 2] > 185) & (row[..., 1] < 60)).mean(0) > .5; e = np.flatnonzero(np.diff(snow.astype(int))) / W
+    for a, b in zip(e[::2], e[1::2]):
+        if .25 < a < .85 and .03 < b - a < .1: return (a + b) / 2
+
+import socket
+subprocess.run([A, "-s", "127.0.0.1:21503", "forward", "tcp:1080", "tcp:1080"], stdin=subprocess.DEVNULL)
+# monkey --port exits when its client disconnects and dies with its adb shell: keep one adb shell open for the run
+subprocess.run([A, "-s", "127.0.0.1:21503", "shell", "pkill -f com.android.commands.monkey"], stdin=subprocess.DEVNULL)
+MP = subprocess.Popen([A, "-s", "127.0.0.1:21503", "shell", "monkey --port 1080"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+subprocess.run([A, "-s", "127.0.0.1:21503", "shell", "for i in $(seq 60); do netstat -ln | grep -q ':1080 ' && break; sleep 0.25; done"], stdin=subprocess.DEVNULL)
+for _ in range(60):
+    try: sk = socket.create_connection(("127.0.0.1", 1080), 1); sk.sendall(b"wake\n"); r = sk.recv(64)
+    except Exception: r = b""
+    if r: break
+    time.sleep(0.25)
+def mk(cmd): sk.sendall((cmd + "\n").encode()); sk.recv(64)
+FY = 920; MAXS = float(sys.argv[6]) if len(sys.argv) > 6 else 40
+PRE = float(sys.argv[7]) if len(sys.argv) > 7 else 0.4  # finger goes down this long after Try Again (the guide is already moving during the intro)
+HOLDFROM = float(sys.argv[12]) if len(sys.argv) > 12 else 15.0; HOLDMAX = float(sys.argv[11]) if len(sys.argv) > 11 else 1.2  # max seconds to wait under an unbroken barrel before following the guide away
+def barrel_ahead(f, x):  # orange barrel wood in the troop's column, between the troop and mid-screen
+    H, W = f.shape[:2]; a, b = int((x - .05) * W), int((x + .05) * W)
+    m = cv2.inRange(cv2.cvtColor(f[int(.30*H):int(.66*H), max(a, 0):b], cv2.COLOR_BGR2HSV), (8, 110, 90), (22, 255, 235))
+    return int(np.count_nonzero(m)) > 300
+AIM = float(sys.argv[13]) if len(sys.argv) > 13 else 1.0  # 1 = steer to the nearest barrel's x while the guide is in the barrel lane
+def nearest_barrel_x(f, div):  # x of the lowest barrel blob right of the road divider, or None
+    H, W = f.shape[:2]; y0, y1 = int(.15*H), int(.66*H); x0 = int(min(max(div + .03, 0), 1) * W)
+    m = cv2.inRange(cv2.cvtColor(f[y0:y1, x0:], cv2.COLOR_BGR2HSV), (8, 110, 90), (22, 255, 235))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    k, lab, st, cen = cv2.connectedComponentsWithStats(m)
+    best = [(cen[i][1], cen[i][0]) for i in range(1, k) if st[i, cv2.CC_STAT_AREA] > 250]
+    return (max(best)[1] + x0) / W if best else None
+def splash(f):  # "Reclaim the Land" intro card: saturated blue sky at the top (battle top is snow, sat ~55)
+    H = f.shape[0]; return cv2.cvtColor(f[int(.03*H):int(.25*H)], cv2.COLOR_BGR2HSV)[..., 1].mean() > 110
+c.tap(0, 270, 1100); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
+while True:
+    f = grab(); sp = splash(f); seen |= sp
+    if seen and not sp: break
+    if time.perf_counter() - tap_t > (6 if not seen else 20): print("splash not seen" if not seen else "splash never ended"); os._exit(1)
+    time.sleep(0.01)
+t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
+bias = 0.0; lastdiv = 0.635  # gameplay camera with the troop mid-road
+def grip(x):  # finger down at mid-screen; remember the troop's world x there
+    global fx, W0, gx0
+    mk("touch up"); fx = 400.0; mk(f"touch down {int(fx)} {FY}"); W0 = x - lastdiv; gx0 = x
+grip(0.497); hold_used = 0.0  # the troop always starts at x 0.497
+last_img = -1.0; missing = 0
+while True:
+    t = time.perf_counter() - t0
+    if t > 63: break
+    f = grab(); x, n = troop(f); dv = divider(f); tgt = target(t + LEAD); act = ""
+    if dv is not None: lastdiv = dv
+    if x is None:
+        missing += 1
+        if missing > 40: print(f"troop gone at {t:.1f}s"); break
+    else:
+        missing = 0
+        wnow = x - lastdiv; holding = False
+        if AIM and tgt > 0.08:
+            bx = nearest_barrel_x(f, lastdiv)
+            if bx is not None and abs((bx - lastdiv) - tgt) < 0.12: tgt = bx - lastdiv; act = "aim "
+        if t > HOLDFROM and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < HOLDMAX and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
+            holding = True; hold_used += 0.04; act = "hold "
+        elif wnow < 0.05: hold_used = 0.0
+        if holding: pass  # stay put: finger not moved
+        elif lastdiv is not None: bias = float(np.clip(bias + GAIN * (tgt - (x - lastdiv)), -0.25, 0.25))
+        if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act = "regrip "  # touch was dropped
+        want = 400 + (tgt - W0 + bias) * 800 / 1.07
+        nfx = float(np.clip(want, fx - MAXS, fx + MAXS)); nfx = float(np.clip(nfx, 5, 795))
+        if abs(nfx - fx) >= 1 and not holding: fx = nfx; mk(f"touch move {int(fx)} {FY}"); act += f"{fx:.0f}"
+    log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
+    if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
+    time.sleep(0.02)
+mk("touch up"); time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); print("done"); os._exit(0)

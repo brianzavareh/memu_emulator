@@ -1,0 +1,6 @@
+{
+  "screen": [800, 1280],
+  "try_again": [270, 1100],
+  "finger_y": 920,
+  "notes": "Try Again on the DEFEAT screen; tap it directly. finger_y = held-drag row below the troop."
+}
