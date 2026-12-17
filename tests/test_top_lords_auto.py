@@ -97,3 +97,10 @@ def test_orange_nodes_nightmare_map():
     import cv2, stage_map
     n = stage_map.orange_nodes(cv2.imread(os.path.join(DATA, "top_lords_map_nightmare_ch1.jpg")))  # stages 7 and 2 unfinished
     assert len(n) == 2 and abs(n[0][0] - 0.75) < 0.03 and abs(n[0][1] - 0.25) < 0.03 and abs(n[1][0] - 0.57) < 0.03 and abs(n[1][1] - 0.65) < 0.03
+
+
+def test_battle_span_skips_earlier_result_screen():
+    import numpy as np, auto
+    run = np.r_[np.ones(5), np.zeros(8), np.ones(100), np.zeros(10), np.ones(50)].astype(bool); t = np.arange(len(run)) * 0.1
+    t0, end = auto.battle_span(t, run)
+    assert abs(t0 - 1.1) < 1e-6 and abs(end - 17.4) < 1e-6  # result screen 0-0.4 s skipped, a 1 s card gap kept inside

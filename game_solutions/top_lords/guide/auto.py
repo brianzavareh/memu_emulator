@@ -134,6 +134,15 @@ def hud_red(f):
     m = cv2.inRange(c, (0, 120, 120), (8, 255, 255)) | cv2.inRange(c, (172, 120, 120), (180, 255, 255)); return cv2.countNonZero(m) / m.size
 
 
+def battle_span(t, run, min_len=3.0):
+    """(t0, end) of the battle from the per-frame battle-HUD flags. Starts at the first HUD stretch of >= min_len s:
+    a guide can open on an earlier try's result screen, whose red bar looks like the HUD for a moment (N14)."""
+    if not run.any(): return 0.0, float(t[-1])
+    e = np.diff(np.r_[0, run.astype(int), 0]); a, b = np.where(e == 1)[0], np.where(e == -1)[0] - 1
+    k = next((i for i in range(len(a)) if t[b[i]] - t[a[i]] >= min_len), int(np.argmax(t[b] - t[a])))
+    return max(0.0, float(t[a[k]]) - 0.2), float(t[b[-1]]) + 0.2
+
+
 _TRACKS = {}
 def track(video, step=0.1):
     """Battle-relative track: rows (t, x, div). t = 0 at the first battle frame (HUD enemy counter on screen). step 0 = every frame."""
@@ -156,8 +165,7 @@ def track(video, step=0.1):
     roadw = float(np.nanmedian(r[bat, 5]))
     nw = max(1, int(round(0.5 / np.median(np.diff(r[:, 0])))))
     run = np.convolve(r[:, 3] > 0.01, np.ones(nw), "same") >= nw  # 0.5 s of battle HUD in a row
-    t0 = max(0.0, r[np.argmax(run), 0] - 0.2) if run.any() else 0.0
-    end = r[len(r) - 1 - np.argmax(run[::-1]), 0] + 0.2 if run.any() else r[-1, 0]
+    t0, end = battle_span(r[:, 0], run)
     r = r[(r[:, 0] >= t0) & (r[:, 0] <= end), :3]; r[:, 0] -= t0
     _TRACKS[video, step] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw})
     np.savez(cache, r=_TRACKS[video, step][0], meta=np.array(_TRACKS[video, step][1], dtype=object))
