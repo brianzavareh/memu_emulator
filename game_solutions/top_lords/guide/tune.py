@@ -11,6 +11,7 @@ State is saved after every try, so a stopped tune resumes where it left off.
 import json, os
 import numpy as np
 
+VMAX = 1.7  # shortcut: top troop speed in video units/s (live ~1.5/s at KX 0.9), measure per stage if guides differ in scale
 DTS = [(0.1, 0), (-0.1, 0), (0.2, 0), (-0.2, 0), (0, 0.02), (0, -0.02), (0.3, 0), (-0.3, 0), (0, 0.04), (0, -0.04)]
 
 
@@ -181,8 +182,8 @@ def run(stage, d, meta, video, play, tries=60):
             cands = [(i, dt, dx, "small shift near the mistake") for i in ids[:2] for dt, dx in DTS if [i, dt, dx] not in state["tried"]]
         if not cands: print("no fix found for the first mistake", flush=True); break
         i, dt, dx, reason = cands[0]; state["tried"].append([i, dt, dx])
-        p = __import__("moves").adjust(plan, i, dt, dx)
-        if p is None: save(); continue
+        p = __import__("moves").adjust(plan, i, dt, dx, vmax=VMAX)
+        if p is None: print(f"  move {i}: {reason} needs more than top speed or overlaps, skipped", flush=True); save(); continue
         f, why, lv = attempt(p, f"move {i} ({plan['moves'][i]['t0']:.2f}s): {reason}")
         if f > state["best"] + 0.3:
             f2, why2, lv2 = attempt(p, "  confirm") if f < 1e9 else (f, why, None)  # a lucky try doesn't count: must repeat

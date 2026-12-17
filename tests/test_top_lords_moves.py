@@ -24,9 +24,9 @@ def test_extract_finds_exact_moves_in_noisy_track():
     assert moves.hold_at(p["holds"], 2.25) is None
 
 
-def test_feasible_starts_fast_moves_early():
+def test_feasible_never_leaves_earlier():
     kt, kx = moves.feasible([0, 1.0, 1.1, 3], [0, 0, 0.3, 0.3], vmax=1.0)
-    assert abs(kt[1] - 0.8) < 1e-9 and kt[2] == 1.1  # arrives on time, leaves 0.2 s earlier
+    assert kt[1] == 1.0 and abs(kt[2] - 1.3) < 1e-9  # leaves on the video's time, arrives when top speed allows
 
 
 def test_adjust_shifts_one_move_and_its_end_spot():
@@ -37,6 +37,9 @@ def test_adjust_shifts_one_move_and_its_end_spot():
     assert abs(moves.hold_at(q["holds"], 3.5)[2] - (b["x1"] + 0.03)) < 1e-6  # the hold after it moved too
     assert q["moves"][1]["t0"] == p["moves"][1]["t0"]  # later moves keep their time
     assert moves.adjust(p, 0, dt=3.0) is None  # would run into the next move
+    e = moves.adjust(p, 1, dt=-0.2)  # arrive earlier: the start (leaving the spot) stays
+    assert e["moves"][1]["t0"] == p["moves"][1]["t0"] and abs(e["moves"][1]["t1"] - p["moves"][1]["t1"] + 0.2) < 1e-6
+    assert moves.adjust(p, 1, dt=-0.9, vmax=1.0) is None  # faster than the troop can go
 
 
 import tune

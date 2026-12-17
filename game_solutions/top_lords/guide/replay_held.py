@@ -129,7 +129,7 @@ if MOVES:
     from auto import blue_area
     MP_ = json.load(open(MOVES)); _kt, _kx = np.array(MP_["keys"]).T
     _kt, _kx = mv.feasible(_kt, _kx, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX)  # guide units
-    HOLDS = MP_["holds"]; FIXED = set(); SEEN = []
+    HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; BACKLASH = float(os.environ.get("BACKLASH", "0"))
     def target(t): return KX * float(np.interp(t + TSHIFT, _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
     print(f"moves mode: {len(MP_['moves'])} moves, {len(HOLDS)} holds")
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
@@ -185,13 +185,15 @@ while True:
         if MOVES:  # open loop through each move; one correction per hold, once the troop has settled there
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
             g = t + LEAD + TSHIFT; h = mv.hold_at(HOLDS, g)
-            if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.3 < g < h[1] - 0.1:
+            if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
                 SEEN.append(wnow)
-                if len(SEEN) >= 4:
+                if len(SEEN) >= 2:
                     err = float(np.clip(KX * h[2] + XOFF, *LIM)) - float(np.median(SEEN)); FIXED.add(h[0]); SEEN.clear()
                     if abs(err) > 0.012: bias = float(np.clip(bias + err, -0.25, 0.25)); act = f"fix{err:+.3f} "
             elif h is None: SEEN.clear()
-            want = 400 + (tgt - W0 + bias) * 800 / RATIO
+            if PREV[0] is not None and abs(tgt - PREV[0]) > 1e-4: DIR[0] = 1 if tgt > PREV[0] else -1
+            PREV[0] = tgt  # BACKLASH (px): the game swallows the first finger px after a direction change (small moves undershoot)
+            want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * DIR[0]
             if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act += "regrip "
             VF["hold"] = False; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
             log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act},{blue_area(f):.5f}\n"); log.flush()  # army size for tune.py

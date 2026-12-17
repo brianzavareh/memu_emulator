@@ -77,24 +77,27 @@ def holds_of(keys):
     return [[a[0], b[0], a[1]] for a, b in zip(keys, keys[1:]) if a[1] == b[1] and b[0] > a[0]]
 
 
-def adjust(plan, i, dt=0.0, dx=0.0):
-    """Copy of plan with move i shifted dt seconds and its end spot (the hold after it) moved dx. None if it would
-    overlap a neighbouring move."""
+def adjust(plan, i, dt=0.0, dx=0.0, vmax=None):
+    """Copy of plan with move i changed and its end spot (the hold after it) moved dx. dt > 0 starts the whole move
+    later; dt < 0 makes it ARRIVE earlier but never LEAVE earlier (its start stays: leaving a barrel early loses it).
+    None if it would overlap a neighbouring move or need more than vmax (video units/s)."""
     ms = plan["moves"]; m = ms[i]; nxt = ms[i + 1]["t0"] if i + 1 < len(ms) else 1e9; e = 1e-6
-    keys = [[t + (dt if m["t0"] - e <= t <= m["t1"] + e else 0), x + (dx if m["t1"] - e <= t <= nxt + e else 0)] for t, x in plan["keys"]]
+    lo = m["t0"] - e if dt > 0 else m["t0"] + e  # dt < 0: the start key stays
+    keys = [[t + (dt if lo <= t <= m["t1"] + e else 0), x + (dx if m["t1"] - e <= t <= nxt + e else 0)] for t, x in plan["keys"]]
     if any(b[0] <= a[0] for a, b in zip(keys, keys[1:])): return None
+    t0 = m["t0"] + max(dt, 0); t1 = m["t1"] + dt
+    if vmax and abs(m["x1"] + dx - m["x0"]) / max(t1 - t0, 1e-3) > vmax: return None
     keys = [[round(a, 3), round(b, 4)] for a, b in keys]; ms = [dict(q) for q in ms]
-    ms[i].update(t0=round(m["t0"] + dt, 3), t1=round(m["t1"] + dt, 3), x1=round(m["x1"] + dx, 4))
+    ms[i].update(t0=round(t0, 3), t1=round(t1, 3), x1=round(m["x1"] + dx, 4))
     if i + 1 < len(ms): ms[i + 1]["x0"] = round(ms[i + 1]["x0"] + dx, 4)
     return dict(plan, keys=keys, holds=holds_of(keys), moves=ms)
 
 
 def feasible(kt, kx, vmax):
-    """Moves faster than the game honours (vmax, world/s) start earlier so they still arrive on the guide's time."""
+    """Moves faster than the game honours (vmax, world/s) arrive later; they never leave earlier than the video."""
     kt = np.array(kt, float); kx = np.array(kx, float)
     for i in range(1, len(kt)):
-        need = abs(kx[i] - kx[i - 1]) / vmax
-        if kt[i] - kt[i - 1] < need: kt[i - 1] = max(kt[i] - need, kt[i - 2] + 1e-3 if i > 1 else kt[i] - need)
+        kt[i] = max(kt[i], kt[i - 1] + abs(kx[i] - kx[i - 1]) / vmax, kt[i - 1] + 1e-3)
     return kt, kx
 
 
