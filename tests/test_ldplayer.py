@@ -25,7 +25,7 @@ def test_parse_list2_and_ports():
 def test_default_is_bluestacks_and_bad_name_fails():
     with mock.patch.dict(os.environ, {}, clear=True):
         assert config.emulator_name() == "bluestacks"
-    with mock.patch.dict(os.environ, {"EMULATOR": "memu"}):
+    with mock.patch.dict(os.environ, {"EMULATOR": "nox"}):
         try:
             config.emulator_name()
             assert False, "expected ValueError"

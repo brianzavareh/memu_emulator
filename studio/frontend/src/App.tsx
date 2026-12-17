@@ -80,7 +80,7 @@ export default function App() {
             </select>
           </label>
           <button onClick={newGame} title="Create a new game folder">＋</button>
-          <label className="inline" title="Emulator instance index (BlueStacks or LDPlayer)">Instance
+          <label className="inline" title="Emulator instance index (BlueStacks, LDPlayer or MEmu)">Instance
             <input type="number" min={0} value={vm} onChange={e => setVm(Number(e.target.value))} style={{ width: 56 }} />
           </label>
         </header>

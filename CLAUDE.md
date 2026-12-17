@@ -1,10 +1,10 @@
 # CLAUDE.md
 
-Python toolkit for automating Android games in **BlueStacks 5 or LDPlayer 9 on Windows** over ADB: a bot framework for auto farming, a local "Bot Studio" web app to build bots without code, and per-game puzzle solvers. (The repo name says MEmu; the code targets BlueStacks and LDPlayer.)
+Python toolkit for automating Android games in **BlueStacks 5, LDPlayer 9 or MEmu 9 on Windows** over ADB: a bot framework for auto farming, a local "Bot Studio" web app to build bots without code, and per-game puzzle solvers. (The repo name says MEmu; the code targets BlueStacks, LDPlayer and MEmu.)
 
 ## Owner's rules
 
-- **Windows + BlueStacks 5 / LDPlayer 9** are the real targets. Code must work on both; Linux is only for offline tests.
+- **Windows + BlueStacks 5 / LDPlayer 9 / MEmu 9** are the real targets. Code must work on all three; Linux is only for offline tests.
 - **Free and offline only.** OpenCV, Tesseract OCR, GrabCut, optional SAM (`ultralytics`). No paid or cloud APIs (no vision-model APIs).
 - **UIs are React + TypeScript** (Vite) with a FastAPI backend. Never Tkinter. (`ui/` + `launch_ui.py` are the old Tkinter launcher; don't extend them.)
 - Bots must look human: **random delay ranges** (`{min, max}`) and small random tap offsets, never fixed sleeps.
@@ -16,11 +16,11 @@ Python toolkit for automating Android games in **BlueStacks 5 or LDPlayer 9 on W
 | Path | What |
 |---|---|
 | `android_controller/` | Emulator + ADB core. `BlueStacksController` is the entry point (screenshot, tap, swipe, drag, back, connect, start/stop instance). |
-| `android_controller/config.py` | **Emulator switch**: `EMULATOR=bluestacks` (default) or `ldplayer` (`emulator_name()`). `read_instances()` / `resolve_adb_port()` / `find_adb_path()` branch on it. BlueStacks: `bluestacks.conf`, `vm_index` = order in that file. LDPlayer: `ldconsole list2`, `vm_index` = LDPlayer index, port 5555+2·index. Env overrides: `BLUESTACKS_CONF`, `BLUESTACKS_DIR`, `LDPLAYER_DIR`, `ADB_PATH`. |
-| `android_controller/adb_manager.py` | Persistent `adbutils` connection. Screenshots come from the emulator window (`window_capture.py`, PrintWindow on child `BlueStacksApp` / LDPlayer `RenderWindow`, ~30-80 ms) and fall back to ADB when the window is minimized; `window_capture = False` forces ADB. Prefers the emulator's own adb (`HD-Adb.exe` / LDPlayer `adb.exe`). |
-| `android_controller/vm_manager.py` | BlueStacks start: `HD-Player.exe --instance <name>`; stop: find the HD-Player by window title, kill it, wait for exit. LDPlayer: `ldconsole launch/quit --index N`. |
+| `android_controller/config.py` | **Emulator switch**: `EMULATOR=bluestacks` (default), `ldplayer` or `memu` (`emulator_name()`). `read_instances()` / `resolve_adb_port()` / `find_adb_path()` branch on it. BlueStacks: `bluestacks.conf`, `vm_index` = order in that file. LDPlayer: `ldconsole list2`, `vm_index` = LDPlayer index, port 5555+2·index. MEmu: `memuc listvms`, port 21503+10·index. Env overrides: `BLUESTACKS_CONF`, `BLUESTACKS_DIR`, `LDPLAYER_DIR`, `MEMU_DIR`, `ADB_PATH`. |
+| `android_controller/adb_manager.py` | Persistent `adbutils` connection. Screenshots come from the emulator window (`window_capture.py`, PrintWindow on child `BlueStacksApp` / LDPlayer/MEmu `RenderWindow`, ~30-80 ms) and fall back to ADB when the window is minimized; `window_capture = False` forces ADB. Prefers the emulator's own adb (`HD-Adb.exe` / LDPlayer or MEmu `adb.exe`). |
+| `android_controller/vm_manager.py` | BlueStacks start: `HD-Player.exe --instance <name>`; stop: find the HD-Player by window title, kill it, wait for exit. LDPlayer: `ldconsole launch/quit --index N`. MEmu: `memuc start/stop -i N`. |
 | `android_controller/bot.py` | `Bot`: `find`, `tap`, `wait_for`, `tap_if_seen`, `retry`, `run` (screen → first matching template → handler loop). Pluggable `matcher(screen, path, threshold) -> bbox`. |
-| `studio/` | Bot Studio: `python -m studio [--emulator ldplayer]` → http://127.0.0.1:8765. `server.py` (FastAPI), `segment.py` (GrabCut / SAM), `matcher.py` (multi-scale masked matching; `bot_matcher` plugs into `Bot`), `macro_runner.py`, `puzzle.py`. |
+| `studio/` | Bot Studio: `python -m studio [--emulator ldplayer|memu]` → http://127.0.0.1:8765. `server.py` (FastAPI), `segment.py` (GrabCut / SAM), `matcher.py` (multi-scale masked matching; `bot_matcher` plugs into `Bot`), `macro_runner.py`, `puzzle.py`. |
 | `studio/frontend/` | React + TS UI. Build once: `npm install && npm run build`. Dev: `python -m studio --no-browser` + `npm run dev`. |
 | `game_solutions/<game>/` | Everything for one game (see below). |
 | `examples/auto_farm_bot.py` | Reference code bot. |
@@ -57,5 +57,5 @@ python -m studio
 ```
 
 Tesseract: UB-Mannheim build; a per-user install in `%LOCALAPPDATA%\Programs\Tesseract-OCR` is found too, or set `TESSERACT_CMD`.
-If ADB can't see BlueStacks, look for an old `adb.exe` (e.g. `platform-tools`) on PATH: a stale adb server breaks BlueStacks ADB. Run `adb kill-server` or drop it from PATH. In BlueStacks, enable **Settings → Advanced → Android Debug Bridge**. In LDPlayer, **Settings → Advanced → ADB debugging → Open local connection** (no root needed). Both use port 5555 for their first instance, so run one at a time.
+If ADB can't see BlueStacks, look for an old `adb.exe` (e.g. `platform-tools`) on PATH: a stale adb server breaks BlueStacks ADB. Run `adb kill-server` or drop it from PATH. In BlueStacks, enable **Settings → Advanced → Android Debug Bridge**. In LDPlayer, **Settings → Advanced → ADB debugging → Open local connection** (no root needed). BlueStacks and LDPlayer both use port 5555 for their first instance, so run one at a time. MEmu uses 21503.
 New emulator-specific behaviour goes behind `emulator_name()` in `config.py` / `vm_manager.py`; game code and bots stay emulator-agnostic.
