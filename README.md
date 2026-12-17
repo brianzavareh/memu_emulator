@@ -1,8 +1,8 @@
-# 🤖 BlueStacks Game Bot Toolkit
+# 🤖 BlueStacks + LDPlayer Game Bot Toolkit
 
 > Let your games farm themselves while you sleep, without paying for a single cloud API.
 
-This repo turns **BlueStacks 5 on Windows** into a playground for game bots. It talks to the emulator over ADB, looks at the screen with OpenCV and Tesseract, and taps like a (slightly too patient) human.
+This repo turns **BlueStacks 5 or LDPlayer 9 on Windows** into a playground for game bots. It talks to the emulator over ADB, looks at the screen with OpenCV and Tesseract, and taps like a (slightly too patient) human.
 
 You get three ways to automate, from "no code at all" to "write your own solver":
 
@@ -12,7 +12,7 @@ You get three ways to automate, from "no code at all" to "write your own solver"
 | Farm forever: battle → collect → repeat, react to whatever pops up | **Code bot** (`Bot.run`) | ~20 lines |
 | Solve a logic puzzle (Sudoku, Crowns, …) and play the answer | **Puzzle solver** | Optional |
 
-*(The repo is called `memu_emulator` for historical reasons. Everything targets BlueStacks.)*
+*(The repo is called `memu_emulator` for historical reasons. It drives BlueStacks or LDPlayer, see [Switching emulators](#-switching-between-bluestacks-and-ldplayer).)*
 
 ---
 
@@ -86,6 +86,32 @@ flowchart TB
 
 The toolkit reads `bluestacks.conf` to find each instance and its ADB port, so you never type a port by hand. Instance `0` is the first instance in that file, `1` the second, and so on.
 
+**Using LDPlayer instead?** Install **LDPlayer 9**, then in **Settings → Advanced** set **ADB debugging** to **Open local connection** and restart it. Root is not needed. For phone games, pick **Resolution → Mobile (1080x1920)**. Then switch the toolkit as shown next.
+
+### 🔀 Switching between BlueStacks and LDPlayer
+
+One setting picks the emulator: the `EMULATOR` environment variable (`bluestacks` is the default). Everything else (screenshots, taps, Studio, bots, start/stop) works the same.
+
+```bat
+:: Bot Studio
+python -m studio --emulator ldplayer
+python -m studio                          :: BlueStacks
+
+:: Any script or bot, for this window
+set EMULATOR=ldplayer
+python -m game_solutions.crowns.automation 0
+```
+
+| | BlueStacks | LDPlayer |
+|---|---|---|
+| Instance list | `bluestacks.conf` (file order) | `ldconsole list2` (LDPlayer's index, as in its Multi-Player) |
+| ADB port | from the conf (5555, 5565, …) | 5555 + 2 × index (5555, 5557, …) |
+| adb used | `HD-Adb.exe` | LDPlayer's `adb.exe` |
+| Start / stop | `HD-Player.exe --instance` | `ldconsole launch / quit --index` |
+| Path override | `BLUESTACKS_DIR`, `BLUESTACKS_CONF` | `LDPLAYER_DIR` (default `C:\LDPlayer\LDPlayer9`) |
+
+Both emulators listen on port 5555 for their first instance. Run one at a time, or the second one moves to another port.
+
 ### 2. Install the Python side
 
 ```bat
@@ -145,7 +171,7 @@ flowchart LR
 
 ### 📸 Capture: teach the bot what things look like
 
-Press **Capture from BlueStacks**, then cut out the item you care about (a button, a coin, an enemy). The tools:
+Press **Capture from emulator**, then cut out the item you care about (a button, a coin, an enemy). The tools:
 
 - **Quick grab** (GrabCut): drag a box around the item and it cuts out the background for you. Click inside to refine (left = keep, right = remove).
 - **Smart grab** (Segment Anything): one click on the item. Needs `ultralytics`.
@@ -267,7 +293,7 @@ bs.drag(0, x1, y1, x2, y2)
 bs.long_press(0, x, y)
 bs.back(0); bs.home(0)
 bs.find_text_coordinates(0, "Play")    # Tesseract OCR
-bs.start_vm(1); bs.stop_vm(1)          # launch / close a BlueStacks instance
+bs.start_vm(1); bs.stop_vm(1)          # launch / close an emulator instance
 bs.execute_adb_command(0, "am force-stop com.some.game")
 ```
 
@@ -372,9 +398,9 @@ python -m pytest tests
 
 | Symptom | Fix |
 |---|---|
-| ADB can't see BlueStacks | Check **Settings → Advanced → Android Debug Bridge** is on. Look for an old `adb.exe` on PATH (e.g. `platform-tools`): its server clashes with BlueStacks' own `HD-Adb.exe`. Run `adb kill-server` or remove it from PATH. |
-| Wrong instance or port | Instance numbers follow the order in `bluestacks.conf`. Override paths with `BLUESTACKS_CONF`, `BLUESTACKS_DIR` or `ADB_PATH`. |
-| Screenshots are slow or black | The fast path grabs the BlueStacks window. Don't minimise it (it falls back to slower ADB screenshots). |
+| ADB can't see the emulator | Check **Settings → Advanced → Android Debug Bridge** is on. For LDPlayer: **Settings → Advanced → ADB debugging → Open local connection**, and check `set EMULATOR=ldplayer`. Look for an old `adb.exe` on PATH (e.g. `platform-tools`): its server clashes with the emulator's own adb. Run `adb kill-server` or remove it from PATH. |
+| Wrong instance or port | BlueStacks: numbers follow the order in `bluestacks.conf`. LDPlayer: the index from its Multi-Player. Override paths with `BLUESTACKS_CONF`, `BLUESTACKS_DIR`, `LDPLAYER_DIR` or `ADB_PATH`. |
+| Screenshots are slow or black | The fast path grabs the emulator window. Don't minimise it or make it much smaller than the phone screen (it falls back to slower ADB screenshots). |
 | "UI not built yet" | Run `npm install && npm run build` in `studio/frontend`. |
 | Item not found | Re-test it in the Templates tab, lower its threshold a bit, or widen the scale range. |
 | Puzzle digits read wrong | Install Tesseract (or set `TESSERACT_CMD`) and increase the cell *inset* so grid lines are ignored. |

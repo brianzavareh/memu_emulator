@@ -1,5 +1,5 @@
 """
-Grab a BlueStacks screen straight from its Windows window (~50 ms) instead of over ADB (~250+ ms).
+Grab a BlueStacks or LDPlayer screen straight from its Windows window (~50 ms) instead of over ADB (~250+ ms).
 
 Uses PrintWindow(PW_RENDERFULLCONTENT), which works while the window is covered by other
 windows but not while it is minimized; callers fall back to ADB when this returns None.
@@ -56,9 +56,12 @@ def _find_child(parent, class_name: str):
     return found[0] if found else None
 
 
-def capture_window(title: str, device_size: Tuple[int, int]) -> Optional[Image.Image]:
+def capture_window(title: str, device_size: Tuple[int, int], child_class: str = "BlueStacksApp") -> Optional[Image.Image]:
     """
-    Screenshot of the BlueStacks window titled `title`, scaled to the device resolution.
+    Screenshot of the emulator window titled `title`, scaled to the device resolution.
+
+    child_class is the child window that draws the Android screen: "BlueStacksApp" for
+    BlueStacks, "RenderWindow" for LDPlayer.
 
     device_size is (width, height) from `wm size`; the result is rotated to match the window.
     Returns an RGBA PIL Image, or None when the window is missing, minimized, renders black or is
@@ -67,8 +70,8 @@ def capture_window(title: str, device_size: Tuple[int, int]) -> Optional[Image.I
     if sys.platform != "win32":
         return None
     top = _u.FindWindowW(None, title)
-    # The Android screen is drawn in a nested "BlueStacksApp" child, without the toolbar and sidebar.
-    hwnd = top and _find_child(top, "BlueStacksApp")
+    # The Android screen is drawn in a nested child, without the toolbar and sidebar.
+    hwnd = top and _find_child(top, child_class)
     if not hwnd or _u.IsIconic(top):
         return None
     r = W.RECT()
