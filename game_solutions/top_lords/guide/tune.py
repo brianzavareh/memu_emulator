@@ -151,7 +151,10 @@ def run(stage, d, meta, video, play, tries=60):
     def save():
         json.dump(state, open(st_path, "w"), indent=1); json.dump(plan, open(best_path, "w"), indent=1)
 
-    f, why, live["best"] = attempt(plan, "current moves")
+    f, why, live["best"] = attempt(plan, "current moves"); lane = live.get("lane")
+    f2, why2, lv2 = attempt(plan, "current moves again")  # runs vary (N8: crossbow barrel broken in 1 of 4): the earlier mistake counts
+    if f2 < f: f, why, live["best"] = f2, why2, lv2
+    else: live["lane"] = lane
     state.update(best=f, why=why)  # measured fresh: the run the next fix is based on
     save()
     for _ in range(tries):
