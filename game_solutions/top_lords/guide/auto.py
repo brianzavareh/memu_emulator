@@ -1,0 +1,213 @@
+"""Stage number -> guide video -> plan -> live replay until victory (Top Lords Breakout).
+
+    python -m game_solutions.top_lords.guide.auto 46 [--difficulty hard] [--tries 30] [--video URL] [--start map|tryagain]
+
+Steps: find_guides (yt-dlp search) -> download -> count_survivors -> pick_guide -> build_plan (track troop +
+road divider, battle-relative) -> play_stage (replay_held.py: held finger, 17 px @ 60 Hz, LESSONS.md rules) until
+the result screen says VICTORY; the winning run is saved under timelines/.
+"""
+import argparse, glob, json, os, re, shutil, subprocess, sys
+import cv2, numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+GAME = os.path.dirname(HERE)
+VIDEOS = os.path.abspath(os.path.join(ROOT, "..", "videos"))  # downloads stay out of git
+sys.path.insert(0, HERE)
+from vworld import divider_x  # noqa: E402
+from road import road_center, road_span, wall_x  # noqa: E402
+
+KX = 0.72  # guide-video world units -> MEmu world units (road walls 0.152-0.874 video vs 0.25-0.76 MEmu)
+
+
+def ytdlp(*args):
+    return subprocess.run([sys.executable, "-m", "yt_dlp", *args], capture_output=True, text=True).stdout
+
+
+def find_guides(stage, difficulty="hard", n=30):
+    """Search YouTube; keep videos whose title names this stage and difficulty. Newest/most-viewed first."""
+    seen, out = set(), []
+    for q in (f"Top Lords Breakout {difficulty} stage {stage}", f"Top Lords Breakout {stage}", f"Top Lords {difficulty} level {stage}"):
+        for line in ytdlp("--flat-playlist", "--print", "%(id)s|%(view_count)s|%(title)s", f"ytsearch{n}:{q}").splitlines():
+            vid, views, title = (line.split("|", 2) + ["", ""])[:3]
+            if vid in seen or not title_matches(title, stage, difficulty): continue
+            seen.add(vid); out.append({"id": vid, "views": int(views) if views.isdigit() else 0, "title": title})
+    return sorted(out, key=lambda g: -g["views"])
+
+
+def title_matches(title, stage, difficulty):
+    t = title.lower()
+    return bool(re.search(rf"(stage|level|lv\.?)\s*{stage}\b", t)) and difficulty.lower() in t and "chapter" not in t
+
+
+def download(vid, name):
+    d = os.path.join(VIDEOS, name); os.makedirs(d, exist_ok=True); p = os.path.join(d, name + ".mp4")
+    if not os.path.exists(p):
+        info = ytdlp("-f", "bv*[ext=mp4]/b", "-o", p, "--print", "after_move:%(upload_date)s", f"https://www.youtube.com/watch?v={vid}")
+        open(os.path.join(d, "upload_date.txt"), "w").write(info.strip())
+    return p
+
+
+def game_crop(video):
+    """(x0, x1) of the phone picture inside a pillarboxed/landscape recording, as fractions of the width."""
+    v = cv2.VideoCapture(video); n = int(v.get(7)); cols = []
+    for k in np.linspace(0.2, 0.8, 7):
+        v.set(1, int(n * k)); ok, f = v.read()
+        if ok: cols.append((f.max(2) > 30).mean(0))
+    c = np.median(cols, 0) > 0.3; xs = np.flatnonzero(c)
+    return (xs[0] / len(c), (xs[-1] + 1) / len(c)) if len(xs) else (0.0, 1.0)
+
+
+def frames(video, step=0.1, crop=None):
+    v = cv2.VideoCapture(video); fps = v.get(5); i, nxt = -1, 0.0
+    while True:
+        ok, f = v.read(); i += 1
+        if not ok: return
+        t = i / fps
+        if t + 1e-6 < nxt: continue
+        nxt += step
+        if crop: W = f.shape[1]; f = f[:, int(crop[0] * W):int(crop[1] * W)]
+        yield t, f
+
+
+def troop_x(f):
+    """Troop x (fraction of width): green HP bars, else blue cloth, in the lower half."""
+    H, W = f.shape[:2]; hsv = cv2.cvtColor(f[int(.5 * H):int(.85 * H)], cv2.COLOR_BGR2HSV)
+    gx = np.nonzero(cv2.inRange(hsv, (40, 140, 140), (80, 255, 255)))[1]; bx = np.nonzero(cv2.inRange(hsv, (100, 170, 90), (125, 255, 255)))[1]
+    return np.median(gx) / W if len(gx) > 200 else (np.median(bx) / W if len(bx) > 300 else np.nan)
+
+
+def troop_group(f, last, y0=.55, y1=.92):
+    """Troop x = median of the blue unit group nearest the last x, among groups at least 30% the size of the biggest
+    (soldiers on barrels and blue props are small; median of all blue drifts toward them when the army spreads)."""
+    H, W = f.shape[:2]; m = cv2.inRange(cv2.cvtColor(f[int(y0 * H):int(y1 * H)], cv2.COLOR_BGR2HSV), (100, 170, 90), (125, 255, 255))
+    if cv2.countNonZero(m) <= 0.0003 * H * W: return np.nan
+    n, lab, st, cen = cv2.connectedComponentsWithStats(cv2.dilate(m, np.ones((int(.02 * H), int(.06 * W)), np.uint8)))
+    big = st[1:, 4].max(); ks = [k for k in range(1, n) if st[k, 4] >= 0.3 * big]
+    k = min(ks, key=lambda k: abs(cen[k][0] / W - last)) if not np.isnan(last) else max(ks, key=lambda k: st[k, 4])
+    return float(np.median(np.nonzero((lab == k) & (m > 0))[1])) / W
+
+
+def blue_area(f, y0=.55, y1=.85):
+    H, W = f.shape[:2]; m = cv2.inRange(cv2.cvtColor(f[int(y0 * H):int(y1 * H)], cv2.COLOR_BGR2HSV), (100, 170, 90), (125, 255, 255))
+    return cv2.countNonZero(m) / float(W * W)
+
+
+def hud_red(f):
+    """Share of red pixels in the top HUD (skull + enemy counter): > 0.01 only while a battle runs (not map/splash/result)."""
+    H, W = f.shape[:2]; c = cv2.cvtColor(f[:int(.14 * H), int(.35 * W):int(.70 * W)], cv2.COLOR_BGR2HSV)
+    m = cv2.inRange(c, (0, 120, 120), (8, 255, 255)) | cv2.inRange(c, (172, 120, 120), (180, 255, 255)); return cv2.countNonZero(m) / m.size
+
+
+_TRACKS = {}
+def track(video):
+    """Battle-relative track: rows (t, x, div). t = 0 at the first battle frame (HUD enemy counter on screen)."""
+    if video in _TRACKS: return _TRACKS[video]
+    crop = game_crop(video); rows = []; last = np.nan
+    for t, f in frames(video, 0.1, crop):
+        x = troop_group(f, last); last = x if not np.isnan(x) else last
+        a, b = road_span(f); rows.append((t, x, divider_x(f) or np.nan, hud_red(f), (a + b) / 2, b - a, wall_x(f)))
+    r = np.array(rows, float); bat = r[:, 3] > 0.01
+    roadc = np.mean(~np.isnan(r[bat, 6])) < 0.5  # no white middle wall on this stage (L46): road centre between the snow edges
+    if roadc: r[:, 2] = r[:, 4]
+    roadw = float(np.nanmedian(r[bat, 5]))
+    run = np.convolve(r[:, 3] > 0.01, np.ones(5), "same") >= 5  # 0.5 s of battle HUD in a row
+    t0 = max(0.0, r[np.argmax(run), 0] - 0.2) if run.any() else 0.0
+    end = r[len(r) - 1 - np.argmax(run[::-1]), 0] + 0.2 if run.any() else r[-1, 0]
+    r = r[(r[:, 0] >= t0) & (r[:, 0] <= end), :3]; r[:, 0] -= t0
+    _TRACKS[video] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw})
+    return _TRACKS[video]
+
+
+def count_survivors(video):
+    """Soldiers alive just before the win, in units of the starting soldier (blue area ratio)."""
+    r, meta = track(video); crop = meta["crop"]; t0 = meta["t0"]; L = meta["battle_len"]; meta = dict(meta)
+    start, end = [], []
+    for t, f in frames(video, 0.1, crop):
+        bt = t - t0
+        if 0.5 <= bt <= 2.5: start.append(blue_area(f))
+        if L - 2.0 <= bt <= L - 0.3: end.append(blue_area(f))
+    one = np.median(start) if start else np.nan
+    return float(np.median(end) / one) if end and one else float("nan"), meta
+
+
+def pick_guide(cands):
+    """Most survivors; ties (within 10%) -> newest upload."""
+    best = max(c["survivors"] for c in cands)
+    tied = [c for c in cands if c["survivors"] >= 0.9 * best]
+    return max(tied, key=lambda c: c.get("date", ""))
+
+
+def build_plan(video, out_csv):
+    """Write the guide world CSV the replay reads (t, x, div in the guide's own screen fractions)."""
+    r, meta = track(video); meta = dict(meta)
+    np.savetxt(out_csv, r, delimiter=",", fmt="%.4f", header="t,x,div", comments="")
+    w = KX * (r[:, 1] - r[:, 2]); t = r[:, 0]; ok = ~np.isnan(w)
+    # end phase = last >=5 s stretch pinned near one wall: hold still there (no corrections), like every guide
+    endt, i = 99.0, 0
+    while i < len(t):
+        j = i
+        while j + 1 < len(t) and ok[j + 1] and abs(w[j + 1] - w[i]) < 0.08: j += 1
+        if ok[i] and t[j] - t[i] >= 5 and abs(w[i]) > 0.3 and t[j] > 0.6 * t[-1]: endt = float(t[i])
+        i = j + 1
+    meta.update(endt=endt, end_side=1 if endt < 99 and np.nanmedian(w[t >= endt]) > 0 else -1)
+    return meta
+
+
+def is_victory(img_path):
+    """Result screen: VICTORY has the cyan Return button and no yellow Try Again."""
+    f = cv2.imread(img_path)
+    if f is None: return False
+    H, W = f.shape[:2]
+    def mean(x0, x1, y0, y1): return f[int(y0 * H):int(y1 * H), int(x0 * W):int(x1 * W)].reshape(-1, 3).mean(0)
+    b, g, r = mean(.40, .60, .845, .87)  # Return button centre
+    yb, yg, yr = mean(.27, .40, .84, .875)  # Try Again button
+    return b > 150 and g > 150 and r < 140 and not (yr > 190 and yg > 150 and yr - yb > 50)
+
+
+def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"):
+    env = dict(os.environ, STEP="17", RATIO="1.07", HOLDUNTIL="6", WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY="0", SSHIFT="0", BXOFF="0",
+               OPENAIM="0", CARDPRESS="0", SKIPTAP="0", ENDT=str(meta.get("endt", 99)), ENDSIDE=str(meta.get("end_side", 1)))
+    if start != "tryagain": env["STARTTAP"] = start
+    env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"
+    if meta.get("roadc"): env["ROADC"] = "1"
+    py = sys.executable; end = f"{meta['battle_len'] + 1:.1f}"
+    for k in range(1, tries + 1):
+        n = f"{stage}{k + int(os.environ.get("TRY0", "0")):03d}"
+        subprocess.run([py, "-u", os.path.join(HERE, "replay_held.py"), n, "0.1", "0.05", "0", "-0.1", "60", "0.4", plan_csv, "0", end, "0.7", "3", "0"],
+                       cwd=ROOT, env=env, stdin=subprocess.DEVNULL)
+        env.pop("STARTTAP", None)  # later tries start from Try Again
+        shot = os.path.join(ROOT, "screens", f"lvl36_run{n}", "end.jpg")
+        won = is_victory(shot); print(f"try {k}: {'VICTORY' if won else 'defeat'}", flush=True)
+        if won:
+            dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")
+            json.dump({"stage": stage, "difficulty": difficulty, "plan": os.path.basename(plan_csv), "run": n, "env": {k2: env[k2] for k2 in
+                       ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT")}, "meta": meta}, open(dst, "w"), indent=1)
+            shutil.copy(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), dst.replace(".json", ".win_log.csv"))
+            shutil.copy(plan_csv, dst.replace(".json", ".guide.csv"))
+            return k
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("stage", type=int); ap.add_argument("--difficulty", default="hard")
+    ap.add_argument("--tries", type=int, default=30); ap.add_argument("--video", help="skip the search: this YouTube id/url")
+    ap.add_argument("--start", default="tryagain", help='"tryagain" (result screen) or "x,y" of the stage node on the map')
+    ap.add_argument("--candidates", type=int, default=4)
+    a = ap.parse_args(); s, d = a.stage, a.difficulty
+    if a.video: cands = [{"id": re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", a.video).split("&")[0], "views": 0, "title": a.video}]
+    else: cands = find_guides(s, d)[:a.candidates]
+    if not cands: sys.exit(f"no guide video found for {d} stage {s}")
+    for i, c in enumerate(cands):
+        c["path"] = download(c["id"], f"lvl{s}{d[0]}_{c['id']}")
+        c["date"] = open(os.path.join(os.path.dirname(c["path"]), "upload_date.txt")).read().strip()
+        c["survivors"], _ = count_survivors(c["path"])
+        print(f"{c['id']}  {c['date']}  views {c['views']}  survivors {c['survivors']:.1f}  {c['title'][:60]}", flush=True)
+    g = pick_guide(cands); plan = os.path.join(os.path.dirname(g["path"]), "plan_world.csv"); meta = build_plan(g["path"], plan)
+    print("guide:", g["id"], "meta:", meta, flush=True)
+    k = play_stage(s, plan, meta, a.tries, a.start, d)
+    print(f"WON on try {k}" if k else "no win yet", flush=True)
+
+
+if __name__ == "__main__":
+    main()

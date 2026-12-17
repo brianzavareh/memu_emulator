@@ -10,6 +10,6 @@ def boxes(f, y0=.30, y1=.80):
         if a > 0.0015 * H * W and 0.6 < w / max(h, 1) < 2.0 and a > 0.45 * w * h:  # solid, barrel-shaped (debris is thin/scattered)
             out.append(((x + w / 2) / W, (y0 * H + y + h) / H, w / W))
     return out
-def contact_risk(f, x, troop_top=.66, ahead=.10):
+def contact_risk(f, x, troop_top=.66, ahead=.10, half=0.0):
     """A live box in the troop's column whose bottom is within `ahead` of the troop's front row."""
-    return [b for b in boxes(f) if abs(b[0] - x) < b[2] / 2 + .05 and b[1] > troop_top - ahead]
+    return [b for b in boxes(f) if abs(b[0] - x) < b[2] / 2 + .05 + max(0.0, half - 0.03) and b[1] > troop_top - ahead]

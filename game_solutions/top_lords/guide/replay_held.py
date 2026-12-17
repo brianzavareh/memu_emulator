@@ -15,7 +15,7 @@ xv = wv
 EARLY = float(os.environ.get("EARLY", "0"))  # reach the barrel lane this much earlier than the guide, leave on time
 SSHIFT = float(os.environ.get("SSHIFT", "0")); SSEND = float(os.environ.get("SSEND", "6")); BXOFF = float(os.environ.get("BXOFF", "0"))
 WALL = float(os.environ.get("WALL", "0.07")); WALLUNTIL = float(os.environ.get("WALLUNTIL", "99"));  # late on the enemy mass covers the wall, the guide stands centre 36.6-39.6 s
-DODGE = os.environ.get("DODGE", "1") == "1"; ENDT = float(os.environ.get("ENDT", "99"))  # end phase start (L36: 42.3)
+DODGE = os.environ.get("DODGE", "1") == "1"; ENDT = float(os.environ.get("ENDT", "99")); ENDSIDE = float(os.environ.get("ENDSIDE", "1"))  # end phase start (L36: 42.3)
 from boxes import contact_risk, boxes
 OPENAIM = float(os.environ.get("OPENAIM", "0")); OPENOFF = float(os.environ.get("OPENOFF", "0"))
 def target(t):
@@ -31,6 +31,7 @@ out = f"screens/lvl36_run{N}"; os.makedirs(out, exist_ok=True); log = open(f"{ou
 def grab():
     im = c.take_screenshot_image(0, refresh_display=False); return cv2.cvtColor(np.array(im.convert("RGB")), cv2.COLOR_RGB2BGR)
 LASTX = [0.497]
+TROOP = {"hw": 0.03, "top": 0.66}
 def troop(f):
     """Troop x = blue cluster nearest the last troop x (blue archer icons on barrels pass through the same band)."""
     H, W = f.shape[:2]; m = cv2.inRange(cv2.cvtColor(f[int(.62*H):int(.85*H)], cv2.COLOR_BGR2HSV), (100, 170, 90), (125, 255, 255))
@@ -38,10 +39,14 @@ def troop(f):
     n, lab, st, cen = cv2.connectedComponentsWithStats(cv2.dilate(m, np.ones((1, int(.06 * W)), np.uint8)))  # merge units into groups
     k = min(range(1, n), key=lambda k: abs(cen[k][0] / W - LASTX[0]) - 1e-6 * st[k, 4])
     if abs(cen[k][0] / W - LASTX[0]) > 0.25: return None, 0  # nothing near the troop: don't jump to a barrel icon
-    xs = np.nonzero((lab == k) & (m > 0))[1]
+    ys, xs = np.nonzero((lab == k) & (m > 0))
     if len(xs) <= 30: return None, len(xs)
+    TROOP["hw"] = float(np.percentile(xs, 90) - np.percentile(xs, 10)) / 2 / W; TROOP["top"] = .62 + float(np.percentile(ys, 5)) / H  # army extent for box contact
     LASTX[0] = float(np.median(xs)) / W; return LASTX[0], len(xs)
+ROADC = os.environ.get("ROADC") == "1"  # stage without the white middle wall: use the road centre between the snow edges
+from road import road_center, road_span
 def divider(f):
+    if ROADC: c0 = road_center(f); return None if np.isnan(c0) else c0
     H, W = f.shape[:2]; row = cv2.cvtColor(f[int(.5*H)-2:int(.5*H)+3], cv2.COLOR_BGR2HSV)
     snow = ((row[..., 2] > 185) & (row[..., 1] < 60)).mean(0) > .5; e = np.flatnonzero(np.diff(snow.astype(int))) / W
     for a, b in zip(e[::2], e[1::2]):
@@ -88,10 +93,11 @@ def try_again_shown(f):  # yellow Try Again button at (270,1100) of 800x1280
     H, W = f.shape[:2]; b, g, r = f[int(.84*H):int(.875*H), int(.27*W):int(.40*W)].reshape(-1, 3).mean(0)
     return r > 190 and g > 150 and r - b > 50  # measured on the defeat screen: r 211 g 190 b 134
 w0 = time.perf_counter()
-while not try_again_shown(grab()):
+START = os.environ.get("STARTTAP")  # "x,y": start from the stage map node instead of the Try Again button
+while not START and not try_again_shown(grab()):
     if time.perf_counter() - w0 > 15: print("Try Again button not on screen"); os._exit(1)
     time.sleep(0.2)
-c.tap(0, 270, 1100); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
+c.tap(0, *(map(int, START.split(","))) if START else (270, 1100)); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:
     f = grab(); sp = splash(f); seen |= sp
     if seen and not sp: break
@@ -102,6 +108,13 @@ while True:
     if time.perf_counter() - tap_t > (6 if not seen else 20): print("splash not seen" if not seen else "splash never ended"); os._exit(1)
     time.sleep(0.01)
 t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
+from road import wall_x
+_lw = not np.isnan(wall_x(grab()))
+if _lw == ROADC: print(f"WARNING: live screen {'has' if _lw else 'has no'} a middle wall but ROADC={int(ROADC)} (from the guide)")
+if os.environ.get("GUIDE_ROADW"):  # scale guide x to this screen by the road widths (guide recordings differ in aspect)
+    a_, b_ = road_span(grab()); k_ = (b_ - a_) / float(os.environ["GUIDE_ROADW"])
+    if 0.4 < k_ < 1.2: wv = wv * k_ / KX; KX = k_
+    print(f"KX {KX:.3f}")
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
 RATIO = float(os.environ.get("RATIO", "1.07"))  # troop world move per finger move (measured with honoured 20 px steps)
 STEP = float(os.environ.get("STEP", "20"))  # the game ignores finger moves faster than ~20 px per 16 ms frame (measured)
@@ -151,12 +164,14 @@ while True:
             if bb: tgt = min(bb, key=lambda b: -b[1])[0] + OPENOFF - lastdiv; act += "openaim "
         if WALL and t < WALLUNTIL and abs(tgt) < WALL: tgt = WALL if wnow >= 0 else -WALL; act += "wall "  # stay on the side we are on (no dithering across the wall)  # never park under the white middle wall: its arrows are lost
         endp = t > ENDT
-        if endp and tgt > 0.25: tgt = 0.65; act += "park "  # end phase: pinned against the right wall like all guides, no jitter toward the enemy mass
+        if endp and tgt * ENDSIDE > 0.25: tgt = 0.65 * ENDSIDE; act += "park "  # end phase: pinned against the right wall like all guides, no jitter toward the enemy mass
         if DODGE and not endp:
-            risk = [b for b in contact_risk(f, x) if b[1] > 0.60]  # live box about to reach the troop: soldiers touching it die
+            aw = os.environ.get("ARMYW") == "1"  # big armies (L46) are wider and taller than L36's
+            hw = TROOP["hw"] if aw else 0.03; top = min(.66, TROOP["top"]) if aw else .66
+            risk = [b for b in contact_risk(f, x, troop_top=top, half=hw) if b[1] > min(0.60, top - .06)]  # live box about to reach the troop: soldiers touching it die
             if risk:
                 b = max(risk, key=lambda b: b[1]); side = 1 if x >= b[0] else -1
-                tgt = (b[0] + side * (b[2] / 2 + 0.08)) - lastdiv; act += "dodge "
+                tgt = (b[0] + side * (b[2] / 2 + hw + 0.05)) - lastdiv; act += "dodge "
         if HOLDFROM < t < HOLDUNTIL and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < (HOLDMAX if t < 10 else float(os.environ.get("HOLDLATE", HOLDMAX))) and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
             holding = True; hold_used += 0.04; act = "hold "
         elif wnow < 0.05: hold_used = 0.0

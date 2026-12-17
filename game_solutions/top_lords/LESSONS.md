@@ -30,6 +30,23 @@ Living notes: update after every attempt that teaches something.
 - Screenshots: Windows Graphics Capture (~10 ms, works covered, not minimized). ADB screencap is mostly black.
 - UI: Try Again at (270, 1100) on 800×1280, see `ui.json`.
 
+## Automated: `python -m game_solutions.top_lords.guide.auto <stage> [--difficulty hard] [--video URL]`
+Searches YouTube (yt-dlp), keeps titles naming the stage + difficulty, downloads, counts end survivors,
+picks the most survivors (newest on ties), builds the plan, replays from Try Again until VICTORY,
+saves `timelines/breakout_<stage>_<difficulty>.json` + win log + guide csv. Start on the stage's result
+screen (Try Again) or pass `--start x,y` (stage node on the map).
+
+## WON: L46 Hard, try 5 (x50 survivors, beat 99.74%), ~30 min from search to win
+- Guide oqwo-HZNe8s (only Hard 46 video). Plan from the pipeline, no hand-tuning of the route.
+- **No white middle wall on some stages** (46): steer by the road centre between the snow edges
+  (`road.road_center`); the wall rule is off. `road.wall_x` decides per stage (guide frames; live check warns).
+- **Guide recordings differ in aspect** (46 guide 0.46 wide): scale guide x by road widths (KX 0.737 vs 0.72).
+- **Battle start** in a guide = the red enemy counter in the top HUD (splash ends ~0.05 s before).
+- **Guide troop tracker**: big armies spread; median of all blue drifts toward soldiers standing on barrels.
+  Use the blue group nearest the last x among groups >= 30% of the biggest. Fixing this took 28 s -> win.
+- **Box dodge for big armies** (`ARMYW=1`): margin = army half-width and its real front row, not 0.05/0.66.
+- Tries: 10 s (old tracker), 12, 28.6, 27.4 s, then win with the group tracker + army-wide dodge.
+
 ## WON: L36 Hard, run 118 (x7 survivors)
 `guide/replay_held.py` with `timelines/breakout_36_hard.json` settings (env STEP=17 RATIO=1.07 HOLDUNTIL=6 WALL=0.08 DODGE=1 ENDT=42.3, lead 0.1). Not every run wins (late-game variance); retry until it does.
 
