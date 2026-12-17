@@ -385,6 +385,17 @@ game_solutions/my_game/
 - 🎯 **Tune thresholds per item**, not globally.
 - ✂️ **Cut templates from the same game**, at its real resolution.
 
+### ⏲️ Timed level macros (real-time battles)
+
+For levels where *when* you move matters: record yourself playing once (e.g. following a guide video), then replay the same drags at the same moments. The clock starts on the level's first frame, spotted by a template you cut in the Studio (something only shown in battle).
+
+```bat
+python -m studio.timeline record top_lords breakout_36_hard --start battle_start.png --seconds 120
+python -m studio.timeline play   top_lords breakout_36_hard
+```
+
+It saves `game_solutions/<game>/timelines/<name>.json`: a list of `{"t": 3.1, "drag": [[x1,y1],[x2,y2]], "ms": 380}` / `{"t": 1.2, "tap": [x,y]}`, plus a small random `jitter` range and pixel `offset`. You can also type or fix times by hand.
+
 ---
 
 ## 🧪 Tests
