@@ -4,7 +4,7 @@ the guide longer. Repeat from the new first mistake; step back to earlier moves 
 
     python -m game_solutions.top_lords.guide.auto 8 --difficulty nightmare --tune
 
-"Behind the guide" = army size (blue area, in units of the starting soldier) under 80% of the guide's at that time
+"Behind the guide" = HUD enemy counter higher than the guide's at the same second, army size (blue area, in units of the starting soldier) under 80% of the guide's at that time
 for 0.5 s (missed barrel, soldiers lost), or the troop away from the guide's spot for 0.5 s, or the run ending.
 State is saved after every try, so a stopped tune resumes where it left off.
 """
@@ -60,6 +60,31 @@ def frontier(lt, lx, ltg, la, gt, ga, tol=0.8, xtol=0.06, need=0.5, lag=0.4, rea
     return (float(lt[-1]) if len(lt) else 0.0), "run ended"
 
 
+def enemy_frontier(lt, le, gt, ge, tol=2, need=1.0, lag=0.5):
+    """First time the HUD enemy counter is higher than the guide's (we killed less) for `need` s, or None.
+    Exact numbers, so this pins a missed barrel/kill to the second. Missing OCR reads (None/nan) are skipped."""
+    ok = ~np.isnan(ge); gt, ge = gt[ok], ge[ok]; start = None
+    for t, e in zip(lt, le):
+        if np.isnan(e) or t < 1.0: continue
+        w = (gt >= t - lag) & (gt <= t + 0.05)
+        if not w.any(): continue
+        if e > np.max(ge[w]) + max(tol, 0.05 * np.max(ge[w])):
+            start = t if start is None else start
+            if t - start >= need: return start, f"enemies {e:.0f} vs {np.max(ge[w]):.0f}"
+        else: start = None
+    return None
+
+
+def enemies(src, t0=0.0, step=0.5):
+    """Enemy counter curve (t, count) in battle time from a guide video (t0 = its battle start) or a run folder."""
+    import kills
+    c = np.array([(t - t0, np.nan if k is None else k) for t, k in kills.curve(src, step)], float).reshape(-1, 2)
+    c = c[c[:, 0] >= 0]; k = c[:, 1].copy()
+    for i in range(len(k)):  # median of 3 drops single OCR misreads
+        w = c[max(0, i - 1):i + 2, 1]; w = w[~np.isnan(w)]; k[i] = np.median(w) if len(w) else np.nan
+    return c[:, 0], k
+
+
 def culprits(plan, f, back=0):
     """Move indices to try for a mistake at time f: the last moves that start before it, latest first."""
     ids = [i for i, m in enumerate(plan["moves"]) if m["t0"] < f + 0.3][::-1]
@@ -73,7 +98,7 @@ def run(stage, d, meta, video, play, tries=60):
     plan = json.load(open(meta["moves"])); state = {"best": None, "why": "", "back": 0, "tried": [], "log": []}
     if os.path.exists(st_path) and os.path.exists(best_path):  # resume
         state = json.load(open(st_path)); plan = json.load(open(best_path))
-    gt, ga = guide_army(video, meta)
+    gt, ga = guide_army(video, meta); et, ge = enemies(video, meta["t0"])
 
     def attempt(p, label):
         json.dump(p, open(work, "w"), indent=1)
@@ -81,6 +106,8 @@ def run(stage, d, meta, video, play, tries=60):
         if won: json.dump(p, open(best_path, "w"), indent=1); return 1e9, "VICTORY"
         lt, lx, ltg, la = read_live(log)
         f, why = frontier(lt, lx, ltg, la, gt, ga)
+        ef = enemy_frontier(*enemies(os.path.dirname(log)), et, ge)
+        if ef and ef[0] < f: f, why = ef
         print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True); return f, why
 
     def save():

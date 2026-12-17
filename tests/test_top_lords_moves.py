@@ -56,6 +56,7 @@ def test_tune_fixes_first_mistake(tmp_path, monkeypatch):
     t = np.arange(0, 9, 1 / 30); p = moves.extract(t, _path(t)); mp = tmp_path / "m.json"
     import json; json.dump(p, open(mp, "w"))
     monkeypatch.setattr(tune, "guide_army", lambda v, m: (np.arange(0, 20, 0.1), np.ones(200)))
+    monkeypatch.setattr(tune, "enemies", lambda src, t0=0.0: (np.zeros(0), np.zeros(0)))  # no HUD OCR offline
     want = p["moves"][1]["t0"] + 0.2
 
     def play(meta):
@@ -64,6 +65,13 @@ def test_tune_fixes_first_mistake(tmp_path, monkeypatch):
         with open(log, "w") as f:
             for x in lt: f.write(f"{x:.2f},0.5,0,0.0,0.5,0,a,{1.0 if x < 5.5 or ok else 0.3}\n")
         return False, str(log)  # never a victory: tune must stop on its own
-    tune.run(8, "nightmare", {"moves": str(mp)}, "v.mp4", play, tries=40)
+    tune.run(8, "nightmare", {"moves": str(mp), "t0": 0.0}, "v.mp4", play, tries=40)
     st = json.load(open(tmp_path / "m.tune_nightmare8.json"))
     assert st["log"] and st["log"][0][:2] == [1, 0.2]
+
+
+def test_enemy_frontier_pins_missed_kills():
+    gt = np.arange(0, 20, 0.5); ge = np.maximum(200 - 10 * gt, 0)
+    lt = gt.copy(); le = ge.copy(); le[lt >= 6] += 15; le[3] = np.nan  # from 6 s we are 15 enemies behind
+    assert tune.enemy_frontier(lt, le, gt, ge)[0] == 6.0
+    assert tune.enemy_frontier(gt, ge, gt, ge) is None
