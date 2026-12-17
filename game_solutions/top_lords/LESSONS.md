@@ -28,6 +28,37 @@ Living notes: update after every attempt that teaches something.
 - Screenshots: Windows Graphics Capture (~10 ms, works covered, not minimized). ADB screencap is mostly black.
 - UI: Try Again at (270, 1100) on 800×1280, see `ui.json`.
 
+## L36 Hard script (guide OMsEhe96uI4, battle time)
+Stops ≥0.6 s, troop x relative to the road divider in divider-to-wall units (|x|>0.5 = past the measured wall, i.e. pressed against it). Moves between stops take 0.1–0.4 s.
+Critical: stop 1 (break barrels 1/3/5 before 4.5 s); stops 6–7 (barrels 11 → 47/56, -300 gate side); 13 (barrel 65 at ~26 s); 19–21 (break 280 then park far right 42.5–53 s while enemies mass left); 23 (dash far left at 55.3 s) and back far right at 56.9 s.
+
+| stop | from s | to s | road x (-0.5 left wall .. +0.5 right wall) | where |
+|---|---|---|---|---|
+| 1 | 0.3 | 4.5 | +0.44 | far right |
+| 2 | 4.7 | 6.4 | -0.26 | left |
+| 3 | 6.5 | 7.8 | -0.40 | far left |
+| 4 | 7.9 | 10.8 | -0.63 | far left |
+| 5 | 11.0 | 13.0 | -0.33 | left |
+| 6 | 13.4 | 15.2 | +0.48 | far right |
+| 7 | 15.3 | 18.0 | +0.38 | right (barrel lane) |
+| 8 | 18.2 | 19.3 | -0.30 | left |
+| 9 | 19.4 | 20.4 | -0.48 | far left |
+| 10 | 20.5 | 22.7 | -0.57 | far left |
+| 11 | 23.1 | 23.8 | -0.22 | left |
+| 12 | 24.0 | 24.8 | -0.50 | far left |
+| 13 | 25.2 | 26.5 | +0.42 | far right |
+| 14 | 27.8 | 29.0 | -0.25 | left |
+| 15 | 32.9 | 33.6 | -0.78 | far left |
+| 16 | 34.9 | 35.9 | -0.59 | far left |
+| 17 | 37.5 | 38.1 | -0.40 | far left |
+| 18 | 38.6 | 39.3 | -0.05 | centre |
+| 19 | 40.2 | 41.6 | +0.36 | right (barrel lane) |
+| 20 | 41.7 | 42.4 | +0.50 | far right |
+| 21 | 42.5 | 53.0 | +0.67 | far right |
+| 22 | 53.6 | 54.8 | +0.66 | far right |
+| 23 | 55.3 | 56.4 | -0.59 | far left |
+| 24 | 56.9 | 60.4 | +0.67 | far right |
+
 ## Attempt log (L36 Hard)
 - Tries 3–6 (`input swipe`): troop moved, 0 kills.
 - 7 (held finger, screen-x mapping): 111 kills, died 0:45.
