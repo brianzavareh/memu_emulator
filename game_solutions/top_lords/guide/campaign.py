@@ -24,10 +24,13 @@ def shot(c):
 def read_title(f):
     """('hard'|'nightmare'|'prologue', stage) from the 'Breakout Hard Stage 46' title at the top of a battle, or None."""
     from studio.puzzle import _tesseract
-    H, W = f.shape[:2]; g = cv2.cvtColor(f[:int(.045 * H), int(.2 * W):int(.85 * W)], cv2.COLOR_BGR2GRAY)
-    bw = cv2.threshold(cv2.resize(g, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC), 200, 255, cv2.THRESH_BINARY_INV)[1]
-    m = re.search(r"(hard|nightmare|prologue)\s*stage\s*(\d+)", _tesseract().image_to_string(bw, config="--psm 7").lower())
-    return (m.group(1), int(m.group(2))) if m else None
+    H, W = f.shape[:2]
+    for y0, y1 in ((0, .045), (.035, .09)):  # MEmu title band; taller phones in guide videos put it lower
+        g = cv2.cvtColor(f[int(y0 * H):int(y1 * H), int(.15 * W):int(.85 * W)], cv2.COLOR_BGR2GRAY)
+        bw = cv2.threshold(cv2.resize(g, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC), 200, 255, cv2.THRESH_BINARY_INV)[1]
+        m = re.search(r"(hard|nightmare|prologue)\s*stage\s*(\d+)", _tesseract().image_to_string(bw, config="--psm 7").lower())
+        if m: return m.group(1), int(m.group(2))
+    return None
 
 
 def result_shown(f):

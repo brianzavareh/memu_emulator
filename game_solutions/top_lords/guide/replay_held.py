@@ -112,7 +112,7 @@ from road import wall_x
 _lw = not np.isnan(wall_x(grab()))
 if _lw == ROADC: print(f"WARNING: live screen {'has' if _lw else 'has no'} a middle wall but ROADC={int(ROADC)} (from the guide)")
 if os.environ.get("GUIDE_ROADW"):  # scale guide x to this screen by the road widths (guide recordings differ in aspect)
-    a_, b_ = road_span(grab()); k_ = (b_ - a_) / float(os.environ["GUIDE_ROADW"])
+    k_ = float(np.nanmedian([np.subtract(*road_span(grab())[::-1]) for _ in range(5)])) / float(os.environ["GUIDE_ROADW"])  # median: one frame read 0.94 once
     if 0.4 < k_ < 1.2: wv = wv * k_ / KX; KX = k_
     print(f"KX {KX:.3f}")
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it

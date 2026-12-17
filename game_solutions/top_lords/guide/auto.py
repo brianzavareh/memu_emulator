@@ -108,8 +108,11 @@ def track(video):
         x = troop_group(f, last); last = x if not np.isnan(x) else last
         a, b = road_span(f); rows.append((t, x, divider_x(f) or np.nan, hud_red(f), (a + b) / 2, b - a, wall_x(f)))
     r = np.array(rows, float); bat = r[:, 3] > 0.01
-    roadc = np.mean(~np.isnan(r[bat, 6])) < 0.5  # no white middle wall on this stage (L46): road centre between the snow edges
-    if roadc: r[:, 2] = r[:, 4]
+    roadc = np.mean(~np.isnan(r[bat, 6])) < 0.25  # no white middle wall on this stage (L46): road centre between the snow edges
+    if roadc: r[:, 2] = r[:, 4]  # (L47: wall seen in 51% of frames, the end-phase army covers it)
+    else:  # wall stage: carry the last wall position over frames where the army or effects hide it
+        ok = ~np.isnan(r[:, 2]); idx = np.where(ok, np.arange(len(r)), 0); np.maximum.accumulate(idx, out=idx)
+        if ok.any(): first = np.argmax(ok); idx[:first] = first; r[:, 2] = r[idx, 2]
     roadw = float(np.nanmedian(r[bat, 5]))
     run = np.convolve(r[:, 3] > 0.01, np.ones(5), "same") >= 5  # 0.5 s of battle HUD in a row
     t0 = max(0.0, r[np.argmax(run), 0] - 0.2) if run.any() else 0.0
@@ -169,8 +172,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     env = dict(os.environ, STEP="17", RATIO="1.07", HOLDUNTIL="6", WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY="0", SSHIFT="0", BXOFF="0",
                OPENAIM="0", CARDPRESS="0", SKIPTAP="0", ENDT=str(meta.get("endt", 99)), ENDSIDE=str(meta.get("end_side", 1)))
     if start != "tryagain": env["STARTTAP"] = start
-    env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"
-    if meta.get("roadc"): env["ROADC"] = "1"
+    if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
     env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]
     py = sys.executable; end = f"{meta['battle_len'] + 1:.1f}"
     for k in range(1, tries + 1):
@@ -190,6 +192,29 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     return None
 
 
+def guide_title(video, meta):
+    """(difficulty, stage) read from the guide's own battle title (OCR), to refuse a guide of another stage."""
+    from campaign import read_title
+    v = cv2.VideoCapture(video); seen = []
+    for dt in (1.0, 3.0, 6.0, 10.0):
+        v.set(0, (meta["t0"] + dt) * 1000); ok, f = v.read()
+        if not ok: continue
+        W = f.shape[1]; f = f[:, int(meta["crop"][0] * W):int(meta["crop"][1] * W)]
+        t = read_title(cv2.resize(f, (800, int(800 * f.shape[0] / f.shape[1]))))
+        if t: seen.append(t)
+    return max(set(seen), key=seen.count) if seen else None
+
+
+def bot_lock():
+    """Only one bot drives the emulator: a second auto run exits while the first is alive."""
+    p = os.path.join(ROOT, "screens", ".bot.lock"); os.makedirs(os.path.dirname(p), exist_ok=True)
+    if os.path.exists(p):
+        pid = int(open(p).read() or 0)
+        alive = pid and subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True).stdout.count(str(pid)) > 0
+        if alive and pid != os.getpid(): sys.exit(f"another bot is running (pid {pid}); stop it first")
+    open(p, "w").write(str(os.getpid()))
+
+
 def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain"):
     """Guide search -> plan -> replay until VICTORY. Returns the winning try number, None, or "no-guide"."""
     if video: cands = [{"id": re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", video).split("&")[0], "views": 0, "title": video}]
@@ -198,8 +223,10 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain"):
     for c in cands:
         c["path"] = download(c["id"], f"lvl{stage}{d[0]}_{c['id']}")
         c["date"] = open(os.path.join(os.path.dirname(c["path"]), "upload_date.txt")).read().strip()
-        c["survivors"], _ = count_survivors(c["path"])
-        print(f"{c['id']}  {c['date']}  views {c['views']}  survivors {c['survivors']:.1f}  {c['title'][:60]}", flush=True)
+        c["survivors"], meta0 = count_survivors(c["path"]); c["title_seen"] = guide_title(c["path"], meta0)
+        print(f"{c['id']}  {c['date']}  views {c['views']}  survivors {c['survivors']:.1f}  {c['title'][:60]}  battle title {c['title_seen']}", flush=True)
+    cands = [c for c in cands if c["title_seen"] == (d, stage)]  # refuse footage of another stage/difficulty
+    if not cands: print(f"no guide whose battle title reads {d} stage {stage}", flush=True); return "no-guide"
     g = pick_guide(cands); plan = os.path.join(os.path.dirname(g["path"]), "plan_world.csv"); meta = build_plan(g["path"], plan)
     meta["guide"] = g["id"]; print("guide:", g["id"], "meta:", meta, flush=True)
     k = play_stage(stage, plan, meta, tries, start, d)
@@ -214,7 +241,7 @@ def main():
     ap.add_argument("--candidates", type=int, default=4)
     ap.add_argument("--next", action="store_true", help="find the next unfinished (orange) stage on the map and win it")
     ap.add_argument("--campaign", action="store_true", help="win every unfinished stage of --difficulty (or 'all': hard then nightmare)")
-    a = ap.parse_args()
+    a = ap.parse_args(); bot_lock()
     if a.stage is not None: return solve(a.stage, a.difficulty, a.tries, a.video, a.candidates, a.start)
     import campaign
     diffs = ["hard", "nightmare"] if a.difficulty == "all" else [a.difficulty]
