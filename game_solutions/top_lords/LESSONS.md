@@ -33,3 +33,5 @@ Living notes: update after every attempt that teaches something.
 - 8–15 (old guide XgtAtwtzM34, world x): tracking error 0.04; died 12–35 s; start bugs (finger origin, intro-ignored touch).
 - 16–17: start detector fired on the intro card → fixed by splash detection.
 - 18–33 (new guide OMsEhe96uI4): 0:38, 0:44 best (run 20). ~Half the runs die at 15 s (barrel 5 unbroken). Waiting under the barrel from 3 s stops that but costs a unit (26–35 s). Aiming at the barrel's x was worse (3/3 died at 15 s).
+- 34–42 (wait ≤0.7 s under barrel 5 from 3 s): 48, 29, 15, 46, 38, 40 s. Reaching the lane 0.3 s early (37–39): all died at 15 s. Kill gap vs guide ≈ 20 at 32–40 s; barrel "280" left at 2 HP at ~35 s.
+- Hard 36 has no pre-battle screen (map tap → battle). Strength gap must come from account upgrades.
