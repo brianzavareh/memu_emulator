@@ -36,6 +36,18 @@ picks the most survivors (newest on ties), builds the plan, replays from Try Aga
 saves `timelines/breakout_<stage>_<difficulty>.json` + win log + guide csv. Start on the stage's result
 screen (Try Again) or pass `--start x,y` (stage node on the map).
 
+## WON: Nightmare 8 (x2, beat 6.19%) - guide Ok2t7wCZgiM (Brian's pick), move player, try 81043
+- **Guide tracker**: a blue tree shadow on the snow looked like the troop (plan said "stay far left"). Rank blue groups
+  by real blue pixels, not dilated area. Always check the overlay/move sheet (`moves.png`) before playing.
+- **Move player** (`moves.py`, `MOVES=`): the guide as a list of moves (start/end time and spot); finger still between
+  moves, one quick correction per hold. Rule layers (aim/dodge/hold/clamp) off. 12 s -> 30 s at once.
+- **Finger slack**: the game swallows ~20-50 px (median 27) after a direction change: `BACKLASH=25`.
+- **Never leave a spot earlier than the video**: an "arrive earlier" fix must speed the move up, not shift it (a shifted
+  dash left the crossbow barrel unbroken).
+- **What shows a mistake**: barrel numbers vs the video at the same second (`labels.py`); army area can't see one
+  missed barrel; some recordings have no HUD enemy counter. Runs vary: judge from 2 plays.
+- Seeking a video costs ~0.5 s per call: read frames in one forward pass (`auto.frames_at`).
+
 ## WON: L47 Hard, try 28 overall (x23, beat 76.41%) - guide 0zR04fctXQs (Brian's pick)
 - **Find the best guide**: YouTube search missed it. `find_guides` now also scans the Shorts filter and
   guide channels' own Shorts/videos tabs (PIRX Parx posts "Top Lords Breakout: Hard Stage N - 99.x%" for Hard 41-48 + Nightmare).

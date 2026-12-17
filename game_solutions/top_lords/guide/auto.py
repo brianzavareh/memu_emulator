@@ -245,7 +245,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
         if won:
             dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")
             json.dump({"stage": stage, "difficulty": difficulty, "plan": os.path.basename(plan_csv), "run": n, "env": {k2: env[k2] for k2 in
-                       ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT", "ENDSIDE", "EARLY", "WALLGUIDE", "DODGEGUIDE", "CLAMP", "DIVLOCK", "ROADC", "ARMYW")}, "meta": meta}, open(dst, "w"), indent=1)
+                       ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT", "ENDSIDE", "EARLY", "WALLGUIDE", "DODGEGUIDE", "CLAMP", "DIVLOCK", "ROADC", "ARMYW", "MOVES", "BACKLASH", "LEAD") if k2 in env}, "meta": meta}, open(dst, "w"), indent=1)
             shutil.copy(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), dst.replace(".json", ".win_log.csv"))
             shutil.copy(plan_csv, dst.replace(".json", ".guide.csv"))
             if meta.get("moves"): shutil.copy(meta["moves"], dst.replace(".json", ".moves.json"))
