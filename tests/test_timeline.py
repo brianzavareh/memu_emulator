@@ -66,3 +66,37 @@ def test_play_fires_at_recorded_times(tmp_path, monkeypatch):
     (k1, t1, *p1), (k2, t2, *p2) = c.calls
     assert k1 == "tap" and 0.05 <= t1 - t0 < 0.12 and all(3 <= v <= 7 for v in p1)
     assert k2 == "swipe" and 0.2 <= t2 - t0 < 0.27 and abs(p2[0] - 10) <= 2 and p2[4] == 50
+
+
+def test_input_event_bytes():
+    raw = timeline._ev(3, 0x39, -1, 8).encode().decode("unicode_escape").encode("latin1")
+    assert raw == b"\0" * 8 + b"\x03\x00\x39\x00\xff\xff\xff\xff"
+
+
+def test_play_path_holds_finger(tmp_path, monkeypatch):
+    monkeypatch.setattr(timeline, "GAMES", tmp_path)
+    (tmp_path / "g" / "timelines").mkdir(parents=True)
+    (tmp_path / "g" / "timelines" / "p.json").write_text(json.dumps({
+        "start": {"template": "s.png"}, "jitter": 0, "offset": 0,
+        "actions": [{"t": 0.02, "path": [[0, 400, 850], [0.05, 500, 850], [0.1, 300, 850]]}]}))
+    log = []
+
+    class FakeTouch:
+        def __init__(self, *a):
+            pass
+
+        def down(self, x, y, s): log.append(("down", time.perf_counter(), x))
+        def move(self, x, y, s): log.append(("move", time.perf_counter(), x))
+        def up(self): log.append(("up", time.perf_counter(), None))
+        def close(self): log.append(("close", 0, None))
+
+    c = FakeController()
+    c.adb_manager = type("A", (), {"adb_path": "adb", "get_adb_port": lambda s, v: 1,
+                                   "get_screen_size": lambda s, v: (800, 1280)})()
+    monkeypatch.setattr(timeline, "TouchStream", FakeTouch)
+    tl = timeline.Timeline(c, 0, "g", "p")
+    t0 = time.perf_counter()
+    monkeypatch.setattr(tl, "wait_start", lambda start: t0)
+    tl.play()
+    assert [k for k, *_ in log] == ["down", "move", "move", "up", "close"]
+    assert abs(log[2][2] - 300) <= 1 and 0.12 <= log[2][1] - t0 < 0.18

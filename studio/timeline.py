@@ -13,7 +13,10 @@ Files: game_solutions/<game>/timelines/<name>.json
      "jitter": {"min": 0, "max": 0.06},          # seconds added to each action's time
      "offset": 3,                                 # random +-px on every point
      "actions": [{"t": 1.25, "tap": [400, 900]},
-                 {"t": 3.10, "drag": [[120, 1150], [430, 520]], "ms": 380}]}
+                 {"t": 3.10, "drag": [[120, 1150], [430, 520]], "ms": 380},
+                 {"t": 5.0, "path": [[0, 400, 850], [0.1, 520, 850], [2.5, 300, 850]]}]}
+A "path" holds one finger down and moves it through [seconds after t, x, y] points, lifting at the last.
+
 Actions can also be typed by hand (e.g. timings read off a guide video).
 """
 import argparse
@@ -91,6 +94,54 @@ def gestures(events: Iterable[Tuple[float, str]], ranges: Dict[str, Dict[str, in
     return out
 
 
+def _ev(typ: int, code: int, value: int, time_bytes: int) -> str:
+    """One `struct input_event` as printf escapes: zero timestamp, u16 type, u16 code, s32 value (LE)."""
+    raw = b"\0" * time_bytes + typ.to_bytes(2, "little") + code.to_bytes(2, "little") \
+        + (value & 0xFFFFFFFF).to_bytes(4, "little")
+    return "".join("\\%03o" % b for b in raw)
+
+
+class TouchStream:
+    """One held finger on the emulator's multi-touch device (protocol B: slot + tracking id), driven
+    over a single `adb shell` so each move costs ~1 ms and lands when the host sends it."""
+
+    def __init__(self, adb: str, serial: str):
+        lp = subprocess.run([adb, "-s", serial, "shell", "getevent -lp; getprop ro.product.cpu.abi"],
+                            capture_output=True, text=True, timeout=10, errors="replace").stdout
+        dev = [d for d, r in parse_abs_ranges(lp).items() if "ABS_MT_POSITION_X" in r]
+        if not dev:
+            raise RuntimeError("no multi-touch device in `getevent -lp`")
+        self.dev, self.max = dev[0], parse_abs_ranges(lp)[dev[0]]
+        self.tb = 16 if "64" in lp.strip().splitlines()[-1] else 8  # timeval size of the shell's userspace
+        self.p = subprocess.Popen([adb, "-s", serial, "shell"], stdin=subprocess.PIPE, text=True, bufsize=1)
+        # evdev needs whole events in one write(), so printf to a file and cat it over.
+        self._send(f"t=/data/local/tmp/.tl; w(){{ printf \"$1\" > $t; cat $t > {self.dev}; }}")
+
+    def _send(self, line: str) -> None:
+        self.p.stdin.write(line + "\n")
+        self.p.stdin.flush()
+
+    def _write(self, *events: Tuple[int, int, int]) -> None:
+        self._send("w '" + "".join(_ev(*e, self.tb) for e in events + ((0, 0, 0),)) + "'")  # + SYN_REPORT
+
+    def _xy(self, x: float, y: float, screen: Tuple[int, int]) -> Tuple[Tuple[int, int, int], ...]:
+        return ((3, 0x35, round(x * self.max["ABS_MT_POSITION_X"] / screen[0])),
+                (3, 0x36, round(y * self.max["ABS_MT_POSITION_Y"] / screen[1])))
+
+    def down(self, x, y, screen):
+        self._write((3, 0x2F, 0), (3, 0x39, random.randint(100, 60000)), *self._xy(x, y, screen))
+
+    def move(self, x, y, screen):
+        self._write(*self._xy(x, y, screen))
+
+    def up(self):
+        self._write((3, 0x39, -1))
+
+    def close(self):
+        self._send("rm -f $t; exit")
+        self.p.wait(5)
+
+
 class Timeline:
     def __init__(self, controller, vm: int, game: str, name: str):
         self.c, self.vm = controller, vm
@@ -154,17 +205,31 @@ class Timeline:
         data = json.loads(self.path.read_text())
         off = data.get("offset", 3)
         j = lambda p: [p[0] + random.randint(-off, off), p[1] + random.randint(-off, off)]
+        touch = None
+        if any("path" in a for a in data["actions"]):
+            touch = TouchStream(self.c.adb_manager.adb_path, self._serial())
+            screen = self.c.adb_manager.get_screen_size(self.vm)
         print(f"Waiting for {data['start']['template']} ...")
         t0 = self.wait_start(data["start"])
         for a in sorted(data["actions"], key=lambda a: a["t"]):
             # Times are absolute from t0, so a slow action doesn't push the later ones back.
             time.sleep(max(0.0, t0 + a["t"] + rand_range(data.get("jitter")) - time.perf_counter()))
-            if "drag" in a:
+            if "path" in a:
+                pts = a["path"]
+                at = time.perf_counter() - pts[0][0]
+                touch.down(*j(pts[0][1:]), screen)
+                for dt, x, y in pts[1:]:
+                    time.sleep(max(0.0, at + dt - time.perf_counter()))
+                    touch.move(x + random.uniform(-1, 1), y, screen)  # tiny wobble, keeps the path exact
+                touch.up()
+            elif "drag" in a:
                 (x1, y1), (x2, y2) = j(a["drag"][0]), j(a["drag"][1])
                 self.c.swipe(self.vm, x1, y1, x2, y2, duration_ms=int(a.get("ms", 300)))
             else:
                 self.c.tap(self.vm, *j(a["tap"]))
-            print(f"{time.perf_counter() - t0:7.2f}s  {a}")
+            print(f"{time.perf_counter() - t0:7.2f}s  {str(a)[:80]}")
+        if touch:
+            touch.close()
 
 
 def main() -> None:
