@@ -67,7 +67,7 @@ def download(vid, name):
 
 def game_crop(video):
     """(x0, x1) of the phone picture inside a pillarboxed/landscape recording, as fractions of the width."""
-    v = cv2.VideoCapture(video); n = int(v.get(7)); cols = []
+    v = open_video(video); n = int(v.get(7)); cols = []
     for k in np.linspace(0.2, 0.8, 7):
         v.set(1, int(n * k)); ok, f = v.read()
         if ok: cols.append((f.max(2) > 30).mean(0))
@@ -75,14 +75,20 @@ def game_crop(video):
     return (xs[0] / len(c), (xs[-1] + 1) / len(c)) if len(xs) else (0.0, 1.0)
 
 
+def open_video(video):
+    """GPU video decoding (D3D11/DXVA on Windows) where the driver offers it, CPU otherwise."""
+    v = cv2.VideoCapture(video, cv2.CAP_FFMPEG, [cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY])
+    return v if v.isOpened() else cv2.VideoCapture(video)
+
+
 def frames(video, step=0.1, crop=None):
-    v = cv2.VideoCapture(video); fps = v.get(5); i, nxt = -1, 0.0
+    v = open_video(video); fps = v.get(5); i, nxt = -1, 0.0
     while True:
-        ok, f = v.read(); i += 1
+        if not v.grab(): return
+        i += 1; t = i / fps
+        if t + 1e-6 < nxt: continue  # skipped frames are only grabbed, not converted
+        ok, f = v.retrieve(); nxt += step
         if not ok: return
-        t = i / fps
-        if t + 1e-6 < nxt: continue
-        nxt += step
         if crop: W = f.shape[1]; f = f[:, int(crop[0] * W):int(crop[1] * W)]
         yield t, f
 
@@ -121,6 +127,9 @@ _TRACKS = {}
 def track(video, step=0.1):
     """Battle-relative track: rows (t, x, div). t = 0 at the first battle frame (HUD enemy counter on screen). step 0 = every frame."""
     if (video, step) in _TRACKS: return _TRACKS[video, step]
+    cache = f"{video}.track{step}.npz"  # on disk: every auto run re-reads the same guides; stale once auto.py changes
+    if os.path.exists(cache) and os.path.getmtime(cache) > max(os.path.getmtime(__file__), os.path.getmtime(video)):
+        z = np.load(cache, allow_pickle=True); _TRACKS[video, step] = (z["r"], z["meta"].item()); return _TRACKS[video, step]
     crop = game_crop(video); rows = []; last = np.nan
     for t, f in frames(video, step, crop):
         x = troop_group(f, last); last = x if not np.isnan(x) else last
@@ -140,6 +149,7 @@ def track(video, step=0.1):
     end = r[len(r) - 1 - np.argmax(run[::-1]), 0] + 0.2 if run.any() else r[-1, 0]
     r = r[(r[:, 0] >= t0) & (r[:, 0] <= end), :3]; r[:, 0] -= t0
     _TRACKS[video, step] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw})
+    np.savez(cache, r=_TRACKS[video, step][0], meta=np.array(_TRACKS[video, step][1], dtype=object))
     return _TRACKS[video, step]
 
 
