@@ -60,10 +60,12 @@ def test_measure_reads_lateness_and_spot_from_the_run():
     t = np.arange(0, 9, 1 / 30); p = moves.extract(t, _path(t)); kt, kx = np.array(p["keys"]).T
     lt = np.arange(0, 9, 0.05); tgt = np.interp(lt, kt, kx)
     late = np.interp(lt - 0.2, kt, kx)  # executed 0.2 s late
-    assert any(abs(dt + 0.2) < 1e-9 for dt, dx, r in tune.measure(p, p, 0, lt, late, tgt))
+    assert any(abs(dt + 0.2) < 1e-9 for dt, dx, r, *_ in tune.measure(p, p, 0, lt, late, tgt))
     off = tgt + np.where(lt > 2.6, 0.03, 0)  # stood 0.03 right of the spot after move 0
-    assert any(abs(dx + 0.03) < 0.006 for dt, dx, r in tune.measure(p, p, 0, lt, off, tgt))
+    assert any(abs(dx + 0.03) < 0.006 for dt, dx, r, *_ in tune.measure(p, p, 0, lt, off, tgt))
     assert tune.measure(p, p, 0, lt, tgt, tgt) == []  # executed like the video: no change
+    t1 = p["moves"][1]["t0"]; early = np.where(lt < t1 - 0.3, tgt, np.interp(lt + 0.3, kt, kx))  # left move 0's spot 0.3 s early
+    assert any(len(c) > 3 and c[3] == 1 and abs(c[0] - 0.3) <= 0.05 + 1e-9 for c in tune.measure(p, p, 0, lt, early, tgt))
 
 
 def test_tune_fixes_first_mistake(tmp_path, monkeypatch):

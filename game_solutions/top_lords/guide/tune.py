@@ -115,6 +115,13 @@ def measure(guide, plan, i, lt, lx, ltg, tol_t=0.05, tol_x=0.01):
         if abs(err) >= tol_x and kx > 0.3:
             dx = round(-err / kx / 0.005) * 0.005
             out.append((0.0, dx, f"stood {err:+.3f} from the video's spot: aim {dx:+.3f} (video units)"))
+    if len(near) and i + 1 < len(plan["moves"]):  # left the spot before the video did (N8 crossbow barrel): next move later
+        away = lt[w & (lt > near[0])][np.abs(lx[w & (lt > near[0])] - spot) > 0.02]
+        g1 = guide["moves"][i + 1]; lag = 0.02 / max(abs(g1["v"]), 0.1)  # time the troop takes to get 0.02 away
+        early = float(g1["t0"] - (away[0] - lag)) if len(away) else 0.0
+        if early >= tol_t:
+            dt = float(np.clip(round(early / 0.05) * 0.05, 0.05, 0.4))
+            out.append((dt, 0.0, f"left the spot {early:.2f}s before the video (it leaves at {guide['moves'][i + 1]['t0']:.2f}s): next move {dt:.2f}s later", i + 1))
     return out
 
 
@@ -165,8 +172,9 @@ def run(stage, d, meta, video, play, tries=60):
             ids = under[-1:] + [i for i in ids if i not in under[-1:]]
         for i in ids:
             ms = measure(guide, plan, i, *live["best"])
-            if live.get("lane") is not None and i in under[-1:]: ms = [c for c in ms if c[0] <= 0]  # barrel behind: arrive earlier / stand closer, never later
-            cands = [(i, dt, dx, r) for dt, dx, r in ms if [i, dt, dx] not in state["tried"]]
+            if live.get("lane") is not None and i in under[-1:]: ms = [c for c in ms if c[0] <= 0 or len(c) > 3]  # barrel behind: arrive earlier / stand closer / leave later
+            ms = [(c[3] if len(c) > 3 else i, c[0], c[1], c[2]) for c in ms]  # (move, dt, dx, reason)
+            cands = [(j, dt, dx, r) for j, dt, dx, r in ms if [j, dt, dx] not in state["tried"]]
             if cands: break
             print(f"  move {i} ({plan['moves'][i]['t0']:.2f}s): {'its measured fix was tried, no gain' if ms else 'matched the video'}", flush=True)
         if not cands:  # all moves before the mistake matched the video: small shifts, nearest move first
