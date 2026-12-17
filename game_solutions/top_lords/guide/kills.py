@@ -13,16 +13,33 @@ def read(f, box):
     s = re.sub(r"\D", "", tess.image_to_string(m, config="--psm 7 -c tessedit_char_whitelist=0123456789"))
     return int(s) if s and int(s) <= 400 else None
 
+def find_box(f):
+    """The enemy counter (white digits on the red bar right of the skull) in this recording's layout, or None.
+    Recordings differ (HUD cropped, at the very top, or lower): find the bar instead of a fixed box."""
+    H, W = f.shape[:2]; top = cv2.cvtColor(f[:int(.2 * H)], cv2.COLOR_BGR2HSV)
+    m = cv2.inRange(top, (0, 120, 120), (8, 255, 255)) | cv2.inRange(top, (172, 120, 120), (180, 255, 255))
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(m); best = None
+    for k in range(1, n):
+        x, y, w, h, a = st[k]
+        if 0.1 * W < w < 0.45 * W and 1.8 < w / max(h, 1) < 6 and abs(x + w / 2 - W / 2) < 0.2 * W and a > 0.5 * w * h:
+            if best is None or a > best[4]: best = (x, y, w, h, a)
+    if best is None: return None
+    x, y, w, h, _ = best; return ((x + 0.3 * w) / W, (x + w) / W, y / H, (y + h) / H)
+
+
 def curve(src, step=0.5):
     out = []
     if os.path.isdir(src):
         fr = sorted(glob.glob(os.path.join(src, "t*.jpg"))); ft = np.array([float(os.path.basename(p)[1:-4]) for p in fr])
         for t in np.arange(0, ft.max(), step): out.append((t, read(cv2.imread(fr[int(np.argmin(abs(ft - t)))]), RUN_BOX)))
     else:
-        v = cv2.VideoCapture(src); n = v.get(7) / v.get(5)
-        for t in np.arange(0, n, step):
-            v.set(0, t * 1000); ok, f = v.read()
-            if ok: out.append((t, read(f, VIDEO_BOX)))
+        import auto
+        v = cv2.VideoCapture(src); n = v.get(7) / v.get(5); ts = list(np.arange(0, n, step)); fr = auto.frames_at(src, ts)
+        boxes = [find_box(fr[t]) for t in ts[len(ts) // 4:len(ts) // 4 + 10] if fr.get(t) is not None]
+        boxes = [b for b in boxes if b]; box = tuple(np.median(boxes, axis=0)) if boxes else VIDEO_BOX
+        for t in ts:
+            if fr.get(t) is not None: out.append((t, read(fr[t], box)))
     return out
 
 if __name__ == "__main__":

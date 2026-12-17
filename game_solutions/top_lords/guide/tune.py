@@ -69,7 +69,7 @@ def enemy_frontier(lt, le, gt, ge, tol=2, need=1.0, lag=0.5):
         if np.isnan(e) or t < 1.0: continue
         w = (gt >= t - lag) & (gt <= t + 0.05)
         if not w.any(): continue
-        if e > np.max(ge[w]) + max(tol, 0.05 * np.max(ge[w])):
+        if e > np.max(ge[w]) + max(tol, 0.05 * abs(np.min(ge))):  # counts are relative to the start (<= 0)
             start = t if start is None else start
             if t - start >= need: return start, f"enemies {e:.0f} vs {np.max(ge[w]):.0f}"
         else: start = None
@@ -83,6 +83,8 @@ def enemies(src, t0=0.0, step=0.5):
     c = c[c[:, 0] >= 0]; k = c[:, 1].copy()
     for i in range(len(k)):  # median of 3 drops single OCR misreads
         w = c[max(0, i - 1):i + 2, 1]; w = w[~np.isnan(w)]; k[i] = np.median(w) if len(w) else np.nan
+    ok = ~np.isnan(k)
+    if ok.any(): k = k - np.nanmax(k[ok][:4])  # enemies left minus the start count: the game's start count differs between versions (N7: 60 in the video, 56 now)
     return c[:, 0], k
 
 

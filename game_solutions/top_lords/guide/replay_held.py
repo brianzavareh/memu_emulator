@@ -117,10 +117,14 @@ def calibrate():  # off the start path (it cost ~0.1 s before the first move): w
     _lw = not np.isnan(wall_x(grab()))
     if _lw == ROADC: print(f"WARNING: live screen {'has' if _lw else 'has no'} a middle wall but ROADC={int(ROADC)} (from the guide)")
     if os.environ.get("GUIDE_ROADW"):  # scale guide x to this screen by the road widths (guide recordings differ in aspect)
-        sp_ = [road_span(grab()) for _ in range(5)]; k_ = float(np.nanmedian([b - a for a, b in sp_])) / float(os.environ["GUIDE_ROADW"])  # median: one frame read 0.94 once
-        a_, b_ = np.nanmedian([a for a, _ in sp_]), np.nanmedian([b for _, b in sp_])
-        if b_ - a_ > 0.3: LIM[:] = [a_ - lastdiv + 0.08, b_ - lastdiv - 0.08]; print(f"reachable world x {LIM[0]:.2f}..{LIM[1]:.2f}")  # troop centre stops ~0.08 inside the road edge
-        if 0.4 < k_ < 1.2: wv = wv * k_ / KX; KX = k_
+        best = 0.0  # widest road of ~1 s: units/barrels on the edge only ever narrow it (N7: 0.53 vs 0.78); applied at once, refined
+        for _ in range(9):
+            a_, b_ = road_span(grab())
+            if b_ - a_ > best and 0.4 < (b_ - a_) / float(os.environ["GUIDE_ROADW"]) < 1.2:
+                best = b_ - a_; k_ = best / float(os.environ["GUIDE_ROADW"]); wv = wv * k_ / KX; KX = k_
+                LIM[:] = [a_ - lastdiv + 0.08, b_ - lastdiv - 0.08]  # troop centre stops ~0.08 inside the road edge
+            time.sleep(0.1)
+        print(f"reachable world x {LIM[0]:.2f}..{LIM[1]:.2f}")
         print(f"KX {KX:.3f}")
 OPENLEAD = float(os.environ.get("OPENLEAD", "0"))  # extra lead in the first 1.5 s: the guide is often already moving when the card ends
 MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's moves exactly, no rule layers
