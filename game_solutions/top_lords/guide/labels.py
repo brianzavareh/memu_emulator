@@ -119,3 +119,41 @@ if __name__ == "__main__":
     if len(fs) == 1: [print(f"{x:+.2f} {y:.2f} {v} {k}") for x, y, v, k in labels(fs[0])]
     else:
         print("guide", labels(fs[0])); print("live ", labels(fs[1])); print("\n".join(compare(*fs)) or "no mismatch")
+
+
+def barrel_table(samples, troop_y, lanes=(-0.19, 0.0, 0.19), lane_w=0.09, gone=2, seen=3):
+    """Barrels per lane from (t, labels) samples: [(lane, t_seen, t_end, last_value, "broken"|"passed")].
+    The front barrel of a lane is followed by its y; it ended when the lane's front is missing or jumps back up the road
+    for `gone` samples (OCR flicker): broken if it ended above the troop line, passed if it got there.
+    Barrels read in fewer than `seen` samples are OCR noise."""
+    out = []
+    for lx in lanes:
+        cur, miss = None, 0  # cur = [t_seen, t_last, y_last, values, n]
+        for t, ls in samples:
+            fr = [(y, v) for x, y, v, k in ls if k == "barrel" and abs(x - lx) < lane_w and y < troop_y + 0.05]
+            f = max(fr) if fr else None
+            if cur and (f is None or f[0] < cur[2] - 0.08):
+                miss += 1
+                if miss >= gone:
+                    if cur[4] >= seen: out.append((lx, cur[0], cur[1], min(cur[3][-3:]), "passed" if cur[2] > troop_y - 0.1 else "broken"))
+                    cur, miss = None, 0
+                if cur: continue
+            miss = 0
+            if f: cur = [cur[0], t, f[0], cur[3] + [f[1]], cur[4] + 1] if cur else [t, t, f[0], [f[1]], 1]
+    return sorted(out, key=lambda r: r[2])
+
+
+def table_of(src, meta=None, step=0.25, t1=40):
+    """Barrel table of a guide video (meta: t0, crop) or a run folder of t*.jpg frames, battle time."""
+    import glob, auto
+    from concurrent.futures import ThreadPoolExecutor
+    if os.path.isdir(src):
+        fr = sorted(glob.glob(os.path.join(src, "t*.jpg"))); ft = np.array([float(os.path.basename(p)[1:-4]) for p in fr])
+        ts = list(np.arange(0.5, min(ft.max(), t1), step)); get = lambda t: cv2.imread(fr[int(np.argmin(abs(ft - t)))])
+        imgs = {t: get(t) for t in ts}
+    else:
+        ts = list(np.arange(0.5, min(meta["battle_len"], t1), step)); fv = auto.frames_at(src, [t + meta["t0"] for t in ts])
+        imgs = {t: fv[t + meta["t0"]] for t in ts if fv.get(t + meta["t0"]) is not None}
+    with ThreadPoolExecutor(os.cpu_count() or 4) as ex:
+        samples = list(ex.map(lambda t: (t, labels(imgs[t])), [t for t in ts if t in imgs]))
+    return samples
