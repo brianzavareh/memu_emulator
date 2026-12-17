@@ -14,10 +14,10 @@ def orange_nodes(f):
     """Centres (x, y) of orange stage pins (unfinished stages), top to bottom."""
     H, W = f.shape[:2]; x0, y0, x1, y1 = UI["map_area"]
     hsv = cv2.cvtColor(f[int(y0 * H):int(y1 * H), int(x0 * W):int(x1 * W)], cv2.COLOR_BGR2HSV)
-    m = cv2.inRange(hsv, (5, 150, 170), (20, 255, 255))
+    m = cv2.inRange(hsv, (5, 150, 170), (30, 255, 255))  # pins are orange (5-20) on Hard maps, more yellow (~28) on Nightmare
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))  # white sword icon splits the orange disc
     n, _, st, cen = cv2.connectedComponentsWithStats(m)
-    out = [((cen[k][0] + x0 * W) / W, (cen[k][1] + y0 * H) / H) for k in range(1, n) if st[k, 4] > 0.0015 * H * W and 0.6 < st[k, 2] / st[k, 3] < 1.6]
+    out = [((cen[k][0] + x0 * W) / W, (cen[k][1] + y0 * H) / H) for k in range(1, n) if st[k, 4] > 0.001 * H * W and 0.6 < st[k, 2] / st[k, 3] < 1.6]
     return sorted(out, key=lambda p: p[1])
 
 

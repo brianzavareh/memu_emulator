@@ -91,3 +91,9 @@ def test_labels_read_gate_and_barrel():
     live = labels.labels(f); g = [(x, y, 3 if v == 5 else v, k) for x, y, v, k in live]  # guide hit the barrel twice more
     assert any("guide 3 vs ours 5" in m for m in labels.compare(g, live))
     assert not labels.compare(live, g)  # ahead of the guide is not a mistake
+
+
+def test_orange_nodes_nightmare_map():
+    import cv2, stage_map
+    n = stage_map.orange_nodes(cv2.imread(os.path.join(DATA, "top_lords_map_nightmare_ch1.jpg")))  # stages 7 and 2 unfinished
+    assert len(n) == 2 and abs(n[0][0] - 0.75) < 0.03 and abs(n[0][1] - 0.25) < 0.03 and abs(n[1][0] - 0.57) < 0.03 and abs(n[1][1] - 0.65) < 0.03

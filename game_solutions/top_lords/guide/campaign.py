@@ -85,7 +85,11 @@ def run(diffs, solve, tries=30, once=False):
                 time.sleep(0.3)
             if not title: print("could not read the stage title; skipping this node", flush=True); skip.append((key, *node)); leave_battle(c); continue
             dd, stage = title; print(f"== {dd} stage {stage}", flush=True)
-            t0 = time.time(); k = solve(stage, dd, tries)
+            tap(c, 0.075, 0.9375)  # leave at once (back arrow, no dialog): the guide isn't ready, an idle battle is a wasted try
+            for _ in range(20):
+                if read_title(shot(c)) is None: break
+                time.sleep(0.3)
+            t0 = time.time(); k = solve(stage, dd, tries, start=f"{int(node[0] * 800)},{int(node[1] * 1280)}")  # battle starts from the map node
             if isinstance(k, int):
                 done.append((dd, stage, k, round((time.time() - t0) / 60, 1))); tap(c, *UI["return"])
             else:

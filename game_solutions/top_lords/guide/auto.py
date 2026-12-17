@@ -332,7 +332,7 @@ def main():
     if a.stage is not None: return solve(a.stage, a.difficulty, a.tries, a.video, a.candidates, a.start, a.tune)
     import campaign
     diffs = ["hard", "nightmare"] if a.difficulty == "all" else [a.difficulty]
-    campaign.run(diffs, lambda s, d, t: solve(s, d, t, tune=a.tune), tries=a.tries, once=a.next)
+    campaign.run(diffs, lambda s, d, t, start="tryagain": solve(s, d, t, start=start, tune=a.tune), tries=a.tries, once=a.next)
 
 
 if __name__ == "__main__":
