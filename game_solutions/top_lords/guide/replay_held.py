@@ -109,7 +109,8 @@ while True:
     if time.perf_counter() - tap_t > (6 if not seen else 20): print("splash not seen" if not seen else "splash never ended"); os._exit(1)
     time.sleep(0.01)
 t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
-from road import wall_x
+from road import wall_x, half_road
+KX_HALF = 1.22  # the width ratio is read at the wall's depth (y ~0.5), the troop moves at ~0.75: L36 0.716 / L47 0.723 vs KX 0.72 that won them
 LIM = [-9.0, 9.0]  # reachable troop world x on this screen: targets beyond it only wind the closed loop up (N8: guide hugs the wall)
 def calibrate():  # off the start path (it cost ~0.1 s before the first move): wall check + road-width scale
     global wv, KX
@@ -125,6 +126,14 @@ def calibrate():  # off the start path (it cost ~0.1 s before the first move): w
             time.sleep(0.1)
         print(f"reachable world x {LIM[0]:.2f}..{LIM[1]:.2f}")
         print(f"KX {KX:.3f}")
+    elif os.environ.get("GUIDE_HALF"):  # wall stage: scale by the wall-to-edge width (each recording has its own zoom)
+        h_ = []
+        for _ in range(9): h_.append(half_road(grab())); time.sleep(0.1)
+        h_ = [x for x in h_ if not np.isnan(x)]
+        if h_:
+            k_ = KX_HALF * float(np.median(h_)) / float(os.environ["GUIDE_HALF"])
+            if 0.4 < k_ < 1.6: wv = wv * k_ / KX; KX = k_
+        print(f"KX {KX:.3f} (wall stage, {len(h_)} reads)")
 OPENLEAD = float(os.environ.get("OPENLEAD", "0"))  # extra lead in the first 1.5 s: the guide is often already moving when the card ends
 MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's moves exactly, no rule layers
 if MOVES:

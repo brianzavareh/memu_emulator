@@ -15,7 +15,7 @@ GAME = os.path.dirname(HERE)
 VIDEOS = os.path.abspath(os.path.join(ROOT, "..", "videos"))  # downloads stay out of git
 sys.path.insert(0, HERE)
 from vworld import divider_x  # noqa: E402
-from road import road_center, road_span, wall_x  # noqa: E402
+from road import road_center, road_span, wall_x, half_road  # noqa: E402
 
 KX = 0.72  # guide-video world units -> MEmu world units (road walls 0.152-0.874 video vs 0.25-0.76 MEmu)
 
@@ -162,17 +162,17 @@ def track(video, step=0.1):
     crop = game_crop(video); rows = []; last = np.nan
     for t, f in frames(video, step, crop):
         x = troop_group(f, last); last = x if not np.isnan(x) else last
-        a, b = road_span(f); rows.append((t, x, divider_x(f) or np.nan, hud_red(f), (a + b) / 2, b - a, wall_x(f)))
+        a, b = road_span(f); rows.append((t, x, divider_x(f) or np.nan, hud_red(f), (a + b) / 2, b - a, wall_x(f), half_road(f)))
     r = np.array(rows, float); bat = r[:, 3] > 0.01
     roadc = np.mean(~np.isnan(r[bat, 6])) < 0.25  # no white middle wall on this stage (L46): road centre between the snow edges
     if roadc: r[:, 2] = r[:, 4]  # (L47: wall seen in 51% of frames, the end-phase army covers it)
     else: r[:, 2] = wall_track(r[:, 0], r[:, 2], r[:, 6])
-    roadw = float(np.nanmedian(r[bat, 5]))
+    roadw = float(np.nanmedian(r[bat, 5])); halfw = None if roadc else float(np.nanmedian(r[bat, 7]))  # wall stages: wall-to-edge width
     nw = max(1, int(round(0.5 / np.median(np.diff(r[:, 0])))))
     run = np.convolve(r[:, 3] > 0.01, np.ones(nw), "same") >= nw  # 0.5 s of battle HUD in a row
     t0, end = battle_span(r[:, 0], run)
     r = r[(r[:, 0] >= t0) & (r[:, 0] <= end), :3]; r[:, 0] -= t0
-    _TRACKS[video, step] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw})
+    _TRACKS[video, step] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw, "halfw": halfw})
     np.savez(cache, r=_TRACKS[video, step][0], meta=np.array(_TRACKS[video, step][1], dtype=object))
     return _TRACKS[video, step]
 
@@ -242,6 +242,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     if start != "tryagain": env["STARTTAP"] = start
     env.update(WALLGUIDE="1", DODGEGUIDE="1", CLAMP="1", CARDPRESS=os.environ.get("CARDPRESS", "0"), OPENLEAD=os.environ.get("OPENLEAD", "0.15"))  # a finger pressed during the card is never honoured (tested N8: troop frozen); first move on the guide's time  # follow the guide's side of the wall, no dodge from boxes the guide breaks, stay in its range
     if not meta.get("roadc"): env["DIVLOCK"] = "1"
+    if meta.get("halfw") and not meta.get("roadc"): env["GUIDE_HALF"] = f"{meta['halfw']:.4f}"
     if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
     if meta.get("moves"): env["MOVES"] = meta["moves"]  # exact guide moves (moves.py): replaces the rule layers
     env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]
@@ -258,7 +259,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
         if won:
             dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")
             json.dump({"stage": stage, "difficulty": difficulty, "plan": os.path.basename(plan_csv), "run": n, "env": {k2: env[k2] for k2 in
-                       ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT", "ENDSIDE", "EARLY", "WALLGUIDE", "DODGEGUIDE", "CLAMP", "DIVLOCK", "ROADC", "ARMYW", "MOVES", "BACKLASH", "LEAD") if k2 in env}, "meta": meta}, open(dst, "w"), indent=1)
+                       ("STEP", "RATIO", "HOLDUNTIL", "WALL", "DODGE", "ENDT", "ENDSIDE", "EARLY", "WALLGUIDE", "DODGEGUIDE", "CLAMP", "DIVLOCK", "ROADC", "GUIDE_HALF", "ARMYW", "MOVES", "BACKLASH", "LEAD") if k2 in env}, "meta": meta}, open(dst, "w"), indent=1)
             shutil.copy(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), dst.replace(".json", ".win_log.csv"))
             shutil.copy(plan_csv, dst.replace(".json", ".guide.csv"))
             if meta.get("moves"): shutil.copy(meta["moves"], dst.replace(".json", ".moves.json"))

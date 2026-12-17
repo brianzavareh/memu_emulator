@@ -117,3 +117,11 @@ def test_wall_follows_camera_pan_and_ignores_white_prop():
     div = true.copy(); div[5] = 0.87; wall = true.copy(); wall[12] = np.nan  # one misread, one hidden frame
     w = auto.wall_track(t, div, wall)
     assert np.abs(w - true).max() < 0.02  # the old mode filter froze 0.68 or 0.49 for half the battle
+
+
+def test_half_road_wall_to_edge():
+    import numpy as np
+    from road import half_road
+    f = np.full((640, 400, 3), 110, np.uint8); f[:, :60] = 235; f[:, 236:252] = 235  # left snow edge at 0.15, wall 0.59-0.63, right edge off screen
+    assert abs(half_road(f) - (236 - 60) / 400) < 0.01  # only the side whose snow edge is on screen counts
+    f[:, 380:] = 235; assert abs(half_road(f) - np.median([(236 - 60) / 400, (380 - 252) / 400])) < 0.01
