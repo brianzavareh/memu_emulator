@@ -111,6 +111,8 @@ def track(video):
     roadc = np.mean(~np.isnan(r[bat, 6])) < 0.25  # no white middle wall on this stage (L46): road centre between the snow edges
     if roadc: r[:, 2] = r[:, 4]  # (L47: wall seen in 51% of frames, the end-phase army covers it)
     else:  # wall stage: carry the last wall position over frames where the army or effects hide it
+        w = r[:, 2]; h, e = np.histogram(w[~np.isnan(w)], bins=40, range=(0, 1)); mode = (e[h.argmax()] + e[h.argmax() + 1]) / 2
+        r[np.abs(w - mode) > 0.07, 2] = np.nan  # misreads (army/boss white bits, L47 ~0.49) vs the real wall (~0.68, small camera pan)
         ok = ~np.isnan(r[:, 2]); idx = np.where(ok, np.arange(len(r)), 0); np.maximum.accumulate(idx, out=idx)
         if ok.any(): first = np.argmax(ok); idx[:first] = first; r[:, 2] = r[idx, 2]
     roadw = float(np.nanmedian(r[bat, 5]))
@@ -168,20 +170,37 @@ def is_victory(img_path):
     return b > 150 and g > 150 and r < 140 and not (yr > 190 and yg > 150 and yr - yb > 50)
 
 
+def deviation_summary(log_csv, plan_csv):
+    """One line per try: how long it lasted, first divergence from the guide, and how often each rule overrode it."""
+    import deviation as dv
+    rows = dv.read_log(log_csv); ref = float(np.nanmedian([r[3] for r in rows if 1.5 <= r[0] <= 2.0] or [np.nan]))
+    tv, wv = dv.plan_world(plan_csv); dev = dv.deviations(rows, tv - 0.1, wv, ref)
+    last = max((r[0] for r in rows if not np.isnan(r[1])), default=0)
+    first = next((d for d in dev if d[5] and d[0] > 2.5), None); rules = {}
+    for d in dev:
+        for r in d[4].split():
+            if r != "follow": rules[r] = rules.get(r, 0) + 1
+    return f"  survived {last:.1f}s, off-guide {sum(d[5] for d in dev)}/{len(dev)} half-seconds, first at {first[0] if first else '-'}s ({first[4] if first else ''}), rules {rules}"
+
+
 def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"):
-    env = dict(os.environ, STEP="17", RATIO="1.07", HOLDUNTIL="6", WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY="0", SSHIFT="0", BXOFF="0",
+    env = dict(os.environ, STEP=os.environ.get("STEP", "17"), RATIO="1.07", HOLDUNTIL="6", WALL="0" if meta.get("roadc") else "0.08", DODGE="1", ARMYW="1" if meta.get("roadc") else "0", EARLY="0", SSHIFT="0", BXOFF="0",
                OPENAIM="0", CARDPRESS="0", SKIPTAP="0", ENDT=str(meta.get("endt", 99)), ENDSIDE=str(meta.get("end_side", 1)))
     if start != "tryagain": env["STARTTAP"] = start
+    env.update(WALLGUIDE="1", DODGEGUIDE="1", CLAMP="1")  # follow the guide's side of the wall, no dodge from boxes the guide breaks, stay in its range
+    if not meta.get("roadc"): env["DIVLOCK"] = "1"
     if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
     env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]
     py = sys.executable; end = f"{meta['battle_len'] + 1:.1f}"
     for k in range(1, tries + 1):
         n = f"{stage}{k + int(os.environ.get("TRY0", "0")):03d}"
-        subprocess.run([py, "-u", os.path.join(HERE, "replay_held.py"), n, "0.1", "0.05", "0", "-0.1", "60", "0.4", plan_csv, "0", end, "0.7", "3", "0"],
+        subprocess.run([py, "-u", os.path.join(HERE, "replay_held.py"), n, os.environ.get("LEAD", "0.1"), "0.05", "0", "-0.1", "60", "0.4", plan_csv, "0", end, "0.7", "3", "0"],
                        cwd=ROOT, env=env, stdin=subprocess.DEVNULL)
         env.pop("STARTTAP", None)  # later tries start from Try Again
         shot = os.path.join(ROOT, "screens", f"lvl36_run{n}", "end.jpg")
         won = is_victory(shot); print(f"try {k}: {'VICTORY' if won else 'defeat'}", flush=True)
+        try: print(deviation_summary(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), plan_csv), flush=True)
+        except Exception as e: print("deviation summary failed:", e)
         if won:
             dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")
             json.dump({"stage": stage, "difficulty": difficulty, "plan": os.path.basename(plan_csv), "run": n, "env": {k2: env[k2] for k2 in

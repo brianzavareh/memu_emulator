@@ -43,6 +43,8 @@ def troop(f):
     if len(xs) <= 30: return None, len(xs)
     TROOP["hw"] = float(np.percentile(xs, 90) - np.percentile(xs, 10)) / 2 / W; TROOP["top"] = .62 + float(np.percentile(ys, 5)) / H  # army extent for box contact
     LASTX[0] = float(np.median(xs)) / W; return LASTX[0], len(xs)
+DIVLOCK = os.environ.get("DIVLOCK") == "1"; WALLGUIDE = os.environ.get("WALLGUIDE") == "1"
+DODGEGUIDE = os.environ.get("DODGEGUIDE") == "1"; CLAMP = os.environ.get("CLAMP") == "1"
 ROADC = os.environ.get("ROADC") == "1"  # stage without the white middle wall: use the road centre between the snow edges
 from road import road_center, road_span
 def divider(f):
@@ -149,7 +151,8 @@ while True:
     t = time.perf_counter() - t0
     if t > 63: break
     f = grab(); x, n = troop(f); dv = divider(f); tgt = target(t + LEAD); act = ""
-    if dv is not None: lastdiv = dv
+    if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
+    if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
     if x is None:
         missing += 1
         if missing > 40: print(f"troop gone at {t:.1f}s"); break
@@ -162,16 +165,21 @@ while True:
         if t < OPENAIM and tgt > 0.08:  # opening: stand exactly under the visible barrel column (1, 3, 5), not the mapped guide spot
             bb = [b for b in boxes(f) if b[0] > lastdiv]
             if bb: tgt = min(bb, key=lambda b: -b[1])[0] + OPENOFF - lastdiv; act += "openaim "
-        if WALL and t < WALLUNTIL and abs(tgt) < WALL: tgt = WALL if wnow >= 0 else -WALL; act += "wall "  # stay on the side we are on (no dithering across the wall)  # never park under the white middle wall: its arrows are lost
+        graw = tgt  # the guide's own position (before any rule)
+        if WALL and t < WALLUNTIL and abs(tgt) < WALL:
+            side = (1 if graw >= 0 else -1) if WALLGUIDE and abs(graw) > 0.02 else (1 if wnow >= 0 else -1)  # WALLGUIDE: the guide's side (L47 stands just right of it)
+            tgt = WALL * side; act += "wall "  # stay on the side we are on (no dithering across the wall)  # never park under the white middle wall: its arrows are lost
         endp = t > ENDT
         if endp and tgt * ENDSIDE > 0.25: tgt = 0.65 * ENDSIDE; act += "park "  # end phase: pinned against the right wall like all guides, no jitter toward the enemy mass
         if DODGE and not endp:
             aw = os.environ.get("ARMYW") == "1"  # big armies (L46) are wider and taller than L36's
             hw = TROOP["hw"] if aw else 0.03; top = min(.66, TROOP["top"]) if aw else .66
             risk = [b for b in contact_risk(f, x, troop_top=top, half=hw) if b[1] > min(0.60, top - .06)]  # live box about to reach the troop: soldiers touching it die
+            if DODGEGUIDE: risk = [b for b in risk if abs(graw + lastdiv - b[0]) > b[2] / 2 + 0.05]  # the guide stands under it: it breaks it in time, stay
             if risk:
                 b = max(risk, key=lambda b: b[1]); side = 1 if x >= b[0] else -1
                 tgt = (b[0] + side * (b[2] / 2 + hw + 0.05)) - lastdiv; act += "dodge "
+        if CLAMP: tgt = float(np.clip(tgt, wv.min() - 0.03, wv.max() + 0.03)) if not endp else tgt  # never further out than the guide ever went
         if HOLDFROM < t < HOLDUNTIL and wnow > 0.08 and tgt < wnow - 0.06 and hold_used < (HOLDMAX if t < 10 else float(os.environ.get("HOLDLATE", HOLDMAX))) and barrel_ahead(f, x):  # guide leaves the barrel lane but our barrel still stands
             holding = True; hold_used += 0.04; act = "hold "
         elif wnow < 0.05: hold_used = 0.0
