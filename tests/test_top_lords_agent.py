@@ -116,14 +116,16 @@ def test_second_spike_field_kills_first_only_wounds():
     assert s.n > 15  # the planner leaves the lane before the second field
 
 
-def test_spike_guard_allows_a_graze_then_nothing():
+def test_spike_guard_allows_only_the_planned_first_field():
     f = np.full((1280, 800, 3), (220, 220, 225), np.uint8); f[:, 140:620] = (90, 70, 60)
     f[820:960, 140:320] = (55, 70, 88)  # dark brown spike tiles on the left edge (BGR)
     f[830:950, 150:320:30] = (110, 105, 100); f[830:950:12, 150:320] = (110, 105, 100)  # grey steel cones
-    live.SPIKE["hit"] = -99.0
+    live.SPIKE.clear(); live.SPIKE["hit"] = -99.0
     z = live.spike_threats(f, 0.6, 0.08, 0.66, now=100.0)
-    assert len(z) == 1 and abs(z[0][1] - (320 / 800 - live.SPIKE_ALLOW)) < 0.01  # edge may graze it
-    live.spike_threats(f, 0.38, 0.08, 0.66, now=101.0)  # army stood on the field
-    z = live.spike_threats(f, 0.6, 0.08, 0.66, now=102.0)
-    assert abs(z[0][1] - 320 / 800) < 0.01  # within 3 s: the next field must be fully clear
-    live.SPIKE["hit"] = -99.0
+    assert len(z) == 1 and abs(z[0][1] - 320 / 800) < 0.01  # the plan doesn't stand on it: no grazing
+    assert live.spike_threats(f, 0.6, 0.08, 0.66, now=100.1, target_x=0.3) == []  # the plan stands on it (as the video): allowed
+    live.spike_threats(f, 0.3, 0.08, 0.66, now=101.0, target_x=0.3)  # army on the field
+    f[820:960] = f[600:740]; f[640:780, 140:320] = (55, 70, 88); f[650:770, 150:320:30] = (110, 105, 100); f[650:770:12, 150:320] = (110, 105, 100)
+    z = live.spike_threats(f, 0.6, 0.08, 0.66, now=102.0, target_x=0.3)  # the next field, higher up, within 3 s: a threat
+    assert len(z) == 1 and abs(z[0][1] - 320 / 800) < 0.01
+    live.SPIKE.clear(); live.SPIKE["hit"] = -99.0
