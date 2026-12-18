@@ -206,9 +206,21 @@ polyline { fill: none; stroke-width: 2.5; }
 .now { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 6 4; }
 .legend { position: absolute; right: 6px; top: 6px; display: flex; gap: 8px; font-size: 11px; background: #000a; padding: 2px 8px; border-radius: 6px; pointer-events: none; }
 .l-plan { color: #4f8cff; } .l-actual { color: #ff8a3d; } .l-played { color: #9aa3b5; } .l-pin { color: #ffd400; }
-.coach-scrub { display: flex; align-items: center; gap: 8px; width: calc(2 * 375px + 12px); }
+.coach-scrub { display: flex; align-items: center; gap: 8px; width: calc(3 * 375px + 12px); }
 .coach-scrub .time { font-variant-numeric: tabular-nums; color: var(--muted); }
-.coach-help { max-width: 762px; }
+.coach-help { max-width: 1137px; }
 .coach-banner { background: #3a2f00; border: 1px solid #ffd400; border-radius: 6px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; max-width: 738px; }
 .coach-banner .err { color: var(--danger); }
 .coach-log { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px; max-width: 738px; white-space: pre-wrap; margin: 0; }
+.seg line { stroke: #4f8cff; stroke-width: 2.5; }
+.seg.fast line { stroke: #ef4444; }
+.seg line.grab { stroke: transparent; stroke-width: 12; cursor: move; }
+.pt { fill: #4f8cff; stroke: #fff; stroke-width: 1.5; cursor: grab; }
+.pt.stop { fill: #ffd400; }
+.pt.sel { stroke: #ffd400; stroke-width: 3; }
+.pt.locked { fill: #3d8b5a; cursor: not-allowed; }
+.pt-label { font-size: 12px !important; }
+.accepted rect { fill: #22c55e14; } .accepted line { stroke: #22c55e; stroke-width: 2; } .accepted text { fill: #22c55e; stroke: none; }
+.chart-tools { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; align-items: center; background: #000a; padding: 3px 6px; border-radius: 6px; }
+.chart-tools button { padding: 2px 8px; }
+.l-fast { color: #ef4444; }

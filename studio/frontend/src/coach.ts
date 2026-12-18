@@ -1,7 +1,12 @@
 /** Coach page types and path math. applyPins mirrors moves.apply_pins (game_solutions/top_lords/guide/moves.py). */
 export type Pin = { t0: number; t1: number; x: number }  // guide clock (s) and guide units
-export type CoachStage = { stage: number; difficulty: string; won: boolean; moves: boolean; pins: number }
-export type CoachStageInfo = { keys: [number, number][]; guide: string; pins: Pin[]; runs: { name: string; time: number; won: boolean | null }[] }
+export type Key = [number, number]  // [t, x] guide clock and units
+export type CoachStage = { stage: number; difficulty: string; won: boolean; moves: boolean; edited: boolean; accepted: number }
+export type Version = { at: string; until: number; run: string; keys: Key[] }
+export type CoachStageInfo = {
+  keys: Key[]; video_keys: Key[]; stops: number[]; accepted_until: number; versions: Version[]; guide: string
+  runs: { name: string; time: number; won: boolean | null }[]
+}
 export type Row = [number, number | null, number, number, string]  // t, troop x, planned x, divider (screen 0-1), action
 export type CoachRun = { rows: Row[]; kx: number; frames: number[]; won: boolean | null; end: boolean }
 export type CoachState = { paused?: boolean; run?: string; t?: number; g?: number; troop?: number | null; div?: number; kx?: number; xoff?: number; pin?: Pin | null; pause_error?: string }

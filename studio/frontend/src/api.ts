@@ -1,4 +1,4 @@
-import type { CoachPlay, CoachRun, CoachStage, CoachStageInfo, Pin } from './coach'
+import type { CoachPlay, CoachRun, CoachStage, CoachStageInfo, Key } from './coach'
 import type { Board, LogLine, Macro, Match, Move, PuzzleConfig, TemplateInfo } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -63,7 +63,8 @@ export const api = {
   coach: {
     stages: () => req<CoachStage[]>('GET', '/coach/stages'),
     stage: (d: string, s: number) => req<CoachStageInfo>('GET', `/coach/stage/${d}/${s}`),
-    savePins: (d: string, s: number, pins: Pin[]) => req('PUT', `/coach/stage/${d}/${s}/pins`, { pins }),
+    saveKeys: (d: string, s: number, keys: Key[], stops: number[]) => req('PUT', `/coach/stage/${d}/${s}/keys`, { keys, stops }),
+    accept: (d: string, s: number, until: number, run: string) => req<{ version: number }>('POST', `/coach/stage/${d}/${s}/accept`, { until, run }),
     run: (name: string, d: string, s: number) => req<CoachRun>('GET', `/coach/runs/${e(name)}?stage=${s}&d=${d}`),
     fileUrl: (name: string, file: string, v = '') => `/api/coach/runs/${e(name)}/${e(file)}${v ? `?v=${v}` : ''}`,
     play: (d: string, s: number, body: { live: boolean; tries: number }) => req('POST', `/coach/stage/${d}/${s}/play`, body),

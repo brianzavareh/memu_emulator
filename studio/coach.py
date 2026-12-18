@@ -1,8 +1,9 @@
 """Coach page backend (Top Lords Breakout): replay a recorded run with its planned and actual army path, keep Brian's
 pins ("the army should be here at this moment"), start runs that follow them, and live runs that freeze at each pin.
 
-Pins: game_solutions/top_lords/timelines/coach_<stage>_<difficulty>.json {"pins": [{"t0", "t1", "x"}]}, guide clock and
-units, applied by moves.apply_pins in replay_held.py (COACH env, set by auto.py)."""
+Coach file: game_solutions/top_lords/timelines/coach_<stage>_<difficulty>.json {"keys": Brian's path [[t, x]] (guide clock and
+units, replaces the video's moves), "stops": [t] (live coach freezes there), "pins": live nudges not yet merged,
+"accepted_until", "versions": [{"at", "until", "run", "keys"}]}. Read by replay_held.py (COACH env, set by auto.py)."""
 import glob
 import json
 import os
@@ -109,39 +110,56 @@ def stages():
         if k.startswith("_"): continue
         d, s = k.split(); s = int(s)
         out.append({"stage": s, "difficulty": d, "won": (GAME / "timelines" / f"breakout_{s}_{d}.json").is_file(),
-                    "moves": bool(moves_file(s, d)), "pins": len(_pins(s, d))})
+                    "moves": bool(moves_file(s, d)), "edited": "keys" in _data(s, d), "accepted": _data(s, d).get("accepted_until", 0)})
     return sorted(out, key=lambda x: (x["difficulty"], x["stage"]))
 
 
-def _pins(stage: int, d: str):
+def _data(stage: int, d: str) -> dict:
     f = coach_file(stage, d)
-    return json.load(open(f)).get("pins", []) if f.is_file() else []
+    return json.load(open(f)) if f.is_file() else {}
 
 
 @router.get("/stage/{d}/{stage}")
 def stage_info(d: str, stage: int):
     mf = moves_file(stage, _diff(d))
     if not mf: raise HTTPException(404, f"No move list for {d} {stage} yet: run the stage once with auto.py")
-    plan = json.load(open(mf))
+    import moves
+    video = json.load(open(mf))["keys"]; c = _data(stage, d)
+    draft = moves.apply_pins({"keys": c.get("keys") or video}, c.get("pins", []))["keys"]  # live nudges land as pins
     runs = [{"name": r.name, "time": r.stat().st_mtime, "won": won(r)} for r in runs_of(stage, d)[:40]]
-    return {"keys": plan["keys"], "guide": mf.parent.name.split("_", 1)[1], "pins": _pins(stage, d), "runs": runs}
+    return {"keys": draft, "video_keys": video, "stops": c.get("stops", []), "accepted_until": c.get("accepted_until", 0),
+            "versions": c.get("versions", []), "guide": mf.parent.name.split("_", 1)[1], "runs": runs}
 
 
-class Pin(BaseModel):
-    t0: float
-    t1: float
-    x: float
+class Draft(BaseModel):
+    keys: List[List[float]]
+    stops: List[float] = []
 
 
-class Pins(BaseModel):
-    pins: List[Pin]
+@router.put("/stage/{d}/{stage}/keys")
+def save_keys(d: str, stage: int, body: Draft):
+    """Brian's edited path (guide clock, guide units). Replaces the video's moves for the next runs."""
+    keys = sorted(([round(t, 3), round(x, 4)] for t, x in body.keys), key=lambda k: k[0])
+    if len(keys) < 2 or any(b[0] <= a[0] for a, b in zip(keys, keys[1:])): raise HTTPException(400, "path points need increasing times")
+    c = _data(stage, _diff(d)); c.update(keys=keys, stops=sorted({round(t, 3) for t in body.stops}), pins=[])
+    coach_live.write_json(str(coach_file(stage, d)), c)
+    return {"ok": True}
 
 
-@router.put("/stage/{d}/{stage}/pins")
-def save_pins(d: str, stage: int, body: Pins):
-    pins = sorted(({"t0": round(p.t0, 3), "t1": round(max(p.t1, p.t0), 3), "x": round(p.x, 4)} for p in body.pins), key=lambda p: p["t0"])
-    coach_live.write_json(str(coach_file(stage, _diff(d))), {"pins": pins})
-    return {"ok": True, "pins": pins}
+class Accept(BaseModel):
+    until: float
+    run: str = ""
+
+
+@router.post("/stage/{d}/{stage}/accept")
+def accept(d: str, stage: int, body: Accept):
+    """Brian checked a run: the path is right up to `until`. Saved as a new version; runs in between never are."""
+    c = _data(stage, _diff(d))
+    if "keys" not in c: c["keys"] = stage_info(d, stage)["keys"]
+    c.setdefault("versions", []).append({"at": time.strftime("%Y-%m-%d %H:%M"), "until": round(body.until, 2), "run": body.run, "keys": c["keys"]})
+    c["accepted_until"] = round(body.until, 2); c["stops"] = [t for t in c.get("stops", []) if t > body.until]
+    coach_live.write_json(str(coach_file(stage, d)), c)
+    return {"ok": True, "version": len(c["versions"])}
 
 
 @router.get("/runs/{name}")

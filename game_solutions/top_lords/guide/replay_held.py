@@ -148,8 +148,10 @@ if MOVES:
     from auto import blue_area
     MP_ = json.load(open(MOVES))
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
-    PINS = json.load(open(COACH)).get("pins", []) if COACH and os.path.exists(COACH) else []
+    CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
+    if CD.get("keys"): MP_ = dict(MP_, keys=CD["keys"], holds=mv.holds_of(CD["keys"])); print(f"coach: Brian's path, {len(CD['keys'])} points")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
+    STOPS = [{"t0": t_} for t_ in CD.get("stops", [])] + PINS  # live coach freezes at Brian's edited points
     _kt, _kx = np.array(MP_["keys"]).T
     def _hold_windows():  # Brian: no move at all on spikes. Per video spike hold: (no-guard from, locked from, until, x): no guard from
         out = []  # 1.2 s before; the finger is locked once the plan's last move onto the field is done, until the video's next move
@@ -228,8 +230,8 @@ if MOVES and REDGUARD: threading.Thread(target=threat_watch, daemon=True).start(
 threading.Thread(target=streamer, daemon=True).start(); threading.Thread(target=calibrate, daemon=True).start()
 last_img = -1.0; missing = 0
 import coach_live
-PINS = PINS if MOVES else []; NUDGE = [0.0, -1.0, 0.0]  # live nudge: [from, until, world x] overrides the plan
-CO = coach_live.Coach(PINS, os.environ.get("COACH_LIVE") == "1") if MOVES and os.environ.get("COACH") else None
+PINS = PINS if MOVES else []; STOPS = STOPS if MOVES else []; NUDGE = [0.0, -1.0, 0.0]  # live nudge: [from, until, world x] overrides the plan
+CO = coach_live.Coach(STOPS, os.environ.get("COACH_LIVE") == "1") if MOVES and os.environ.get("COACH") else None
 while True:
     t = time.perf_counter() - t0
     if t > 63: break

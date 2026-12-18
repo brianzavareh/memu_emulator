@@ -17,15 +17,23 @@ def test_coach_stage_runs_pins(tmp_path, monkeypatch):
     run.joinpath("t001.0.jpg").write_bytes(b"jpg")
     for k, v in dict(GAME=game, SCREENS=screens, VIDEOS=videos).items(): monkeypatch.setattr(coach, k, v)
     c = TestClient(app)
-    assert c.get("/api/coach/stages").json() == [{"stage": 15, "difficulty": "nightmare", "won": False, "moves": True, "pins": 0}]
+    assert c.get("/api/coach/stages").json() == [{"stage": 15, "difficulty": "nightmare", "won": False, "moves": True, "edited": False, "accepted": 0}]
     s = c.get("/api/coach/stage/nightmare/15").json()
     assert s["guide"] == "abc" and [r["name"] for r in s["runs"]] == ["lvl36_run15001"]
     r = c.get("/api/coach/runs/lvl36_run15001", params={"stage": 15, "d": "nightmare"}).json()
     assert abs(r["kx"] - 0.8) < 0.01 and r["frames"] == [1.0] and r["rows"][0][3] == 0.5
     assert c.get("/api/coach/runs/lvl36_run15001/t001.0.jpg").content == b"jpg"
     assert c.get("/api/coach/runs/lvl36_run15001/..%2Fx.jpg").status_code in (400, 404)
-    c.put("/api/coach/stage/nightmare/15/pins", json={"pins": [{"t0": 3, "t1": 2, "x": -0.1}]})
-    assert json.loads((game / "timelines" / "coach_15_nightmare.json").read_text())["pins"] == [{"t0": 3.0, "t1": 3.0, "x": -0.1}]
+    f = game / "timelines" / "coach_15_nightmare.json"
+    assert c.put("/api/coach/stage/nightmare/15/keys", json={"keys": [[0, 0], [0, 1]]}).status_code == 400  # times must increase
+    assert c.put("/api/coach/stage/nightmare/15/keys", json={"keys": [[0, 0.0], [4, -0.1], [30, -0.1]], "stops": [4]}).json()["ok"]
+    cl = coach.coach_live; cl.save_pin(str(f), 10.0, 1.0, 0.3)  # a live nudge on top of Brian's path
+    s = c.get("/api/coach/stage/nightmare/15").json()
+    assert s["video_keys"][1] == [5, 0.2] and s["stops"] == [4.0] and abs(np.interp(10.5, *np.array(s["keys"]).T) - 0.3) < 1e-6
+    assert c.post("/api/coach/stage/nightmare/15/accept", json={"until": 6, "run": "lvl36_run15001"}).json()["version"] == 1
+    d = json.loads(f.read_text())
+    assert d["accepted_until"] == 6 and d["stops"] == [] and d["versions"][0]["keys"] == d["keys"]
+    assert c.get("/api/coach/stages").json()[0]["accepted"] == 6
 
 
 def test_live_pauses_at_pins_and_on_request(tmp_path, monkeypatch):
