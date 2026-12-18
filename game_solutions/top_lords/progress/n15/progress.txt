@@ -14,3 +14,5 @@ tries 16-18 (LEAD 0.3): 33.3, 33.3, 31.8 s (same as LEAD 0.1). lead03_*.jpg = vi
   (ours breaks them ~1.5 s later). First divergence 5-6 s: the video zigzags 0.46 -> 0.80 -> 0.46 -> 0.80 (video x) in 0.3 s
   steps; our targets reach 0.204 world (= the video's peak x KX 0.706) but the troop turns back at ~0.16 (0.66 screen): it
   can't follow 0.3 s zigzags, so it never stands under the right barrels as long as the video does.
+edit 2: hold the video's right peak (0.29 guide) 5.0-6.3 s instead of its 0.3 s zigzag.
+tries 19-21 (edit 2, LEAD 0.3): 37.6, 33.3, 12.5 s (12.5: army ran into unbroken barrels at 9-11 s). Edit 2 kept. Rotating to N14.
