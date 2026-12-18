@@ -27,3 +27,17 @@ overview_edit4.jpg: the video's army walks through the 9-13 s gate once it is bl
   "14"); the video broke them by 9.5 s and the gate is -139 at 10 s, -78 at 11 s. We are ~0.7 s behind on the centre column.
 tries 34-43 (edit 4, OPENLEAD 0.5): 12.9, 24.9, 28.3, 33.4, 26.0, 26.0, 31.9, 28.3, 31.8, 32.1 s: worse than OPENLEAD 0.15.
 tries 44-53 (edit 4): 33.1, 33.3, 23.5, 33.4, 33.3, 33.7, 34.2, 32.3, 32.1, 32.5 s. end_28-35s.jpg: at 28 s the video has ~3x our army (~70 vs ~20) and shreds the 2,000 x8 rider; ours barely dents it (1,874 x8 at 33.5 s) and dies to its poison. Not an end-game fix: the 13 s gate ring is the gap.
+arrow table (arrows_4-8s.jpg, arrows_8-12s.jpg; video vs tries 007 (34.2 s) and 003):
+  - crossbow pickup ~5.2 s in the video and in both tries: on time.
+  - centre barrel in front of the gate: video 100 -> 91 (8.0) -> 83 (8.4) -> 37 (8.8) -> 13 (9.2) -> gone 9.4 s;
+    007: ~100 (8.0) -> 93 (8.8) -> 58 (9.2) -> 43 (9.6) -> 7 (10.0) -> gone 10.2 s; 003: 88 (9.6) .. 22 (10.8), gone ~11.2 s.
+  - gate: video -139 (10.0) -88 (10.8) -39 (11.6) -12 (12.0); 007 -143 (10.4) -84 (11.2) -38 (12.0): same rate (~65/s),
+    0.4 s later = the centre barrel soaking arrows until 10.2 s. 003: -53 at 12.0 s.
+  - why: lower centre barrels (17/6/23 at 7.6-8.4 s) the video had broken by 7.6 s; our army is right of centre at 7.4-7.8 s
+    (troop 0.72 -> 0.54) because it follows the video's short right trip (7.19-7.6 s) late, so it starts on the centre ~0.5 s late.
+edit 5: edit 4 without the 7.19-7.88 s right trip (stay centre). Metric: centre barrel gone time, gate at 12.0 s.
+tries 54-57 (edit 5): 12.6, 34.1, 31.9, 31.7 s. edit5_check.jpg: centre barrel gone ~9.8 / 9.9 / 9.4 s (was 10.2-11.2, video
+  9.4); gate at 12.0 s -31 / -47 / -40 (was -38 / -53, video -12). Kept. New lag: the right hero barrel (video "27" broken
+  8.4 s, 2 heroes) now breaks ~9.2-10.0 s since we skip the right trip. edit 6: edit 5 + stand between centre and right
+  (0.17 guide) 7.2-7.85 s so the spread covers both.
+tries 58-61 (edit 6): 32.7, 31.7, 32.2, 32.0 s. edit6_check.jpg: centre barrel gone ~10.0-10.4 s (edit 5: 9.4-9.9), gate at 12.0 s -27/-35/-38/-40 (edit 5: -31/-47/-40). Not better: back to edit 5.
