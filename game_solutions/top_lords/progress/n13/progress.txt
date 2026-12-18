@@ -88,3 +88,5 @@ edit 18: side-barrel approaches at 7.9-10.2 s (middle "5" then right "4"/"7" bar
   0.4 s earlier; all other moves at the video's time.
 tries 49-51 (edit 18): 31.1, 14.3, 15.5 s; finger 0 px on every spike hold. Army (blue area) at 26 s: 0.032 vs 0.020 in try 46
   (+60%), but at 10 s smaller (0.0054 vs 0.0088): the earlier move leaves the left barrel's heroes behind. Two tries died at 14-15 s.
+edit 19: left barrel and the 8.0 s move at the video's time; only the right-barrel approach (9.3-10.2 s) 0.4 s earlier.
+tries 52-53 (edit 19): 23.8, 18.6 s (finger 0 px on spikes); try 3 not played (ADB went offline). Paused for Brian's graphics check.
