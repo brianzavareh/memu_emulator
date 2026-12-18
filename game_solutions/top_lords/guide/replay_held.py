@@ -183,7 +183,7 @@ if pressed:  # keep the held finger; anchor its position to where the troop is n
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
     x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
-TH = []; GH = []; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
+TH = []; GH = []; FRZ = [0.0, -9.0]; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
 def threat_watch():  # red gates / boss lanes / poison / spike pads, ~0.16 s per read with a gate in view: off the 50 Hz control loop
     while True:
         try:
@@ -236,7 +236,10 @@ while True:
                 if not np.isnan(lim[0]):
                     tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=list(TH))  # on spikes guard() freezes the army (Brian: a sideways move on spikes kills)
                     if note: tgt = tgt2; act += note
-                    if note.startswith("spike-hold"): SPK = SPK or [0, 0, 0]  # no fixes / kicks while frozen
+                    if note.startswith("spike-hold"):  # no fixes / kicks while frozen; hold the finger where it was when the freeze began
+                        SPK = SPK or [0, 0, 0]
+                        if t - FRZ[1] > 0.3: FRZ[0] = tgt
+                        FRZ[1] = t; tgt = FRZ[0]  # (following the troop reading would chase its noise: N13 drifted 0.25 left on a pad)
             AH.append((t, blue_area(f)))
             for w in WAITS:
                 if w[0] in WDONE or t + LEAD + TSHIFT - DELAY[0] < w[0]: continue

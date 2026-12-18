@@ -78,7 +78,7 @@ def threats(f, army_top=0.66, bosses=True, troop_x=None, hw=0.03, target_x=None)
     if bosses:
         th += boss_threats(f, army_top)
         sp = P.spikes(f); th += [(x0, x1, "spike") for x0, x1, y0, y1 in sp if y1 >= army_top - 0.03 and y0 <= 0.9]
-        if troop_x is not None and any(y1 >= army_top - 0.03 and y0 <= 0.9 and troop_x + hw > x0 and troop_x - hw < x1 for x0, x1, y0, y1 in sp):
+        if troop_x is not None and any(y1 >= army_top - 0.03 and y0 <= army_top + 0.14 and troop_x + hw > x0 and troop_x - hw < x1 for x0, x1, y0, y1 in sp):  # a field already behind the army (N13 11 s: y0 0.8) is no reason to freeze
             th.append((-9.0, -9.0, "onspike"))
     return th
 
