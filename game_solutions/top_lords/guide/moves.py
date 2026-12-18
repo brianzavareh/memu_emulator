@@ -138,6 +138,19 @@ def coach_fix(bias, ref, slope, w, dt, ki=1.5, dead=0.012, big=0.03, flat=0.15, 
     return float(np.clip(bias + ki * dt * (ref - w), -lim, lim))
 
 
+def pick_troop(cx, cnt, last, last_n, near=0.25):
+    """Which blue blob is the army: cx = blob x (0..1), cnt = its blue pixels. The nearest one to the last army x, but
+    never a speck (an arrow: N13 17:47/17:49 a 2-px blob next to the army took the tracker, which then stayed there
+    while the army moved on, so the bot steered blind). Nothing near: the biggest blob if it is army-sized (half the
+    last army or more), so the tracker finds the army again after a fast move. None: not seen."""
+    ok = [i for i in range(len(cx)) if cnt[i] > 30]
+    if not ok: return None
+    i = min(ok, key=lambda i: abs(cx[i] - last))
+    if abs(cx[i] - last) <= near: return i
+    j = max(ok, key=lambda i: cnt[i])
+    return j if last_n and cnt[j] >= 0.5 * last_n else None
+
+
 def stuck(hist, gap=0.03, still=0.012, dur=0.4):
     """For dur s the army stood still while the spot the finger means stayed more than gap away: it is pressed against
     a road edge (or the game dropped part of the drag). The drag is relative, so that finger travel is lost and every

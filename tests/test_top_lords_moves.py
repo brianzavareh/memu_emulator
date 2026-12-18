@@ -164,3 +164,18 @@ def test_road_edge_does_not_shift_the_rest_of_the_path():
         err = np.abs(a1[after] - path(t[after])).max(); spread = np.abs(a1 - a2)[after].max()
         if new: assert err < 0.02 and spread < 0.02, (err, spread)
         else: assert err > 0.03  # without the re-anchor the lost drag shifts everything after the edge
+
+
+def test_pick_troop_ignores_specks_and_finds_the_army_again():
+    # N13 17:49: a 2-px arrow next to the army's old spot, the army already moved 0.3 left
+    assert moves.pick_troop([0.76, 0.45], [2, 880], 0.745, 930) == 1
+    assert moves.pick_troop([0.70, 0.45], [120, 880], 0.745, 930) == 0  # a real blob near: the nearest still wins
+    assert moves.pick_troop([0.40], [100], 0.745, 930) is None  # far and small (a barrel icon): not the army
+    assert moves.pick_troop([0.76], [2], 0.745, 930) is None
+
+
+def test_no_re_anchor_while_the_army_stands_on_the_path():
+    hist = [(t, 0.2 + 0.001 * (t % 0.1), 0.21) for t in np.arange(0, 1, 0.06)]  # still, 0.01 from where the finger means
+    assert not moves.stuck(hist)
+    hist = [(t, 0.2, 0.2 if t < 0.8 else 0.3) for t in np.arange(0, 1, 0.06)]  # a move just started: the army lags
+    assert not moves.stuck(hist)

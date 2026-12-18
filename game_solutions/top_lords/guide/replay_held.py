@@ -32,16 +32,17 @@ LAST_F = [None]  # newest frame: the game video (recorder.py) writes it at a ste
 def grab():
     im = c.take_screenshot_image(0, refresh_display=False); LAST_F[0] = cv2.cvtColor(np.array(im.convert("RGB")), cv2.COLOR_RGB2BGR); return LAST_F[0]
 LASTX = [0.497]
+import moves as mv  # pick_troop (tracker); MOVES mode imports it again, harmless
 TROOP = {"hw": 0.03, "top": 0.66}
 def troop(f):
     """Troop x = blue cluster nearest the last troop x (blue archer icons on barrels pass through the same band)."""
     H, W = f.shape[:2]; m = cv2.inRange(cv2.cvtColor(f[int(.62*H):int(.85*H)], cv2.COLOR_BGR2HSV), (100, 170, 90), (125, 255, 255))
     if cv2.countNonZero(m) <= 30: return None, 0
     n, lab, st, cen = cv2.connectedComponentsWithStats(cv2.dilate(m, np.ones((1, int(.06 * W)), np.uint8)))  # merge units into groups
-    k = min(range(1, n), key=lambda k: abs(cen[k][0] / W - LASTX[0]) - 1e-6 * st[k, 4])
-    if abs(cen[k][0] / W - LASTX[0]) > 0.25: return None, 0  # nothing near the troop: don't jump to a barrel icon
-    ys, xs = np.nonzero((lab == k) & (m > 0))
-    if len(xs) <= 30: return None, len(xs)
+    cnt = np.bincount(lab[m > 0], minlength=n)[1:]  # blue pixels per blob (not the dilated area)
+    k = mv.pick_troop([c[0] / W for c in cen[1:]], cnt, LASTX[0], TROOP.get("n"))
+    if k is None: return None, 0  # nothing near the troop and nothing army-sized: don't jump to a barrel icon
+    ys, xs = np.nonzero((lab == k + 1) & (m > 0)); TROOP["n"] = len(xs)
     TROOP["hw"] = float(np.percentile(xs, 90) - np.percentile(xs, 10)) / 2 / W; TROOP["top"] = .62 + float(np.percentile(ys, 5)) / H  # army extent for box contact
     LASTX[0] = float(np.median(xs)) / W; return LASTX[0], len(xs)
 DIVLOCK = os.environ.get("DIVLOCK") == "1"; WALLGUIDE = os.environ.get("WALLGUIDE") == "1"
