@@ -41,3 +41,5 @@ tries 68-73 (boss-bar fix): 26.4, 37.1, 27.2, 27.8, 27.4, 27.9 s. death_27s_b.jp
   so the mid-boss (1,500 x8) crushes us. gate_pass_edit5.jpg: the video's -100 gate is +6 (blue) when the army walks through it
   at 13.2-13.8 s (ring of +1s); ours is still -4 / -38 there. Root: the '10' gold-crossbow barrel above that gate breaks at
   ~10.8 s in the video (weapon upgrade, stronger arrows), ours ~12 s, so our gate fills too slowly.
+tries 74-83 (edit 4 + boss-bar change): 27.7, 28.6, 27.6, 25.9, 26.5, 27.9, 27.6, 27.2, 36.1, 28.0 s. Since the wider boss-bar shape no try passed 40 s (before: 3 of 12); it also adds boss dodges at the mid-boss. Undone (bosses() shape back); red_threats keeps its boss-bar skip.
+tries 84-93 (boss-bar shape undone): 6.9, 27.2, 27.3, 12.2, 27.9, 28.4, 27.6, 27.7, 27.6, 20.3 s. The 48-58 s tries were luck; the mid-boss at 27 s is robust: our army is about half the video's after the -100 gate stays red. Parked.

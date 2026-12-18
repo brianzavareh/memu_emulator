@@ -25,3 +25,5 @@ tries 28-33 (edit 4): 30.9, 33.4, 34.0, 32.1, 33.2, 32.6 s (same as edit 2).
 overview_edit4.jpg: the video's army walks through the 9-13 s gate once it is blue (ring of +1s at 13 s) and has ~60 soldiers
   at 17 s (ours ~30). barrels_6-10s.jpg: our arrows are still on the centre barrels in front of that gate at 9-10 s ("80",
   "14"); the video broke them by 9.5 s and the gate is -139 at 10 s, -78 at 11 s. We are ~0.7 s behind on the centre column.
+tries 34-43 (edit 4, OPENLEAD 0.5): 12.9, 24.9, 28.3, 33.4, 26.0, 26.0, 31.9, 28.3, 31.8, 32.1 s: worse than OPENLEAD 0.15.
+tries 44-53 (edit 4): 33.1, 33.3, 23.5, 33.4, 33.3, 33.7, 34.2, 32.3, 32.1, 32.5 s. end_28-35s.jpg: at 28 s the video has ~3x our army (~70 vs ~20) and shreds the 2,000 x8 rider; ours barely dents it (1,874 x8 at 33.5 s) and dies to its poison. Not an end-game fix: the 13 s gate ring is the gap.
