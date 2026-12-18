@@ -97,3 +97,10 @@ tries 57-59 (DirectX, plain video plan): 30.3, 30.6, 25.0 s; 60-61 (dodge gates 
   The last gate was never seen by the guard: it is pale/translucent (s ~90, v ~115) and touches the red horde, so the red-gate
   detector missed it. perceive.wide_red_gates now finds it (rows mostly red across > 30% of the road). It spans x 0.19-0.81 of a
   0.10-0.90 road at 30.6 s: no spot for the army beside it, so it can only be shot up, which needs the video's ~5x bigger army.
+side barrels "100" (side_barrels_100.jpg, label reads in try 60): two at road x -0.18/+0.19 from 18 s, then a "100" at +0.24..+0.28
+  (24-26 s) that ours never hits (still 100 when it passes); the video's big army shoots it to 49 by 26 s from its spot on pad 4.
+  The only gap off the pads is 23.0-24.0 s (pad 3 passes by 23.0, pad 4's window starts 24.0).
+edit 20 (detour): 23.05 s from the video's x (-0.10 guide) right to +0.24 guide (under the right "100" lane, barrel still at
+  y 0.39, far from the army), hold to 23.6 s, back to the video's x by 23.95 s; 2 extra direction changes, nothing else changed.
+tries 62-64 (edit 20 detour): try 1 not started (ADB dropped: touch server now reconnects before a try), 28.0, 31.6 s (best).
+  The right barrel went 120 -> 91 -> 76 during/after the detour (was never hit before), but stays up: 76 at 28 s.

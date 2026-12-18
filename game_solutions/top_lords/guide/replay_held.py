@@ -59,11 +59,18 @@ subprocess.run([A, "-s", "127.0.0.1:21503", "forward", "tcp:1080", "tcp:1080"], 
 subprocess.run([A, "-s", "127.0.0.1:21503", "shell", "pkill -f com.android.commands.monkey"], stdin=subprocess.DEVNULL)
 MP = subprocess.Popen([A, "-s", "127.0.0.1:21503", "shell", "monkey --port 1080"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 subprocess.run([A, "-s", "127.0.0.1:21503", "shell", "for i in $(seq 60); do netstat -ln | grep -q ':1080 ' && break; sleep 0.25; done"], stdin=subprocess.DEVNULL)
-for _ in range(60):
+sk = None
+for i_ in range(120):  # MEmu's adb drops now and then (WinError 10054): renew the forward and the monkey server, don't start blind
     try: sk = socket.create_connection(("127.0.0.1", 1080), 1); sk.sendall(b"wake\n"); r = sk.recv(64)
     except Exception: r = b""
     if r: break
+    sk = None
+    if i_ % 20 == 19:
+        subprocess.run([A, "connect", "127.0.0.1:21503"], stdin=subprocess.DEVNULL, capture_output=True)
+        subprocess.run([A, "-s", "127.0.0.1:21503", "forward", "tcp:1080", "tcp:1080"], stdin=subprocess.DEVNULL)
+        MP = subprocess.Popen([A, "-s", "127.0.0.1:21503", "shell", "monkey --port 1080"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.25)
+if sk is None: sys.exit("touch server (monkey) unreachable: no try started")
 MKL = threading.Lock()
 def mk(cmd):
     with MKL: sk.sendall((cmd + "\n").encode()); sk.recv(64)
