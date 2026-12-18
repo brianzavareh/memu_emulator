@@ -42,3 +42,7 @@ edit 9: a planned spike hold (from the video) starts 1.2 s early at the video's 
 edit 10: after a planned hold, still on the pad: stay at the plan's spot (no +0.18 guard step). tries 31-33: 18.4, 11.6, 15.1 s.
   The 11.6 s try had a pink-tinted lead soldier from 0.5 s and only ~4 soldiers by 7 s (not our moves): early losses vary by try.
 N13 parked at 33 hands-on tries, best 30.4 s.
+army size vs video (blue area ratio, ~0.65 = same army on our screen): equal to 5 s, then 0.23-0.37 at 8-10 s, 0.5-0.75 at 11-14 s,
+  falling from 15 s; at 18-19 s the video's army grows x5 through the middle gate, ours doesn't. early_barrels_video_vs_ours.jpg:
+  the video breaks the left barrel by ~6 s, ours by ~7.5 s with the same army at the same x; in the video the barrel crossbowmen
+  glow gold. Our arrows do less damage (upgrades / version?), so time-matched moves leave barrels unbroken.
