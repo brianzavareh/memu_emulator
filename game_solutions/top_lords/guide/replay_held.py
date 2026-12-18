@@ -203,7 +203,7 @@ while True:
             if REDGUARD:
                 lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
                 if not np.isnan(lim[0]):
-                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim)
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], bosses=os.environ.get("BOSSGUARD", "1") == "1")
                     if note: tgt = tgt2; act += note
             g = t + LEAD + TSHIFT; h = mv.hold_at(HOLDS, g)
             if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s

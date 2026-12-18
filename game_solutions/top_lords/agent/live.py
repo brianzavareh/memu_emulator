@@ -53,17 +53,32 @@ def red_threats(f, army_l, army_r, values=None):
     return out
 
 
-def guard(f, tgt_world, troop_x, hw, div, lim, margin=0.02):
-    """Shift the target (world = screen - div) out of the way of a big red gate. Returns (target, note)."""
-    th = red_threats(f, troop_x - hw - margin, troop_x + hw + margin)
+def boss_threats(f, army_top=0.66):
+    """Lanes to keep out of: the column in front of a boss about to strike, and live green poison pools.
+    Rider (pale-gold horseman, N12/N15 end boss) throws poison down its own lane: avoid its column whenever it is
+    within ~0.15 screen of the army. Other bosses (sword knights) hit what is in front once they reach the army."""
+    out = []
+    for b in P.bosses(f):
+        near = b["y_bottom"] >= army_top - (0.15 if b["rider"] else 0.05)
+        if near: out.append((b["x0"] - 0.03, b["x1"] + 0.03, "rider" if b["rider"] else "boss"))
+    out += [(x0, x1, "poison") for x0, x1, y0, y1 in P.poison(f) if y1 > army_top - 0.1]
+    return out
+
+
+def guard(f, tgt_world, troop_x, hw, div, lim, margin=0.02, army_top=0.66, bosses=True):
+    """Shift the target (world = screen - div) so the army (now and at the target) stays clear of big red gates,
+    a boss's strike lane and poison pools. Returns (target, note)."""
+    tx = tgt_world + div; lo, hi = min(troop_x, tx) - hw - margin, max(troop_x, tx) + hw + margin
+    th = [(l, r, f"red{v}") for l, r, v in red_threats(f, lo, hi)]
+    if bosses: th += [z for z in boss_threats(f, army_top) if z[1] >= lo and z[0] <= hi]
     if not th: return tgt_world, ""
-    l = min(t[0] for t in th); r = max(t[1] for t in th)
-    left, right = l - hw - margin - div, r + hw + margin - div  # army fully left / right of the gate(s)
-    ok = [c for c in (left, right) if lim[0] <= c <= lim[1]]
-    if not ok: return tgt_world, "red-unavoidable "
-    best = min(ok, key=lambda c: abs(c - tgt_world)) if abs(tgt_world - (troop_x - div)) > 0.02 else min(ok, key=lambda c: abs(c - (troop_x - div)))
-    vals = ",".join(str(t[2]) for t in th)
-    return best, f"redguard({vals}) "
+    def clear(c): return all(c + hw + margin <= l or c - hw - margin >= r for l, r, _ in th)
+    cands = sorted({l - hw - margin for l, _, _ in th} | {r + hw + margin for _, r, _ in th})
+    ok = [c - div for c in cands if clear(c) and lim[0] <= c - div <= lim[1]]
+    if clear(tx) and clear(troop_x): return tgt_world, ""
+    names = ",".join(z[2] for z in th)
+    if not ok: return tgt_world, f"unavoidable({names}) "
+    return min(ok, key=lambda c: abs(c - tgt_world)), f"guard({names}) "
 
 
 class Live:

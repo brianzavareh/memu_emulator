@@ -143,3 +143,31 @@ if __name__ == "__main__":
         sc = scene(cv2.imread(p)); print(p, "wall", sc["wall"], "span", sc["span"])
         for o in sorted(sc["objects"], key=lambda o: -o["y"]):
             print("  ", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in o.items() if k != "box"})
+
+
+def bosses(f):
+    """Bosses carry a floating health bar with an "xN" lives count (red, turning orange/yellow as it drops) above them;
+    red gates are thick boxes, the bar is long and thin. -> [{x0, x1 (screen fractions of the body), y_bar, y_bottom, rider}]
+    rider: pale-gold armoured horseman (throws green poison straight down its own lane, N12/N15 end boss)."""
+    H, W = f.shape[:2]; hsv = _hsv(f)
+    m = red_mask(hsv, 150, 150) | cv2.inRange(hsv, (8, 150, 180), (32, 255, 255))
+    m[:int(0.08 * H)] = 0; m[int(BOTTOM * H):] = 0  # top-centre HUD shows the stage boss count: not a boss on the road
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((3, max(3, W // 100)), np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(m); out = []
+    for k in range(1, n):
+        x, y, w, h, a = st[k]
+        if not (0.09 * W < w < 0.4 * W and 0.006 * H < h < 0.03 * H and w / h > 5 and a > 0.6 * w * h): continue
+        cx = (x + w / 2) / W; half = max(0.09, 0.6 * w / W)
+        x0, x1, yb = max(0.0, cx - half), min(1.0, cx + half), min(1.0, (y + h) / H + 0.17)
+        body = hsv[y + h:int(yb * H), int(x0 * W):int(x1 * W)]
+        gold = cv2.countNonZero(cv2.inRange(body, (14, 60, 170), (26, 200, 255))) if body.size else 0
+        out.append(dict(x0=x0, x1=x1, y_bar=y / H, y_bottom=yb, rider=bool(gold > 0.04 * body.shape[0] * body.shape[1]) if body.size else False))
+    return out
+
+
+def poison(f):
+    """Green poison pools on the road (lethal while they last, ~0.8 s): [(x0, x1, y0, y1)] screen fractions."""
+    H, W = f.shape[:2]; m = cv2.inRange(_hsv(f), (38, 90, 90), (85, 255, 255)); m[:int(TOP * H)] = 0
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(m)
+    return [(x / W, (x + w) / W, y / H, (y + h) / H) for x, y, w, h, a in st[1:] if a > 0.004 * H * W]

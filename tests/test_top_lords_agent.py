@@ -81,7 +81,7 @@ def test_red_guard_steers_out_of_the_way():
     f = _frame_with_red_gate(300, 460, 700, 770)
     troop_x = 0.47; hw = 0.05; div = 0.475
     tgt, note = live.guard(f, 0.0, troop_x, hw, div, (-0.25, 0.25))
-    assert "redguard" in note
+    assert "guard(red" in note
     l, r = 300 / 800 - div, 460 / 800 - div
     assert tgt <= l - hw or tgt >= r + hw  # whole army clear of the gate
     tgt2, note2 = live.guard(f, 0.2, 0.7, hw, div, (-0.25, 0.25))  # army far to the right: no change
@@ -93,3 +93,15 @@ def test_moves_keys_follow_plan():
     kt, kx = np.array(keys).T
     assert all(np.diff(kt) > 0)
     assert abs(np.interp(4.0, kt, kx) - 0.3 * 0.59 / 0.72) < 1e-3 and abs(kx[-1] + 0.3 * 0.59 / 0.72) < 1e-3
+
+
+def test_poison_rider_lane_is_avoided():
+    f = np.full((1280, 800, 3), (220, 220, 225), np.uint8); f[:, 140:620] = (90, 70, 60)
+    f[560:572, 200:360] = (40, 40, 230)  # boss health bar: long thin red
+    f[580:780, 220:340] = (120, 200, 235)  # pale-gold armour under it (BGR)
+    b = perceive.bosses(f)
+    assert len(b) == 1 and b[0]["rider"] and b[0]["x0"] < 280 / 800 < b[0]["x1"]
+    tgt, note = live.guard(f, 0.0, 0.35, 0.06, 0.475, (-0.3, 0.3), army_top=0.66)  # army right under the rider
+    assert "rider" in note and (tgt + 0.475 - 0.06 >= b[0]["x1"] or tgt + 0.475 + 0.06 <= b[0]["x0"])
+    f[800:900, 400:500] = (60, 220, 60)  # green poison pool on the right too
+    assert any(z[2] == "poison" for z in live.boss_threats(f, 0.66))

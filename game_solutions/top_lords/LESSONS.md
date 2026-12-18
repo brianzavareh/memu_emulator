@@ -13,7 +13,18 @@ What every win so far (Hard 36/46/47/48, Nightmare 2/7/8) had in common, as rule
 7. **No wasted arrows**: never stand under the white middle wall, don't stand where only red gates are in range, dash across empty stretches.
 8. **Enemies**: shield soldiers, boars and sword soldiers walk down and kill on contact: shoot them before they arrive, never dodge through them, keep away from the enemy mass at the end (park against the side wall like the guides).
    **Fire throwers** (flame in hand) hurt the army from range while alive: kill them early when the soldiers they would burn are worth more than what else is in range (not always: a crossbow barrel can be worth more).
-9. **Input**: hold one finger, stream <= 17 px per 16 ms frame (faster is ignored), ~0.12 s input lag, ~25 px slack after a direction change; the troop moves ~1.07x the finger.
+9. **Bosses** (all have a floating health bar with "xN" lives; `agent/perceive.bosses`, `agent/live.boss_threats`):
+   - **Gold horseman / poison rider** (end boss of Nightmare 12 "640 x8" and 15 "2,000 x8"; pale-gold armour, red cape, rides down one side):
+     throws **green poison straight down its own lane**: a pool about as wide as the boss (+-0.15 screen) lands on the troop line and
+     stays ~0.8 s; everything in it dies (N15 guide 32.65 s). Tell: the boss's bar comes within ~0.15 screen of the army.
+     Safe spot: **beside it, never in front** (guides shoot it from the side; arrows angle in). Move out ~0.5-1 s before, come back after the pool fades.
+   - **Red sword knight** (mini-boss, round shield, "270 x6"; N12 ~28-31 s, N2 "800 x8"): walks into the army and swings a big sword that wipes the
+     front rows (our N12 run died at 31.5 s that way; tell: sword raised ~0.2 s before). Kill it before contact or keep out of its column when it arrives.
+   - **Barbarian with mace / spiked beast** (Nightmare 14, "840 x5", "4,000 x3"): area hits on the army (red burst); not yet studied.
+   The guard (`BOSSGUARD=1`, on by default) keeps the army out of a close boss's lane and off poison pools.
+10. **Red gates can be shot past zero**: they then turn blue (N15: -69 -> +2 in ~0.7 s under a big army).
+11. **Fire throwers** are red soldiers with an orange flame swirl in hand and a red glow on the ground (N12, ~8-12 s).
+12. **Input**: hold one finger, stream <= 17 px per 16 ms frame (faster is ignored), ~0.12 s input lag, ~25 px slack after a direction change; the troop moves ~1.07x the finger.
 
 ## Agent: playing without a guide (`python -m game_solutions.top_lords.agent.run <stage> --difficulty nightmare`)
 Pure RL would need thousands of one-minute tries. Instead: **map -> simulate -> plan -> play -> learn** (model-based):
