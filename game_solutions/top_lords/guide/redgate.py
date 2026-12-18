@@ -49,11 +49,3 @@ def fast_gates(f, y0=0.35, y1=0.82):
         d = "".join(ch for ch in txt if ch.isdigit()); out.append(((x + w / 2) / W, (y + h / 2) / H + y0, w / W, int(d) if d else None))
     return out
 
-
-def clear_of(tgt, gates, half, y=(0.55, 0.76)):
-    """Screen x for the troop that keeps the army (tgt +- half) off every bad gate near the troop line, moved the least."""
-    for gx, gy, gw, v in gates:
-        if v is None or v < BAD or not (y[0] <= gy <= y[1]): continue  # unread: likely a red enemy clump, not a sign
-        lo, hi = gx - gw / 2 - half - 0.02, gx + gw / 2 + half + 0.02
-        if lo < tgt < hi: tgt = lo if tgt - lo < hi - tgt else hi
-    return tgt

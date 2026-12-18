@@ -2,6 +2,39 @@
 
 Living notes: update after every attempt that teaches something.
 
+## Playbook for any Breakout stage (no video needed)
+What every win so far (Hard 36/46/47/48, Nightmare 2/7/8) had in common, as rules the agent (`agent/`) plans with:
+1. **Only movement timing matters** (troop level has no effect). The stage is identical every try: same things, same lanes, same times. So learn the stage once, then plan.
+2. **Opening decides the run.** Be under the first barrels by the first volley and break all of them before leaving (L36: barrels 1/3/5 by 4.5 s; N2: crossbow barrel by 10.5 s). A start barrel left at 1-2 HP keeps soaking arrows and the run dies at ~15 s.
+3. **Red gates: -5 or better is fine, worse never.** A -80 gate kills every regular soldier at once. Shooting a red gate raises it (-20 -> -17), so a small one can be shot down and walked through; a big one is a wall: plan around it. An unread red gate counts as deadly.
+4. **Blue gates grow when shot** (+0 -> +52 on N2): stand under a blue gate while nothing better is in range, then walk through it.
+5. **Never touch a live barrel**: the soldiers it touches die (Hard/Nightmare). Break it before it reaches the troop line or be out of its lane.
+6. **Barrel rewards**: a gold weapon icon on top = a hero (crossbow: 8 angled arrows per attack, stand a bit right of the target so its spread hits); blue soldiers on top = several archers; a bare barrel = one archer.
+7. **No wasted arrows**: never stand under the white middle wall, don't stand where only red gates are in range, dash across empty stretches.
+8. **Enemies**: shield soldiers, boars and sword soldiers walk down and kill on contact: shoot them before they arrive, never dodge through them, keep away from the enemy mass at the end (park against the side wall like the guides).
+   **Fire throwers** (flame in hand) hurt the army from range while alive: kill them early when the soldiers they would burn are worth more than what else is in range (not always: a crossbow barrel can be worth more).
+9. **Bosses** (all have a floating health bar with "xN" lives; `agent/perceive.bosses`, `agent/live.boss_threats`):
+   - **Gold horseman / poison rider** (end boss of Nightmare 12 "640 x8" and 15 "2,000 x8"; pale-gold armour, red cape, rides down one side):
+     throws **green poison straight down its own lane**: a pool about as wide as the boss (+-0.15 screen) lands on the troop line and
+     stays ~0.8 s; everything in it dies (N15 guide 32.65 s). Tell: the boss's bar comes within ~0.15 screen of the army.
+     Safe spot: **beside it, never in front** (guides shoot it from the side; arrows angle in). Move out ~0.5-1 s before, come back after the pool fades.
+   - **Red sword knight** (mini-boss, round shield, "270 x6"; N12 ~28-31 s, N2 "800 x8"): walks into the army and swings a big sword that wipes the
+     front rows (our N12 run died at 31.5 s that way; tell: sword raised ~0.2 s before). Kill it before contact or keep out of its column when it arrives.
+   - **Barbarian with mace / spiked beast** (Nightmare 14, "840 x5", "4,000 x3"): area hits on the army (red burst); not yet studied.
+   The guard (`BOSSGUARD=1`, on by default) keeps the army out of a close boss's lane and off poison pools.
+10. **Red gates can be shot past zero**: they then turn blue (N15: -69 -> +2 in ~0.7 s under a big army).
+11. **Fire throwers** are red soldiers with an orange flame swirl in hand and a red glow on the ground (N12, ~8-12 s).
+12. **Input**: hold one finger, stream <= 17 px per 16 ms frame (faster is ignored), ~0.12 s input lag, ~25 px slack after a direction change; the troop moves ~1.07x the finger.
+
+## Agent: playing without a guide (`python -m game_solutions.top_lords.agent.run <stage> --difficulty nightmare`)
+Pure RL would need thousands of one-minute tries. Instead: **map -> simulate -> plan -> play -> learn** (model-based):
+- `agent/perceive.py`: one frame -> barrels (HP, reward icon), red/blue gates (value), enemy groups (size, fire), wall. Lane x uses the road edges at the object's own height (perspective).
+- `agent/scout.py`: a try's frames -> stage map (`agent/maps/<stage>_<difficulty>.json`): screen speed v(y) fitted from barrels/gates, each sighting -> arrival time at the troop line, sightings clustered per object. Maps from several tries merge.
+- `agent/sim.py` + `agent/plan.py`: simulator (damage per soldier, barrel breaks, gate values, contact and fire losses) and a beam search over lane choices every 0.3 s; penalties encode the rules above.
+- `agent/live.py`: in the player (`AGENT=` in `replay_held.py`) it re-plans the next 10 s every 1.5 s from what it sees (works on a never-seen stage), and the **red guard** (`REDGUARD=1`, on by default, also for guide moves) steers the army clear of any red gate worse than -5 in the last ~2 s.
+- `agent/learn.py`: after each try, replays what we did in the simulator and refits its numbers to the real army size and barrel break times; `agent/knowledge.json` carries them to the next stage.
+- Map quality: saved frames are full size in agent mode (OCR on half-size frames misreads gate numbers, e.g. -20 as -28).
+
 ## Fast procedure for a new guide video (second video took ~3 min to a first replay)
 1. `yt-dlp -f "bv*[ext=mp4]" <url>` (retry on HTTP 403, it resumes).
 2. `python guide/guide_track.py video.mp4` (~75 s for 69 s of 1180×2554 video) → `<video>_world.csv`: t, troop x (blue cloth median, green bars if any), road divider x.
