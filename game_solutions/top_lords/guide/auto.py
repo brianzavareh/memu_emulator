@@ -350,6 +350,11 @@ def play_once(stage, plan_csv, start, d):
 
 def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=False):
     """Guide search -> plan -> replay until VICTORY. Returns the winning try number, None, or "no-guide"."""
+    if video and os.environ.get("QUICK") == "1":  # Coach: reuse the guide analysis of the last run (it takes a minute or more)
+        vid = re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", video).split("&")[0]; dd = os.path.join(VIDEOS, f"lvl{stage}{d[0]}_{vid}")
+        if os.path.exists(os.path.join(dd, "meta.json")):
+            meta = json.load(open(os.path.join(dd, "meta.json"))); print("quick start: cached guide analysis", flush=True)
+            return play_stage(stage, os.path.join(dd, "plan_world.csv"), meta, tries, start, d)
     if video: cands = [{"id": re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", video).split("&")[0], "views": 0, "title": video}]
     else: cands = find_guides(stage, d)[:candidates]
     if not cands: print(f"no guide video found for {d} stage {stage}", flush=True); return "no-guide"
@@ -379,6 +384,7 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=F
                 mv_["holds"] = [[h_[0], h_[1], h_[2] + dx_] if t0_ + 0.3 <= h_[0] and h_[1] <= t1_ - 0.3 else h_ for h_ in mv_["holds"]]
             json.dump(mv_, open(meta["moves"], "w")); print("moves edits:", ed, flush=True)
     print("guide:", g["id"], "meta:", meta, flush=True)
+    json.dump(meta, open(os.path.join(os.path.dirname(plan), "meta.json"), "w"))  # QUICK=1 replays start from this
     if tune and meta.get("moves"):
         import tune as tn
         return 1 if tn.run(stage, d, meta, g["path"], play_once(stage, plan, start, d), tries) else None

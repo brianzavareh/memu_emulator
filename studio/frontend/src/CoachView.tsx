@@ -295,6 +295,10 @@ export default function CoachView() {
             <button className="danger" onClick={() => api.coach.stop()}>■ Stop</button>
           </div>}
         </div>
+        {play?.running && <div className="coach-status">{st?.start != null ? '● Playing: the chart follows the game live'
+          : play.log.some(l => l.includes('tapped Try Again')) ? '● Try Again pressed, battle starting…'
+          : play.log.some(l => l.includes('quick start')) ? '● Waiting for the Try Again button…' : '● Getting ready (reading the guide video)…'}</div>}
+        {!!play?.log.length && <pre className="coach-log">{play.running ? '' : 'Last run finished:\n'}{play.log.slice(-6).join('\n')}</pre>}
         <p className="muted small">Open the stage once in the game. The bot presses Try Again itself and plays to the end (win or lose), never pausing the game. While it plays, the chart follows it live. Each start first reads the guide video, which can take a minute.</p>
 
         <h3>Runs</h3>
@@ -397,7 +401,6 @@ export default function CoachView() {
           On the picture (not during a run): drag to say "the army should be here now". Space play/pause, ← → step, Ctrl+Z undo.
           {run?.won && ' This run won.'}
         </div>
-        {!!play?.log.length && <pre className="coach-log">{play.running ? 'Running… (waits for the Try Again button and presses it)\n' : 'Last run finished:\n'}{play.log.slice(-8).join('\n')}</pre>}
       </section>
     </div>
   )
