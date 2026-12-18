@@ -10,3 +10,13 @@ tries 16-18 (red dodge in field windows): 29.9 (passed 14.5 s by dodging -83/-82
   rv: the middle gate takes -100 -> -72 in 9-11 s in the video, ours -100 -> -94: our narrower army stands right of the gate
   column. edit 1: shift 7.9-13.4 s 0.08 guide units left (toward the gate).
 tries 19-21 (edit 1 shift left): 7.6, 18.5, 14.5 s: gate still -87..-93 at 13 s; undone.
+tries 22-31 (gate dodge): 27.6, 27.4, 14.5, 14.5, 14.5, 14.5, 14.3, 25.9, 10.4, 27.8 s.
+  The 14.5 s defeats are NOT the army dying (lord_dies_14s_*.jpg): ~10 soldiers are still alive at 14.5 s. The video goes far
+  left at 13.4-14.9 s (to -0.34) to break the left "27" soldier barrel; ours still has that barrel unbroken ("28"), our lord
+  (grey helmet) walks into it and the battle is lost. edit 2: skip that left trip, stay right (0.266 guide) 13.3-15.6 s.
+tries 32-37 (edit 2): 27.8, 25.7, 27.2, 25.6, 10.3, 28.4 s: the 14.5 s defeat is gone. Now the mid boss (1,500 x8) at 22-28 s
+  kills us (death_27s.jpg): video boss 1,494 -> 196 in 6 s with ~60 soldiers, ours 1,500 -> 1,211 with ~15.
+Gate check 9.5-11.5 s (same -100 gate): video gate x 0.58-0.79 / army 0.62-0.91 (60% under it); ours gate 0.56-0.74 / army
+  0.52-0.77 (all under it), same soldier count (video army 0.29 wide in its zoomed view = ~0.21 ours, ours 0.25). Video -100 ->
+  -5 in 4 s, ours -100 -> -90. Same spot, same army, ~4x less damage: the video's army glows (cyan aura 11-14 s, gold
+  crossbowmen) and ours never does. That is the troops' strength, not our moves.
