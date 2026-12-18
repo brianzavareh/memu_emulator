@@ -231,3 +231,6 @@ polyline { fill: none; stroke-width: 2.5; }
 .side .coach-log { max-height: 160px; overflow: auto; font-size: 10px; }
 .p-raw { fill: none; stroke: #c084fc; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
 .l-raw { color: #c084fc; }
+.acc-grab { stroke: transparent; stroke-width: 16; cursor: ns-resize; }
+.accepted.movable > line:not(.acc-grab) { stroke-dasharray: 8 4; }
+.accepted.dragging rect { fill: #22c55e26; }

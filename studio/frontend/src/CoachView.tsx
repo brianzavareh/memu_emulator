@@ -17,6 +17,7 @@ type Drag =
   | { kind: 'pt' | 'seg'; i: number; start: Key[]; t: number; sx: number }
   | { kind: 'frame'; start: Key[] }
   | { kind: 'pan'; view: View; cx: number; cy: number; moved: boolean }
+  | { kind: 'acc' }
   | null
 
 /** Top Lords coach: watch a run with its path, edit the path on the chart, run it, accept it up to a moment. */
@@ -30,6 +31,8 @@ export default function CoachView() {
   const [hist, setHist] = useState<{ keys: Key[]; stops: number[] }[]>([])
   const [selPt, setSelPt] = useState<number | null>(null)
   const [unlock, setUnlock] = useState(false)
+  const [accLock, setAccLock] = useState(() => localStorage.getItem('coach:accLock') !== '0')  // the accepted line stays put unless unlocked
+  const [accDrag, setAccDrag] = useState<number | null>(null)  // where the line is while it is being dragged
   const [showRaw, setShowRaw] = useState(() => localStorage.getItem('coach:raw') !== '0')  // the guide video's own path, unfitted
   const [raw, setRaw] = useState<Key[]>([])
   const [runName, setRunName] = useState('')
@@ -129,7 +132,7 @@ export default function CoachView() {
   const planX = (tt: number) => toScreen(interp(tt, kt, kxs), tt)
   const playedX = (tt: number) => interp(tt, rt, rows.map(r => r[2]))
   const actualX = (tt: number): number | null => act.length ? interp(tt, act.map(r => r[0]), act.map(r => r[1])) : null
-  const accepted = info?.accepted_until ?? 0
+  const accepted = accDrag ?? info?.accepted_until ?? 0
   const locked = (i: number) => !unlock && keys[i][0] < accepted
 
   useEffect(() => {  // live: the chart's "now" runs on the game's own battle clock (shared wall clock, no polling lag)
@@ -185,6 +188,7 @@ export default function CoachView() {
   }
   const onChartMove = (e: RPE<SVGSVGElement>) => {
     if (!drag || drag.kind === 'frame') return
+    if (drag.kind === 'acc') { setAccDrag(+clamp(tAt(local(e, e.currentTarget)[1]), 0, dur).toFixed(2)); return }
     if (drag.kind === 'pan') {
       const dx = e.clientX - drag.cx, dy = e.clientY - drag.cy, v = drag.view
       if (!drag.moved && Math.hypot(dx, dy) < 4) return
@@ -205,6 +209,11 @@ export default function CoachView() {
     }
   }
   const onChartUp = (e: RPE<SVGSVGElement>) => {
+    if (drag?.kind === 'acc' && accDrag !== null && sel) {
+      const u = accDrag, s = sel
+      api.coach.moveAccepted(s.d, s.s, u).then(() => { notify(`Accepted line moved to ${fmt(u)}`); return api.coach.stage(s.d, s.s) })
+        .then(i => { setInfo(i); setStops(i.stops); loadStages() }).catch(err => notify(err.message, true)).finally(() => setAccDrag(null))
+    }
     if (drag?.kind === 'pan' && !drag.moved && !live) { setPlaying(false); setT(clamp(tAt(local(e, e.currentTarget)[1]), 0, dur)) }
     if (drag?.kind === 'pt' || drag?.kind === 'seg') {
       const moved = drag.kind === 'pt' ? [keys[drag.i][0]] : [keys[drag.i][0], keys[drag.i + 1][0]]
@@ -352,9 +361,10 @@ export default function CoachView() {
           <div className="coach-strip" style={{ width: SW, height: H }}>
             <svg width={SW} height={H} onPointerDown={onChartDown} onPointerMove={onChartMove} onPointerUp={onChartUp} onDoubleClick={onChartDbl} onWheel={onWheel}
               onContextMenu={e => e.preventDefault()}>
-              {accepted > 0 && <g className="accepted">
+              {(accepted > 0 || !accLock) && <g className={`accepted${accLock ? '' : ' movable'}${accDrag !== null ? ' dragging' : ''}`}>
                 <rect x={0} width={SW} y={ys(accepted)} height={Math.max(0, H - ys(accepted))} />
-                <line x1={0} x2={SW} y1={ys(accepted)} y2={ys(accepted)} /><text x={SW - 6} y={ys(accepted) - 4} textAnchor="end">✓ accepted up to {fmt(accepted)}</text>
+                <line x1={0} x2={SW} y1={ys(accepted)} y2={ys(accepted)} />
+                <text x={SW - 6} y={ys(accepted) - 4} textAnchor="end">{accLock ? '🔒' : '↕'} ✓ accepted up to {accepted < 1 && accDrag !== null ? `${Math.round(accepted * 1000)} ms` : fmt(accepted)}</text>
               </g>}
               {ticks.map(s => <g key={s} className="tick"><line x1={0} x2={SW} y1={ys(s)} y2={ys(s)} /><text x={4} y={ys(s) - 3}>{tickLabel(s)}</text></g>)}
               {showRaw && raw.length > 0 && <polyline className="p-raw" points={raw.filter(p => p[0] >= view.a - 0.5 && p[0] <= view.b + 0.5).map(p => `${xs(toScreen(p[1], p[0])).toFixed(1)},${ys(p[0]).toFixed(1)}`).join(' ')} />}
@@ -381,11 +391,18 @@ export default function CoachView() {
               {live && <polyline className="p-live" points={trail.current.filter(p => p[0] >= view.a - 1 && p[0] <= view.b + 1).map(p => `${xs(p[1]).toFixed(1)},${ys(p[0]).toFixed(1)}`).join(' ')} />}
               <line className={live ? 'now live' : 'now'} x1={0} x2={SW} y1={ys(t)} y2={ys(t)} />
               {live && st?.troop != null && <g className="live-dot"><circle cx={xs(st.troop)} cy={ys(t)} r={8} /><text x={xs(st.troop) + 12} y={ys(t) - 6}>LIVE army</text></g>}
+              {!accLock && !live && <line className="acc-grab" x1={0} x2={SW} y1={ys(accepted)} y2={ys(accepted)}
+                onPointerDown={e => { if (e.button !== 0) return; e.stopPropagation(); (e.currentTarget as Element).closest('svg')!.setPointerCapture(e.pointerId); setPlaying(false); setAccDrag(accepted); setDrag({ kind: 'acc' }) }}>
+                <title>Drag up or down to move the accepted line</title>
+              </line>}
             </svg>
             <div className="legend"><span className="l-plan">your path</span><span className="l-actual">army (run)</span><span className="l-played">bot aimed (run)</span><span className="l-fast">too fast</span>{showRaw && <span className="l-raw">video (exact)</span>}</div>
             <div className="chart-tools">
               <button onClick={() => zoom(0.5)} title="Zoom in">＋</button><button onClick={() => zoom(2)} title="Zoom out">－</button>
               <button onClick={fit} title="Whole stage">Fit</button>
+              <label className="inline small" title="Unlock to drag the green accepted line up or down">
+                <input type="checkbox" checked={accLock} onChange={e => { setAccLock(e.target.checked); localStorage.setItem('coach:accLock', e.target.checked ? '1' : '0') }} /> 🔒 lock accepted line
+              </label>
               <label className="inline small" title="The path the best guide video's army took, frame by frame, with no rules or fitting">
                 <input type="checkbox" checked={showRaw} onChange={e => { setShowRaw(e.target.checked); localStorage.setItem('coach:raw', e.target.checked ? '1' : '0') }} /> video path
               </label>

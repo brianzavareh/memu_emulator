@@ -39,6 +39,12 @@ def test_coach_stage_runs_pins(tmp_path, monkeypatch):
     d = json.loads(f.read_text())
     assert d["accepted_until"] == 6 and d["stops"] == [] and d["versions"][0]["keys"] == d["keys"]
     assert c.get("/api/coach/stages").json()[0]["accepted"] == 6
+    # dragging the accepted line moves it and the newest version's mark, no new version; never below 0
+    d = json.loads(f.read_text()); d["stops"] = [3.0, 9.0]; f.write_text(json.dumps(d))
+    assert c.put("/api/coach/stage/nightmare/15/accepted", json={"until": 8.456}).json()["accepted_until"] == 8.46
+    d = json.loads(f.read_text())
+    assert d["accepted_until"] == 8.46 and len(d["versions"]) == 1 and d["versions"][0]["until"] == 8.46 and d["stops"] == [9.0]
+    assert c.put("/api/coach/stage/nightmare/15/accepted", json={"until": -2}).json()["accepted_until"] == 0
 
 
 def test_live_state_is_published_atomically(tmp_path, monkeypatch):

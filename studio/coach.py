@@ -176,6 +176,20 @@ def accept(d: str, stage: int, body: Accept):
     return {"ok": True, "version": len(c["versions"])}
 
 
+class Until(BaseModel):
+    until: float
+
+
+@router.put("/stage/{d}/{stage}/accepted")
+def move_accepted(d: str, stage: int, body: Until):
+    """Brian dragged the "accepted up to" line: move it (and the newest version's mark) without a new version."""
+    c = _data(stage, _diff(d)); u = round(max(0.0, body.until), 2)
+    c["accepted_until"] = u; c["stops"] = [t for t in c.get("stops", []) if t > u]
+    if c.get("versions"): c["versions"][-1]["until"] = u
+    coach_live.write_json(str(coach_file(stage, d)), c)
+    return {"ok": True, "accepted_until": u}
+
+
 @router.get("/runs/{name}")
 def run_info(name: str, stage: int, d: str):
     r = run_dir(name); rows = read_log(r); m = r / "meta.json"
