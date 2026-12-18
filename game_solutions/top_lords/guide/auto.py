@@ -331,7 +331,11 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=F
         import moves; meta["moves"] = plan.replace("plan_world.csv", "moves.json"); moves.from_video(g["path"], meta["moves"])
         ed = os.path.join(GAME, "timelines", f"edits_{stage}_{d}.json")  # hand edits survive the rebuild above (e.g. "waits")
         if os.path.exists(ed):
-            mv_ = json.load(open(meta["moves"])); mv_.update(json.load(open(ed))); json.dump(mv_, open(meta["moves"], "w")); print("moves edits:", ed, flush=True)
+            mv_ = json.load(open(meta["moves"])); e_ = json.load(open(ed)); mv_.update({k: v for k, v in e_.items() if k != "shift"})
+            for t0_, t1_, dx_ in e_.get("shift", []):  # [[t0, t1, dx]] guide units: aim a part of the army (e.g. the 8-arrow hero) under a target
+                mv_["keys"] = [[a_, b_ + dx_ * float(np.clip(min(a_ - t0_, t1_ - a_) / 0.3, 0, 1))] for a_, b_ in mv_["keys"]]  # 0.3 s ramps
+                mv_["holds"] = [[h_[0], h_[1], h_[2] + dx_] if t0_ + 0.3 <= h_[0] and h_[1] <= t1_ - 0.3 else h_ for h_ in mv_["holds"]]
+            json.dump(mv_, open(meta["moves"], "w")); print("moves edits:", ed, flush=True)
     print("guide:", g["id"], "meta:", meta, flush=True)
     if tune and meta.get("moves"):
         import tune as tn
