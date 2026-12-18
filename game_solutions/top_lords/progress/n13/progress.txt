@@ -59,3 +59,9 @@ edit 11: first-barrel moves (2.3-3.5 s) 0.45 s earlier (the measured deficit), L
   the video (-0.38 at 7.7 s). Every later move unchanged.
 tries 34-36 (edit 11): 11.4, 11.3, 11.2 s: worse, reverted. Only ~1 soldier left at 5 s (edit11_try2.jpg), and at 11.1 s the army
   was still under the middle spike pad the video had already left (it moves left at 11.0 s); the guard froze it there.
+edit 12: guard freezes only once a field reaches the army (y0 <= army top + 0.04, was + 0.14): tries 37-39: 12.1, 21.4, 21.0 s.
+  The 11-12 s deaths (unbroken_barrel_11s.jpg): the barrel on the middle pad ("3" -> "1") the video breaks by 10 s is still up when
+  it reaches our army; touching it kills.
+edit 13: an unbroken barrel within 0.10 above the army top is a guard threat ("box"), dodged like a red gate (not while on spikes).
+  tries 40-42: 18.8, 16.2, 18.4 s. padA_losses_16s.jpg: on pad A (14-16.8 s, the video's spot) most of our smaller army dies;
+  the rest meets the -66 gate. The video loses soldiers there too (blood at 14.6 s) but starts with ~2x more.

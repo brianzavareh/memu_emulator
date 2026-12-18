@@ -10,6 +10,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import perceive as P, scout, sim, plan as PL  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "guide")); from boxes import boxes as _boxes  # noqa: E402
 
 RED_OK = -5          # Brian: a red gate of -5 or better is fine to walk through; -80 kills every regular soldier
 GUARD_Y = (0.48, P.TROOP_Y + 0.03)  # red gates this low on the screen reach the troop within ~2 s
@@ -77,8 +78,10 @@ def threats(f, army_top=0.66, bosses=True, troop_x=None, hw=0.03, target_x=None)
     th = [(l, r, f"red{v}") for l, r, v in red_threats(f, 0.0, 1.0)]
     if bosses:
         th += boss_threats(f, army_top)
+        th += [(x - w / 2, x + w / 2, "box") for x, y, w in _boxes(f) if army_top - 0.10 < y < army_top + 0.05]  # an unbroken barrel
+        # about to reach the army kills the soldiers it touches (N13 11.1 s: our weaker arrows left the "3" barrel the video broke at 10 s)
         sp = P.spikes(f); th += [(x0, x1, "spike") for x0, x1, y0, y1 in sp if y1 >= army_top - 0.03 and y0 <= 0.9]
-        if troop_x is not None and any(y1 >= army_top - 0.03 and y0 <= army_top + 0.14 and troop_x + hw > x0 and troop_x - hw < x1 for x0, x1, y0, y1 in sp):  # a field already behind the army (N13 11 s: y0 0.8) is no reason to freeze
+        if troop_x is not None and any(y1 >= army_top - 0.03 and y0 <= army_top + 0.04 and troop_x + hw > x0 and troop_x - hw < x1 for x0, x1, y0, y1 in sp):  # freeze only once the field reaches the army: N13 11.1 s froze it under a pad the video leaves at 11.0 s
             th.append((-9.0, -9.0, "onspike"))
     return th
 
