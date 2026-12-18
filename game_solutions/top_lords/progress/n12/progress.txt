@@ -25,3 +25,12 @@ tries 16-18 (edit 4 really applied): 18.9, 19.3, 21.8 s, worse. Every wait ran t
   Delaying all later moves by 1.2 s puts us out of step with the gates/enemies, which keep the stage's own clock.
   Edit 4 switched off (file kept as videos/lvl12n_SlcIrK_Jc4c/edits_12_nightmare.off.json). Next for N12: a short wait
   that the later moves catch up on, and the boss spot. Time box reached: moving to N13 / N15.
+2026-12-18 night, DirectX: entered from the map (node 12), title "Breakout: Nightmare Stage 12". 6 tries (video moves): 12.4,
+  14.8, 15.2, 15.2, 14.6, 15.0 s. review_00-07/08-15.jpg = video vs try 3.
+Hero barrels: the video breaks the "10" soldier barrel and the gold-crossbow barrel "4" together at 4.0 s (2 heroes join at
+  6 s); ours breaks the crossbow barrel at 5.0 s and never breaks the "10" (it drifts down the right side as "1" at 7-11 s),
+  so from 7 s we have 1 soldier vs the video's 3-5. The video is at x 0.82 at 1 s; ours 0.69 (first move late).
+edit 1: OPENLEAD 0.15 -> 0.5 s (first moves earlier) and 0-5.5 s shifted +0.05 guide units right (under the barrel column).
+tries 7-12 (edit 1): 45.5, 50.0, 41.7, 41.6, 41.9, 51.9 s (was 12-15 s): the hero barrel fix works. end_edit1.jpg (try 12):
+  at 49.5 s the boss has 439 x6 left (video 202 x3); at 51.5 s 214 x3 when its green poison lands on our army (the video's army
+  stands left of the boss then). Mid-game we are still behind: gate -400 at 36 s (video -4), barrel 396 at 40 s (video 315).
