@@ -22,9 +22,14 @@ What every win so far (Hard 36/46/47/48, Nightmare 2/7/8) had in common, as rule
      front rows (our N12 run died at 31.5 s that way; tell: sword raised ~0.2 s before). Kill it before contact or keep out of its column when it arrives.
    - **Barbarian with mace / spiked beast** (Nightmare 14, "840 x5", "4,000 x3"): area hits on the army (red burst); not yet studied.
    The guard (`BOSSGUARD=1`, on by default) keeps the army out of a close boss's lane and off poison pools.
-10. **Red gates can be shot past zero**: they then turn blue (N15: -69 -> +2 in ~0.7 s under a big army).
-11. **Fire throwers** are red soldiers with an orange flame swirl in hand and a red glow on the ground (N12, ~8-12 s).
-12. **Input**: hold one finger, stream <= 17 px per 16 ms frame (faster is ignored), ~0.12 s input lag, ~25 px slack after a direction change; the troop moves ~1.07x the finger.
+10. **Spike fields** (dark brown floor tiles with grey cones at a road edge, N14/N15; often **two back to back**): the soldiers standing on
+    the first one lose health once; stepping onto the next one soon after kills them (Brian). Guides only graze a field with the army's
+    edge (about one soldier column) and never walk deeper. The guard lets the edge graze 0.04 screen of a field, and after the army has
+    been on one, keeps it fully off any field for 3 s (`agent/live.spike_threats`, `agent/perceive.spikes`; the simulator charges the
+    second field as deaths so the planner leaves the lane in time).
+11. **Red gates can be shot past zero**: they then turn blue (N15: -69 -> +2 in ~0.7 s under a big army).
+12. **Fire throwers** are red soldiers with an orange flame swirl in hand and a red glow on the ground (N12, ~8-12 s).
+13. **Input**: hold one finger, stream <= 17 px per 16 ms frame (faster is ignored), ~0.12 s input lag, ~25 px slack after a direction change; the troop moves ~1.07x the finger.
 
 ## Agent: playing without a guide (`python -m game_solutions.top_lords.agent.run <stage> --difficulty nightmare`)
 Pure RL would need thousands of one-minute tries. Instead: **map -> simulate -> plan -> play -> learn** (model-based):
@@ -127,7 +132,7 @@ screen (Try Again) or pass `--start x,y` (stage node on the map).
 8. **Fire-holding enemies** throw fire at our soldiers if they live long; killing them earlier is often (not always) worth a detour.
 9. **Check the guide's game version first** (sign/barrel values, heroes in the first seconds vs our screen): older recordings differ.
 10. **Wall stages: the camera pans with the troop**, so the wall moves on screen (N12 0.49 <-> 0.68). Measure from the wall seen in each frame; scale by wall-to-edge widths per side at the troop depth (KX ~0.72-0.75 for every recording so far).
-11. **Spike pads come in pairs back to back**: touching one pad costs health once, going on to the second pad kills the soldiers on it. Copy exactly how far the video's army goes over the spikes; the guard (`guide/spikes.py`, guard 'spike') keeps the army off a second pad once it touched one.
+11. **Spike pads come in pairs back to back**: touching one pad costs health once, going on to the second pad kills the soldiers on it. Copy exactly how far the video's army goes over the spikes; the guard (`agent/perceive.spikes`, `agent/live.spike_threats`, guard 'spike') keeps the army off a second pad once it touched one.
 12. **Never add movements the video doesn't make**: every move must map to a video move or a real threat the video also avoids. Each try prints direction changes and distance vs the video and flags "TOO MANY MOVES" past 10%.
 13. **Don't dodge a red gate you are shooting up**: the video walks through it once it turns blue (N13 middle gate -48 -> +28). The guard skips a gate whose value rose by 8+ in the last ~2 s.
 

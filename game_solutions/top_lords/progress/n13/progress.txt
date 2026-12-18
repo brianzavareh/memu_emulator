@@ -8,3 +8,8 @@ tries 4-6 (edit 1): 25.4, 30.5, 11.2 s. In the 30.5 s try the gate went -42 (16.
   but only +9. The army still sat at x 0.56-0.58 from 14.6 to 16.5 s, while the plan asked for 0.47: it stays ~0.1 right of
   the target there. The official video's army sits at 0.47-0.48 from 14.4 s and its gate reached +51.
 edit 2: shift -0.22 (army ~0.16 screen further left at 14.1-17.9 s) so its centre lands on the gate (0.47-0.48).
+tries 7-9 (edit 2, shift -0.22): 30.5, 24.5, 21.7 s. Movement on the 30.5 s try: 27 direction changes vs the video's 17.
+  Extra turns: 15.1 s hold fix (+0.092, fighting the shift), 16.3-16.9 s guard dodging the middle gate we were shooting up,
+  18.3 s guard (red-6), 26.5 s guard (red, no number), 27.8 s hold fix (+0.133), plus tracker jitter at 19-20 s and 24-25.5 s.
+edit 3 (generic, replaces the shift): guard skips a gate that rose by 8+ (being shot up); spike second-pad guard;
+  hold fix only for errors > 0.03; per-try movement check in the try summary.

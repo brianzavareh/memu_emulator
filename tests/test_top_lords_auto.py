@@ -137,9 +137,3 @@ def test_path_stats_counts_turns_not_noise():
     x2 = 0.5 + 0.1 * np.sign(np.sin(t * 2))  # back and forth: ~6 turns
     assert auto.path_stats(t, x2, 10)[0] >= 5
 
-
-def test_spike_pads_pair_back_to_back():
-    import cv2, spikes
-    f = np.full((1280, 800, 3), (124, 94, 89), np.uint8)  # road
-    for y in (500, 700): cv2.rectangle(f, (300, y), (500, y + 180), (77, 105, 125), -1)  # two tan pads, one column
-    ps = spikes.pads(f); assert len(ps) == 2 and len(spikes.pairs(ps)) == 1
