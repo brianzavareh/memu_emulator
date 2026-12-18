@@ -25,8 +25,8 @@ What every win so far (Hard 36/46/47/48, Nightmare 2/7/8) had in common, as rule
 10. **Spike fields** (dark brown floor tiles with grey cones at a road edge, N14/N15; often two back to back): standing on them is
     sometimes needed (guides do). Standing still only wounds the soldiers on the field once; **moving left/right while a field is under
     the army kills them** (Brian). So be in the guide's spot before the field arrives, keep still until it has passed, and never step
-    onto a field sideways. The guard holds the target while a field is under the army (`spike-hold`, unless a red gate, boss lane or
-    poison forces a move) and blocks entering one sideways (`agent/live.on_spikes`, `agent/perceive.spikes`); the simulator charges
+    onto a field sideways. Never move off a field to dodge the second one of a pair either: crossing kills the soldiers in between,
+    so stand through both where the guide stands. The guard freezes the army while a field is under it (`spike-hold`, no dodging at all) and blocks entering one sideways (`agent/live.on_spikes`, `agent/perceive.spikes`); the simulator charges
     sideways moves on a field as deaths, so the planner gets into place first.
 11. **Red gates can be shot past zero**: they then turn blue (N15: -69 -> +2 in ~0.7 s under a big army).
 12. **Fire throwers** are red soldiers with an orange flame swirl in hand and a red glow on the ground (N12, ~8-12 s).
