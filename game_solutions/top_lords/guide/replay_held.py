@@ -122,7 +122,7 @@ def calibrate():  # off the start path (it cost ~0.1 s before the first move): w
             a_, b_ = road_span(grab())
             if b_ - a_ > best and 0.4 < (b_ - a_) / float(os.environ["GUIDE_ROADW"]) < 1.2:
                 best = b_ - a_; k_ = best / float(os.environ["GUIDE_ROADW"]); wv = wv * k_ / KX; KX = k_
-                LIM[:] = [a_ - lastdiv + 0.08, b_ - lastdiv - 0.08]  # troop centre stops ~0.08 inside the road edge
+                pad = float(os.environ.get("LIMPAD", "0.08")); LIM[:] = [a_ - lastdiv + pad, b_ - lastdiv - pad]  # troop centre stops ~0.08 inside the road edge (a lone troop gets closer: N2 guide at 0.04)
             time.sleep(0.1)
         print(f"reachable world x {LIM[0]:.2f}..{LIM[1]:.2f}")
         print(f"KX {KX:.3f}")
@@ -141,7 +141,7 @@ if MOVES:
     from auto import blue_area
     MP_ = json.load(open(MOVES)); _kt, _kx = np.array(MP_["keys"]).T
     _kt, _kx = mv.feasible(_kt, _kx, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX)  # guide units
-    HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; BACKLASH = float(os.environ.get("BACKLASH", "0"))
+    HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; DIR0 = [0]; KICKED = set(); NH = []; BACKLASH = float(os.environ.get("BACKLASH", "0"))
     def target(t): return KX * float(np.interp(t + TSHIFT, _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
     print(f"moves mode: {len(MP_['moves'])} moves, {len(HOLDS)} holds")
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
@@ -198,17 +198,21 @@ while True:
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
             g = t + LEAD + TSHIFT; h = mv.hold_at(HOLDS, g)
             if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
-                SEEN.append(wnow)
+                if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: SEEN.append(wnow)  # blob merged with the blue gate (N2 14.6 s, n x2.8) or split by enemies (7.8 s, n /3) reads the troop 0.05-0.08 off: such fixes dragged it off the gate / crossbow barrel
                 if len(SEEN) >= 2:
                     err = float(np.clip(KX * h[2] + XOFF, *LIM)) - float(np.median(SEEN)); FIXED.add(h[0]); SEEN.clear()
                     if abs(err) > 0.012: bias = float(np.clip(bias + err, -0.25, 0.25)); act = f"fix{err:+.3f} "
             elif h is None: SEEN.clear()
-            if PREV[0] is not None and abs(tgt - PREV[0]) > 1e-4: DIR[0] = 1 if tgt > PREV[0] else -1
+            NH.append(n)
+            for k in [k for k in MP_.get("kicks", []) if k[0] <= g and tuple(k) not in KICKED]:  # measured one-time slip (troop goes further than the finger), e.g. N2 6.1 s -0.14
+                bias += KX * k[1]; KICKED.add(tuple(k)); act += f"kick{k[1]:+.2f} "
+            if PREV[0] is not None and abs(tgt - PREV[0]) > 1e-3: DIR[0] = 1 if tgt > PREV[0] else -1  # 1e-4 caught KX calibration jitter at 0.1 s (N2: +12 px, troop moved, fix -0.019)
+            if DIR[0] and not DIR0[0]: DIR0[0] = DIR[0]
             PREV[0] = tgt  # BACKLASH (px): the game swallows the first finger px after a direction change (small moves undershoot)
-            want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * DIR[0]
+            want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * (DIR[0] - DIR0[0])  # no slack before the first reversal: a fresh finger moves the troop at once (N2 first move overshot 0.017)
             if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act += "regrip "
             VF["hold"] = False; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
-            log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act},{blue_area(f):.5f}\n"); log.flush()  # army size for tune.py
+            log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{round(lastdiv, 3) if DIVLOCK else '' if dv is None else round(dv, 3)},{bias:.3f},{act},{blue_area(f):.5f}\n"); log.flush()  # army size for tune.py
             if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
             time.sleep(0.02); continue
         if WALL and t < WALLUNTIL and abs(tgt) < WALL:
