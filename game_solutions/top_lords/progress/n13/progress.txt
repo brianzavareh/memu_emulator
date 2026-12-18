@@ -33,3 +33,9 @@ tries 19-21 (edit 6, shared spike freeze from e4albe merged): 11.7, 18.4, 18.6 s
   (0.40 -> 0.29 -> 0.45 -> 0.28 on the pad).
 edit 7: freeze only for a field at the army (y0 < army top + 0.14); while frozen the finger stays where it was when the freeze began.
 tries 22-24 (edit 7): 22.6, 21.4, 18.4 s. No win; N13 parked at 24 hands-on tries, best 30.4 s (edit 4). Next: N15.
+edit 8 (Brian: too many moves): plan and guard spike freezes merged into one; the finger stays where the freeze began.
+  tries 25-27: 23.6, 21.3, 11.6 s. Picture padA_video_vs_ours.jpg: the video steps RIGHT onto pad A at 14.0 s (under the gate);
+  ours was held left by the guard ("never enter a field sideways" + freeze for the pad behind) and only grazed pad A.
+edit 9: a planned spike hold (from the video) starts 1.2 s early at the video's x; inside it the guard ignores spike fields.
+  tries 28-30: 24.3, 19.3, 21.7 s. The finger now stays at the video's x on pad A for 14-16.8 s and the gate turns blue at 18.5 s
+  (ours_padA_edit9.jpg), but the army is smaller than the video's from ~15 s and dies to the horde at 21-24 s.

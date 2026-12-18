@@ -183,7 +183,7 @@ if pressed:  # keep the held finger; anchor its position to where the troop is n
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
     x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
-TH = []; GH = []; FRZ = [0.0, -9.0]; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
+TH = []; GH = []; FRZ = [0.0, -9.0, None]; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
 def threat_watch():  # red gates / boss lanes / poison / spike pads, ~0.16 s per read with a gate in view: off the 50 Hz control loop
     while True:
         try:
@@ -227,19 +227,20 @@ while True:
             if AGENT:
                 A1.append(blue_area(f)); HOLDS = LIVE.holds()
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))
-            gsh = t + LEAD + TSHIFT - DELAY[0]; SPK = next((z for z in MP_.get("spikeholds", []) if z[0] - 0.4 <= gsh <= z[1]), None)
+            gsh = t + LEAD + TSHIFT - DELAY[0]; SPK = next((z for z in MP_.get("spikeholds", []) if z[0] - 1.2 <= gsh <= z[1]), None)  # N13: the video steps onto pad A ~1 s before the pad reads as under it
             if SPK:  # Brian: on spikes any left/right move kills soldiers: stand where the video stands, frozen, until it leaves
                 tgt = float(np.clip(KX * SPK[2] + XOFF, *LIM)); act += "spikehold "
             TGT[0] = tgt + lastdiv
             if REDGUARD:
                 lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
                 if not np.isnan(lim[0]):
-                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=list(TH))  # on spikes guard() freezes the army (Brian: a sideways move on spikes kills)
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if not SPK or z[2] not in ("spike", "onspike")])  # a planned hold goes onto the video's field; elsewhere, on spikes guard() freezes the army (Brian: a sideways move on spikes kills)
                     if note: tgt = tgt2; act += note
-                    if note.startswith("spike-hold"):  # no fixes / kicks while frozen; hold the finger where it was when the freeze began
-                        SPK = SPK or [0, 0, 0]
-                        if t - FRZ[1] > 0.3: FRZ[0] = tgt
-                        FRZ[1] = t; tgt = FRZ[0]  # (following the troop reading would chase its noise: N13 drifted 0.25 left on a pad)
+            mode = "plan" if SPK else ("guard" if any(z[2] == "onspike" for z in TH) else None)
+            if mode:  # the finger stays where the freeze began (following the noisy troop reading made 6-10 extra turns on N13 pads);
+                SPK = SPK or [0, 0, 0]  # a planned hold always freezes at the video's x (N13: the guard's freeze on the pad behind kept
+                if t - FRZ[1] > 0.3 or FRZ[2] != mode: FRZ[0] = tgt; FRZ[2] = mode  # the army 0.15 left of the middle gate); no fixes/kicks
+                FRZ[1] = t; tgt = FRZ[0]
             AH.append((t, blue_area(f)))
             for w in WAITS:
                 if w[0] in WDONE or t + LEAD + TSHIFT - DELAY[0] < w[0]: continue
