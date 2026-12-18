@@ -239,8 +239,8 @@ while True:
             mode = "plan" if SPK else ("guard" if any(z[2] == "onspike" for z in TH) else None)
             if mode:  # the finger stays where the freeze began (following the noisy troop reading made 6-10 extra turns on N13 pads);
                 SPK = SPK or [0, 0, 0]  # a planned hold always freezes at the video's x (N13: the guard's freeze on the pad behind kept
-                if t - FRZ[1] > 0.3 or FRZ[2] != mode: FRZ[0] = tgt; FRZ[2] = mode  # the army 0.15 left of the middle gate); no fixes/kicks
-                FRZ[1] = t; tgt = FRZ[0]
+                if t - FRZ[1] > 0.3 or (mode == "plan" and FRZ[2] != mode): FRZ[0] = tgt; FRZ[2] = mode  # the army 0.15 left of the middle gate); no fixes/kicks
+                FRZ[1] = t; tgt = FRZ[0]; FRZ[2] = mode  # still on the pad after the planned hold: stay where the plan put us (N13 16.8 s: +0.18 step)
             AH.append((t, blue_area(f)))
             for w in WAITS:
                 if w[0] in WDONE or t + LEAD + TSHIFT - DELAY[0] < w[0]: continue
