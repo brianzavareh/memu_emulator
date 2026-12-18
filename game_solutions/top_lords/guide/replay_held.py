@@ -171,6 +171,14 @@ if pressed:  # keep the held finger; anchor its position to where the troop is n
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
     x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
+import redgate
+GATES = []
+def gate_watch():  # ~0.1 s per read (red box + one OCR per sign), off the control loop
+    while True:
+        try: GATES[:] = redgate.fast_gates(grab())
+        except Exception: GATES.clear()
+        time.sleep(0.1)
+if MOVES and os.environ.get("REDGATE", "1") == "1": threading.Thread(target=gate_watch, daemon=True).start()
 threading.Thread(target=streamer, daemon=True).start(); threading.Thread(target=calibrate, daemon=True).start()
 last_img = -1.0; missing = 0
 while True:
@@ -195,6 +203,9 @@ while True:
         graw = tgt  # the guide's own position (before any rule)
         if MOVES:  # open loop through each move; one correction per hold, once the troop has settled there
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
+            if GATES:  # Brian: never touch a red gate worse than -5 (-80 kills every regular soldier); shift the least to clear it
+                half = float(np.clip(0.02 + 0.8 * np.sqrt(blue_area(f)), 0.03, 0.15)); t2 = redgate.clear_of(tgt + lastdiv, GATES, half) - lastdiv
+                if abs(t2 - tgt) > 1e-3: tgt = float(np.clip(t2, *LIM)); act += "redgate "
             g = t + LEAD + TSHIFT; h = mv.hold_at(HOLDS, g)
             if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
                 if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: SEEN.append(wnow)  # blob merged with the blue gate (N2 14.6 s, n x2.8) or split by enemies (7.8 s, n /3) reads the troop 0.05-0.08 off: such fixes dragged it off the gate / crossbow barrel

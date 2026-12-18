@@ -155,6 +155,9 @@ def run(stage, d, meta, video, play, tries=60):
             import labels; nm = labels.first_mismatch(video, meta, os.path.dirname(log), t1=f + 0.5)
             if nm and nm[0] < f: f, why = nm; live["lane"] = float(nm[1].split(" at ")[1].split(":")[0]) * meta.get("roadw", 1.0)
         except Exception as e: print(f"    numbers: {e}", flush=True)
+        import redgate; rg = redgate.touches(os.path.dirname(log))  # Brian: a red gate worse than -5 kills every regular soldier
+        if rg: print(f"    red gates touched {rg}", flush=True)
+        if rg and rg[0][0] < f: f, why = rg[0][0] - 0.3, f"red gate -{rg[0][1]}"
         print(f"  {label}: behind the guide at {f:.1f}s ({why})", flush=True)
         return f, why, (lt, lx, ltg)
 

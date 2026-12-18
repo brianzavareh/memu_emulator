@@ -90,6 +90,10 @@ screen (Try Again) or pass `--start x,y` (stage node on the map).
 4. **Start of stage:** the first arrows matter; be under barrel 1 by the first volley.
 5. **Unit types:** regular archers shoot straight; a special soldier fires 8 arrows per attack (2 volleys of 4) at angles; stand a bit right under barrels so its spread hits them.
 6. **Avoid contact with the enemy mass** late in the stage: troops die fast when enemies reach them.
+7. **Red gates: never touch one worse than -5** (e.g. -80 kills every regular soldier at once); -1..-5 is acceptable. Check side moves: the army's full width must clear the gate when it reaches the troop line.
+8. **Fire-holding enemies** throw fire at our soldiers if they live long; killing them earlier is often (not always) worth a detour.
+9. **Check the guide's game version first** (sign/barrel values, heroes in the first seconds vs our screen): older recordings differ.
+10. **Wall stages: the camera pans with the troop**, so the wall moves on screen (N12 0.49 <-> 0.68). Measure from the wall seen in each frame; scale by wall-to-edge widths per side at the troop depth (KX ~0.72-0.75 for every recording so far).
 
 ## L36 Hard script (guide OMsEhe96uI4, battle time)
 Stops ≥0.6 s, troop x relative to the road divider in divider-to-wall units (|x|>0.5 = past the measured wall, i.e. pressed against it). Moves between stops take 0.1–0.4 s.

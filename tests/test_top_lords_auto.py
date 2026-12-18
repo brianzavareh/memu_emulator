@@ -127,3 +127,11 @@ def test_half_at_extrapolates_per_side():
         l, w = int(80 - 0.1 * y), int(220 + 0.05 * y); f[y, :max(l, 0)] = 235; f[y, w:w + 14] = 235; f[y, min(int(330 + 0.1 * y), 400):] = 235
     h = half_at(f, 0.73); y = 0.73 * 640
     assert abs(h["L"] - (220 + 0.05 * y - 80 + 0.1 * y) / 400) < 0.02 and abs(h["R"] - (330 + 0.1 * y - 234 - 0.05 * y) / 400) < 0.02
+
+
+def test_redgate_clearance():
+    import redgate
+    gates = [(0.70, 0.70, 0.20, 80), (0.30, 0.70, 0.15, 3), (0.50, 0.40, 0.20, 80)]  # -80 at the troop line, -3 (fine), -80 far ahead
+    assert redgate.clear_of(0.30, gates, 0.05) == 0.30  # -3 is acceptable
+    assert redgate.clear_of(0.50, gates, 0.05) == 0.50  # far gate: not yet
+    x = redgate.clear_of(0.66, gates, 0.05); assert abs(x - (0.70 - 0.10 - 0.05 - 0.02)) < 1e-9  # shifted left, the nearer side
