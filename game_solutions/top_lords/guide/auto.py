@@ -357,7 +357,7 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=F
         c["date"] = open(os.path.join(os.path.dirname(c["path"]), "upload_date.txt")).read().strip()
         c["survivors"], meta0 = count_survivors(c["path"]); c["title_seen"] = guide_title(c["path"], meta0)
         print(f"{c['id']}  {c['date']}  views {c['views']}  survivors {c['survivors']:.1f}  {c['title'][:60]}  battle title {c['title_seen']}", flush=True)
-    cands = [c for c in cands if c["title_seen"] == (d, stage)]  # refuse footage of another stage/difficulty
+    cands = [c for c in cands if c["title_seen"] == (d, stage) or (c["title_seen"] is None and os.environ.get("TITLE_CHECKED") == c["id"])]  # TITLE_CHECKED=<id>: title checked by eye (OCR misses small landscape crops). Refuse footage of another stage/difficulty
     if not cands: print(f"no guide whose battle title reads {d} stage {stage}", flush=True); return "no-guide"
     g = pick_guide(cands); plan = os.path.join(os.path.dirname(g["path"]), "plan_world.csv"); meta = build_plan(g["path"], plan)
     meta["guide"] = g["id"]
