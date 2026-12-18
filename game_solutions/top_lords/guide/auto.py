@@ -291,11 +291,12 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
         subprocess.run([py, "-u", os.path.join(HERE, "replay_held.py"), n, os.environ.get("LEAD", "0.1"), "0.05", "0", "-0.1", "60", "0.4", plan_csv, "0", end, "0.7", "3", "0"],
                        cwd=ROOT, env=env, stdin=subprocess.DEVNULL)
         env.pop("STARTTAP", None)  # later tries start from Try Again
+        if os.path.exists(os.path.join(ROOT, "screens", "coach_stop")): print(f"try {k}: stopped from the Coach page", flush=True); return None
         shot = os.path.join(ROOT, "screens", f"lvl36_run{n}", "end.jpg")
         won = is_victory(shot); print(f"try {k}: {'VICTORY' if won else 'defeat'}", flush=True)
         try: print(deviation_summary(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), plan_csv), flush=True)
         except Exception as e: print("deviation summary failed:", e)
-        try: import cleanup; cleanup.trim_videos(stage, difficulty, int(os.environ.get("KEEPVIDEOS", "20")))
+        try: import cleanup; cleanup.trim_videos(stage, difficulty, int(os.environ.get("KEEPVIDEOS", "10")))
         except Exception as e: print("video trim failed:", e, flush=True)
         if won:
             dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")

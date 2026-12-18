@@ -27,6 +27,7 @@ SCREENS = ROOT / "screens"
 VIDEOS = ROOT.parent / "videos"  # auto.py keeps guide downloads next to the repo
 sys.path.insert(0, str(GUIDE))
 import coach_live  # noqa: E402
+STOP = SCREENS / "coach_stop"  # Stop on the Coach page: replay_held.py / auto.py end the try cleanly when it appears
 
 router = APIRouter(prefix="/api/coach")
 RUN = re.compile(r"^lvl36_run\d+$")
@@ -199,7 +200,8 @@ def run_info(name: str, stage: int, d: str):
     frames = sorted(float(p.name[1:-4]) for p in r.glob("t*.jpg"))
     mj = json.load(open(m)) if m.is_file() else {}  # game.mp4: video time v = battle time v + video_t0 (replay_held.py)
     video = (r / "game.mp4").is_file() and mj.get("video_t0") is not None
-    return {"rows": rows, "kx": kx, "frames": frames, "won": won(r), "end": (r / "end.jpg").is_file(), "video": video, "video_t0": mj.get("video_t0") if video else None}
+    return {"rows": rows, "kx": kx, "frames": frames, "won": won(r), "end": (r / "end.jpg").is_file(), "video": video, "video_t0": mj.get("video_t0") if video else None,
+            "video_v": int((r / "game.mp4").stat().st_mtime) if video else 0}  # in the video URL: browsers had cached a replaced video
 
 
 @router.get("/runs/{name}/{file}")
@@ -207,7 +209,7 @@ def run_file(name: str, file: str):
     if not FILE.match(file): raise HTTPException(400, "bad file name")
     p = run_dir(name) / file
     if not p.is_file(): raise HTTPException(404, f"{file} not found")
-    return FileResponse(p, headers={"Cache-Control": "max-age=86400"})
+    return FileResponse(p, headers={"Cache-Control": "no-cache" if file == "game.mp4" else "max-age=86400"})  # a video can be replaced
 
 
 # ---- playing -------------------------------------------------------------------------------------------------------
@@ -233,8 +235,10 @@ def play(d: str, stage: int, body: PlayReq):
     if not mf: raise HTTPException(404, f"No move list for {d} {stage} yet")
     gid = mf.parent.name.split("_", 1)[1]
     SCREENS.mkdir(exist_ok=True)
-    env = dict(os.environ, EMULATOR=os.environ.get("EMULATOR", "memu"), TITLE_CHECKED=gid, PYTHONUNBUFFERED="1", TRYWAIT="180", QUICK="1")
-    coach_live.write_json(str(SCREENS / "coach_state.json"), {})
+    n0 = max([int(p.name[len(f"lvl36_run{stage}"):]) for p in SCREENS.glob(f"lvl36_run{stage}*") if p.name[len(f"lvl36_run{stage}"):].isdigit()
+              and len(p.name) - len(f"lvl36_run{stage}") >= 3] + [0])  # every try its own folder (one reused folder mixed the pictures of 15 tries)
+    env = dict(os.environ, EMULATOR=os.environ.get("EMULATOR", "memu"), TITLE_CHECKED=gid, PYTHONUNBUFFERED="1", TRYWAIT="180", QUICK="1", TRY0=str(n0))
+    coach_live.write_json(str(SCREENS / "coach_state.json"), {}); STOP.unlink(missing_ok=True)
     Play.log.clear(); Play.stage = (stage, d)
     Play.proc = subprocess.Popen([sys.executable, "-u", "-m", "game_solutions.top_lords.guide.auto", str(stage), "--difficulty", d,
                                   "--tries", str(max(1, min(body.tries, 20))), "--video", gid], cwd=ROOT, env=env,
@@ -263,8 +267,13 @@ def play_status():
 
 @router.post("/play/stop")
 def play_stop():
+    """Ask the try to end (it stops on its own and saves the game video), force it only if it hangs."""
     p = Play.proc
     if p and p.poll() is None:
-        if os.name == "nt": subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
-        else: p.kill()
+        STOP.touch()
+        try: p.wait(40)  # ends the battle loop at once; then ~2 s result screen + copying the video
+        except subprocess.TimeoutExpired:
+            if os.name == "nt": subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
+            else: p.kill()
+            import recorder; recorder.stop_device()  # a killed try can leave screenrecord running
     return {"ok": True}

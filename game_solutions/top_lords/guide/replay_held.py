@@ -106,6 +106,7 @@ w0 = time.perf_counter()
 START = os.environ.get("STARTTAP")  # "x,y": start from the stage map node instead of the Try Again button
 while not START and not try_again_shown(grab()):
     if time.perf_counter() - w0 > float(os.environ.get("TRYWAIT", "15")): print("Try Again button not on screen"); os._exit(1)  # Coach: waits for a battle in progress to end
+    if os.path.exists(os.path.join("screens", "coach_stop")): print("stopped from the Coach page before the battle"); os._exit(1)
     time.sleep(0.2)
 from recorder import Recorder, DeviceRecorder, first_after
 REC = DeviceRecorder(A, "127.0.0.1:21503", f"{out}/game.mp4").begin()  # the game display itself, from the tap to the result screen
@@ -118,7 +119,8 @@ while True:
     if CARDPRESS and sp:  # the guide is already moving when the card ends: press and drag during the card
         if not pressed and time.perf_counter() - tap_t > 0.3: mk("touch down 400 920"); pressed = True; fx = 400.0
         elif pressed and fx < CARDPRESS: fx = min(fx + 15, CARDPRESS); mk(f"touch move {int(fx)} 920")
-    if time.perf_counter() - tap_t > (6 if not seen else 20): print("splash not seen" if not seen else "splash never ended"); os._exit(1)
+    if time.perf_counter() - tap_t > (6 if not seen else 20) or os.path.exists(os.path.join("screens", "coach_stop")):
+        print("splash not seen" if not seen else "splash never ended"); REC.end(); os._exit(1)
     time.sleep(0.01)
 t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
 from road import wall_x, half_at
@@ -239,9 +241,11 @@ last_img = -1.0; missing = 0
 import coach_live
 PINS = PINS if MOVES else []
 CO = [-1.0] if os.environ.get("COACH") else None  # never pauses or touches the game: the page only watches
+STOPF = os.path.join("screens", "coach_stop")  # Coach page Stop (studio/coach.py): end here, still save the video
 while True:
     t = time.perf_counter() - t0
     if t > 63: break
+    if os.path.exists(STOPF): print(f"stopped from the Coach page at {t:.1f}s"); break
     f = grab(); x, n = troop(f); dv = divider(f); tgt = target(t + LEAD + (OPENLEAD if t < 1.5 else 0)); act = ""
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly

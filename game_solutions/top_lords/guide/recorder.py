@@ -11,7 +11,7 @@ class DeviceRecorder:
     Read-only, nothing is tapped. Its first frame time isn't known exactly: sync with first_after() on the file."""
     REMOTE = "/sdcard/coach_rec.mp4"
 
-    def __init__(self, adb, serial, path, bitrate=4_000_000):
+    def __init__(self, adb, serial, path, bitrate=12_000_000):  # 4 Mbit/s smeared fast battle motion at 60 fps
         self.adb, self.serial, self.path, self.bitrate = adb, serial, path, bitrate; self.proc = None; self.start = None
 
     def _sh(self, cmd, **kw):
@@ -36,6 +36,15 @@ class DeviceRecorder:
             self._sh(f"rm -f {self.REMOTE}", timeout=5)
         except Exception as e: print("recorder: could not finish the video:", e)
         return os.path.isfile(self.path) and os.path.getsize(self.path) > 1000
+
+
+ADB, SERIAL = r"C:\Program Files\Microvirt\MEmu\adb.exe", "127.0.0.1:21503"
+
+
+def stop_device(adb=ADB, serial=SERIAL):
+    """A try that was killed leaves screenrecord running on the device: stop it (the file stays on /sdcard)."""
+    try: subprocess.run([adb, "-s", serial, "shell", "pkill -INT screenrecord"], stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+    except Exception: pass
 
 
 def first_after(path, is_card, limit=20.0):

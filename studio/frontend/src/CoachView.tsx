@@ -104,6 +104,18 @@ export default function CoachView() {
   const lastT = rows.length ? rows[rows.length - 1][0] : 0
   const dur = Math.max(lastT, keys.length ? keys[keys.length - 1][0] : 0, 1)
   const vref = useRef<HTMLVideoElement>(null)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const [big, setBig] = useState(false)  // the video filling the window (and the screen where the browser allows it)
+  const toggleBig = () => {
+    if (big) { setBig(false); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); return }
+    setBig(true); frameRef.current?.requestFullscreen?.().catch(() => { /* not allowed here: the window-filling view stays */ })
+  }
+  useEffect(() => {
+    const off = () => { if (!document.fullscreenElement) setBig(b => b && false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setBig(false) }
+    document.addEventListener('fullscreenchange', off); window.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('fullscreenchange', off); window.removeEventListener('keydown', esc) }
+  }, [])
   const [until, setUntil] = useState<number | null>(null)  // "play accepted part": stop here
   const vt0 = run?.video ? run.video_t0 ?? 0 : null         // the run's game video: video time + vt0 = battle t
   const end = Math.min(until ?? Infinity, vt0 !== null ? Infinity : lastT)
@@ -180,7 +192,7 @@ export default function CoachView() {
   const local = (e: { clientX: number; clientY: number }, el: Element) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] }
 
   // ---- editing on the game picture: "the army should be here now" ----------------------------------------------
-  const fx = (e: RPE, el: Element) => clamp(local(e, el)[0] / W, 0, 1)
+  const fx = (e: RPE, el: Element) => clamp(local(e, el)[0] / el.getBoundingClientRect().width, 0, 1)  // also in full screen
   const onFrameDown = (e: RPE<SVGSVGElement>) => {
     const x = fx(e, e.currentTarget)
     if (live) return
@@ -377,11 +389,11 @@ export default function CoachView() {
 
       <section className="main coach-main">
         <div className="coach-panels">
-          <div className="coach-frame" style={{ width: W, height: H }}>
+          <div className={`coach-frame${big ? ' big' : ''}`} ref={frameRef} style={{ width: W, height: H }}>
             {!live && runName && vt0 !== null
-              ? <video ref={vref} src={api.coach.fileUrl(runName, 'game.mp4')} width={W} height={H} muted playsInline preload="auto" />
+              ? <video ref={vref} src={api.coach.fileUrl(runName, 'game.mp4', String(run?.video_v ?? ''))} width={W} height={H} muted playsInline preload="auto" />
               : img ? <img src={img} width={W} height={H} draggable={false} /> : <div className="empty">{sel ? 'No recording' : 'Pick a stage'}</div>}
-            <svg width={W} height={H} onPointerDown={onFrameDown} onPointerMove={onFrameMove} onPointerUp={() => setDrag(null)}>
+            <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} onPointerDown={onFrameDown} onPointerMove={onFrameMove} onPointerUp={() => setDrag(null)}>
               {live ? <>
                 {st?.troop != null && marker(st.troop, 'm-actual', 'army', 1)}
                 {marker(planX(t), 'm-plan', 'your path')}
@@ -397,6 +409,7 @@ export default function CoachView() {
               </>}
             </svg>
             <div className="frame-time">{live ? `LIVE ${fmt(t)}` : fmt(t)}</div>
+            <button className="frame-full" title="Big video (Esc to leave)" onClick={toggleBig}>⛶</button>
           </div>
 
           <div className="coach-strip" style={{ width: SW, height: H }}>
