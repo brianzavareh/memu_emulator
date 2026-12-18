@@ -157,7 +157,7 @@ def track(video, step=0.1):
     if (video, step) in _TRACKS: return _TRACKS[video, step]
     cache = f"{video}.track{step}.npz"  # on disk: every auto run re-reads the same guides; stale once auto.py changes
     if os.path.exists(cache) and os.path.getmtime(cache) > max(os.path.getmtime(__file__), os.path.getmtime(video)):
-        z = np.load(cache, allow_pickle=True); _TRACKS[video, step] = (z["r"], z["meta"].item()); return _TRACKS[video, step]
+        z = np.load(cache, allow_pickle=True); r, m = z["r"], z["meta"].item(); m["wallpan"] = wallpan(r, m); _TRACKS[video, step] = (r, m); return _TRACKS[video, step]
     crop = game_crop(video); rows = []; last = np.nan
     for t, f in frames(video, step, crop):
         x = troop_group(f, last); last = x if not np.isnan(x) else last
@@ -173,7 +173,12 @@ def track(video, step=0.1):
     r = r[(r[:, 0] >= t0) & (r[:, 0] <= end), :3]; r[:, 0] -= t0
     _TRACKS[video, step] = (r, {"crop": [float(crop[0]), float(crop[1])], "t0": float(t0), "battle_len": float(end - t0), "roadc": bool(roadc), "roadw": roadw, "halfw": halfw})
     np.savez(cache, r=_TRACKS[video, step][0], meta=np.array(_TRACKS[video, step][1], dtype=object))
+    r, m = _TRACKS[video, step]; m["wallpan"] = wallpan(r, m)
     return _TRACKS[video, step]
+
+
+def wallpan(r, meta):  # the camera pans the wall sideways (N12 0.49 <-> 0.63): live play must keep reading it
+    return bool(not meta.get("roadc") and np.nanpercentile(r[:, 2], 95) - np.nanpercentile(r[:, 2], 5) > 0.06)
 
 
 def count_survivors(video):
@@ -240,7 +245,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
                OPENAIM="0", SKIPTAP="0", ENDT=str(meta.get("endt", 99)), ENDSIDE=str(meta.get("end_side", 1)))
     if start != "tryagain": env["STARTTAP"] = start
     env.update(WALLGUIDE="1", DODGEGUIDE="1", CLAMP="1", CARDPRESS=os.environ.get("CARDPRESS", "0"), OPENLEAD=os.environ.get("OPENLEAD", "0.15"))  # a finger pressed during the card is never honoured (tested N8: troop frozen); first move on the guide's time  # follow the guide's side of the wall, no dodge from boxes the guide breaks, stay in its range
-    if not meta.get("roadc"): env["DIVLOCK"] = "1"
+    if not meta.get("roadc") and not meta.get("wallpan"): env["DIVLOCK"] = "1"  # a panning camera moves the wall: locking it made N12 fixes add -0.25 bias at 7 s
     if isinstance(meta.get("halfw"), list) and not meta.get("roadc"): env["GUIDE_HALF"] = ",".join(f"{h:.4f}" for h in meta["halfw"])
     if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
     if meta.get("moves"): env["MOVES"] = meta["moves"]  # exact guide moves (moves.py): replaces the rule layers
