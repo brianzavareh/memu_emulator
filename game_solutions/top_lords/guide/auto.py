@@ -329,6 +329,9 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=F
     meta["guide"] = g["id"]
     if os.environ.get("MOVEMODE", "1") == "1":  # MOVEMODE=0: old per-frame follow with rule layers
         import moves; meta["moves"] = plan.replace("plan_world.csv", "moves.json"); moves.from_video(g["path"], meta["moves"])
+        ed = os.path.join(GAME, "timelines", f"edits_{stage}_{d}.json")  # hand edits survive the rebuild above (e.g. "waits")
+        if os.path.exists(ed):
+            mv_ = json.load(open(meta["moves"])); mv_.update(json.load(open(ed))); json.dump(mv_, open(meta["moves"], "w")); print("moves edits:", ed, flush=True)
     print("guide:", g["id"], "meta:", meta, flush=True)
     if tune and meta.get("moves"):
         import tune as tn

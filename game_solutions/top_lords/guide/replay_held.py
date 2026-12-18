@@ -142,8 +142,10 @@ if MOVES:
     MP_ = json.load(open(MOVES)); _kt, _kx = np.array(MP_["keys"]).T
     _kt, _kx = mv.feasible(_kt, _kx, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX)  # guide units
     HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; DIR0 = [0]; KICKED = set(); NH = []; BACKLASH = float(os.environ.get("BACKLASH", "0"))
-    def target(t): return KX * float(np.interp(t + TSHIFT, _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
+    def target(t): return KX * float(np.interp(t + TSHIFT - DELAY[0], _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
     print(f"moves mode: {len(MP_['moves'])} moves, {len(HOLDS)} holds")
+    WAITS = MP_.get("waits", [])  # [[guide t, max wait s]]: leave a barrel only once its reward joined the army (barrel HP timing varies per try)
+DELAY = [0.0]; WDONE = {}; AH = []
 AGENT = os.environ.get("AGENT")  # stage map json (may not exist yet): live perceive + re-plan (agent/live.py) instead of a fixed move list
 REDGUARD = os.environ.get("REDGUARD", "1") == "1"  # never let the army touch a red gate worse than -5 (-80 kills every regular soldier)
 if REDGUARD or AGENT:
@@ -220,7 +222,14 @@ while True:
                 if not np.isnan(lim[0]):
                     tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=list(TH))
                     if note: tgt = tgt2; act += note
-            g = t + LEAD + TSHIFT; h = mv.hold_at(HOLDS, g)
+            AH.append((t, blue_area(f)))
+            for w in WAITS:
+                if w[0] in WDONE or t + LEAD + TSHIFT - DELAY[0] < w[0]: continue
+                old = [a for tt, a in AH if t - 2.5 < tt < t - 1.0]; now = [a for tt, a in AH if tt > t - 0.3]
+                start = WDONE.setdefault(("s", w[0]), t)
+                if (old and np.median(now) > 1.4 * np.percentile(old, 20)) or t - start > w[1]: WDONE[w[0]] = t - start; act += f"waitbarrel{t - start:.2f} "; break
+                DELAY[0] = t + LEAD + TSHIFT - w[0]; tgt = float(np.clip(target(t + LEAD), *LIM)); act += "waitbarrel "; break
+            g = t + LEAD + TSHIFT - DELAY[0]; h = mv.hold_at(HOLDS, g)
             if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
                 if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: SEEN.append(wnow)  # blob merged with the blue gate (N2 14.6 s, n x2.8) or split by enemies (7.8 s, n /3) reads the troop 0.05-0.08 off: such fixes dragged it off the gate / crossbow barrel
                 if len(SEEN) >= 2:
