@@ -51,3 +51,25 @@ def from_run(video, t0, run_dir, roadc, step=0.5):
     vid = auto.frames_at(video, [t0 + t for t in ours]); vid = {round(k - t0, 3): v for k, v in vid.items()}
     ours = {round(k, 3): v for k, v in ours.items()}
     return fit(vid, ours, roadc)
+
+
+def spike_holds(video, t0, plan_csv, hw=0.07, army=(0.62, 0.85), step=0.2):
+    """Brian: when the video goes onto spikes, stand exactly where it stands and don't move until it leaves.
+    [[t_start, t_end, world_x]] battle times where the video's army is on a spike pad; world x = x - reference (guide units)."""
+    import auto
+    p = np.loadtxt(plan_csv, delimiter=",", skiprows=1); T = p[:, 0]; on = []
+    ts = list(np.arange(0.0, T[-1], step)); fr = auto.frames_at(video, [t0 + t for t in ts])
+    for t in ts:
+        f = fr.get(t0 + t)
+        if f is None: on.append(False); continue
+        i = int(np.argmin(np.abs(T - t))); x = p[i, 1]
+        on.append(any(y1 > army[0] and y0 < army[1] and x + hw > a and x - hw < b for a, b, y0, y1 in P.spikes(cv2.resize(f, (800, 1280)))))
+    out = []; i = 0
+    while i < len(ts):
+        if not on[i]: i += 1; continue
+        j = i
+        while j + 1 < len(ts) and (on[j + 1] or (j + 2 < len(ts) and on[j + 2])): j += 1  # bridge one missed read
+        if ts[j] - ts[i] >= 0.6:
+            m = (T >= ts[i]) & (T <= ts[j]); out.append([round(ts[i], 2), round(ts[j] + step, 2), round(float(np.median(p[m, 1] - p[m, 2])), 4)])
+        i = j + 1
+    return out

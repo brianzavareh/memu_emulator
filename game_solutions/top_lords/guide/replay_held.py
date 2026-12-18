@@ -227,11 +227,14 @@ while True:
             if AGENT:
                 A1.append(blue_area(f)); HOLDS = LIVE.holds()
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))
+            gsh = t + LEAD + TSHIFT - DELAY[0]; SPK = next((z for z in MP_.get("spikeholds", []) if z[0] - 0.4 <= gsh <= z[1]), None)
+            if SPK:  # Brian: on spikes any left/right move kills soldiers: stand where the video stands, frozen, until it leaves
+                tgt = float(np.clip(KX * SPK[2] + XOFF, *LIM)); act += "spikehold "
             TGT[0] = tgt + lastdiv
             if REDGUARD:
                 lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
                 if not np.isnan(lim[0]):
-                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=list(TH))
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if not SPK or z[2] in ("rider", "poison")])  # on a spike hold only a lethal boss strike moves us
                     if note: tgt = tgt2; act += note
             AH.append((t, blue_area(f)))
             for w in WAITS:
@@ -241,16 +244,16 @@ while True:
                 if (old and np.median(now) > 1.4 * np.percentile(old, 20)) or t - start > w[1]: WDONE[w[0]] = t - start; act += f"waitbarrel{t - start:.2f} "; break
                 DELAY[0] = t + LEAD + TSHIFT - w[0]; tgt = float(np.clip(target(t + LEAD), *LIM)); act += "waitbarrel "; break
             g = t + LEAD + TSHIFT - DELAY[0]; h = mv.hold_at(HOLDS, g)
-            if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
+            if h is not None and not SPK and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
                 if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: SEEN.append(wnow)  # blob merged with the blue gate (N2 14.6 s, n x2.8) or split by enemies (7.8 s, n /3) reads the troop 0.05-0.08 off: such fixes dragged it off the gate / crossbow barrel
                 if len(SEEN) >= 2:
                     err = float(np.clip(KX * h[2] + XOFF, *LIM)) - float(np.median(SEEN)); FIXED.add(h[0]); SEEN.clear()
                     if abs(err) > 0.03: bias = float(np.clip(bias + err, -0.25, 0.25)); act = f"fix{err:+.3f} "
             elif h is None: SEEN.clear()
             NH.append(n)
-            for k in [k for k in MP_.get("kicks", []) if k[0] <= g and tuple(k) not in KICKED]:  # measured one-time slip (troop goes further than the finger), e.g. N2 6.1 s -0.14
+            for k in [k for k in MP_.get("kicks", []) if k[0] <= g and tuple(k) not in KICKED and not SPK]:  # measured one-time slip (troop goes further than the finger), e.g. N2 6.1 s -0.14
                 bias += KX * k[1]; KICKED.add(tuple(k)); act += f"kick{k[1]:+.2f} "
-            if PREV[0] is not None and abs(tgt - PREV[0]) > 1e-3: DIR[0] = 1 if tgt > PREV[0] else -1  # 1e-4 caught KX calibration jitter at 0.1 s (N2: +12 px, troop moved, fix -0.019)
+            if PREV[0] is not None and abs(tgt - PREV[0]) > 1e-3 and not SPK: DIR[0] = 1 if tgt > PREV[0] else -1  # 1e-4 caught KX calibration jitter at 0.1 s (N2: +12 px, troop moved, fix -0.019)
             if DIR[0] and not DIR0[0]: DIR0[0] = DIR[0]
             PREV[0] = tgt  # BACKLASH (px): the game swallows the first finger px after a direction change (small moves undershoot)
             want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * (DIR[0] - DIR0[0])  # no slack before the first reversal: a fresh finger moves the troop at once (N2 first move overshot 0.017)

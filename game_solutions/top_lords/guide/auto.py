@@ -350,6 +350,10 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=F
     meta["guide"] = g["id"]
     if os.environ.get("MOVEMODE", "1") == "1":  # MOVEMODE=0: old per-frame follow with rule layers
         import moves; meta["moves"] = plan.replace("plan_world.csv", "moves.json"); moves.from_video(g["path"], meta["moves"])
+        sh = os.path.join(os.path.dirname(plan), "spikeholds.json")  # where the video stands still on spikes (Brian: no moves there)
+        if not os.path.exists(sh):
+            import landmarks; json.dump(landmarks.spike_holds(g["path"], meta["t0"], plan), open(sh, "w"))
+        mv_ = json.load(open(meta["moves"])); mv_["spikeholds"] = json.load(open(sh)); json.dump(mv_, open(meta["moves"], "w")); print("spike holds:", mv_["spikeholds"], flush=True)
         ed = os.path.join(GAME, "timelines", f"edits_{stage}_{d}.json")  # hand edits survive the rebuild above (e.g. "waits")
         if os.path.exists(ed):
             mv_ = json.load(open(meta["moves"])); e_ = json.load(open(ed)); mv_.update({k: v for k, v in e_.items() if k != "shift"})

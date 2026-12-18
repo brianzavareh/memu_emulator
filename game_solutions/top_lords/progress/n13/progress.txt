@@ -26,3 +26,5 @@ tries 16-18 (edit 5): 21.2, 21.6, 22.1 s, more moves (16-18 vs 8-9): reverted.
 x mapping check (guide/landmarks.py, least squares on spike pads + barrels seen in both at the same battle time):
   N13 KX 0.705 offset -0.007 (52 pairs), N12 KX 0.753 offset +0.003 (20 pairs). The road-width KX (0.713 / 0.737)
   was right, so the x mapping is not why we graze pad B.
+edit 6 (Brian's spike-hold rule): the video stands on spikes at 15.2-16.8 s (x +0.043) and 25.2-28.0 s (x -0.110); the plan had
+  5 small moves inside the second window. Now the target is frozen there from 0.4 s before: no fixes, kicks or guard nudges.
