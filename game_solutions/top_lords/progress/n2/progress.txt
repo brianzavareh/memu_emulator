@@ -44,3 +44,9 @@ Run 2342 (+kick b:10.6:+0.06 for the 10.5-12 s left drift): 11.3 s; 2352 (+kick 
   Fix: DIVLOCK=1 (camera is fixed on N2; road centre locked after 2 s). Run 2372: 12.0 s (crossbow barrel).
 Crossbow barrel "5" (10.5 s) decides the try: breaks in 2322/2332/2362 (29.6-29.9 s), not in 2342/2352/2372 (11.3-12 s) at nearly the same spots
   (8-10 s within ±0.05 road). In 2372 our arrows went to the right sign (-16 -> -11 at 9-10 s) instead of the barrel. Boss fight at 28-30 s: video army ~2x ours (gate +44 vs +6/+11 at 16 s).
+Table, 25 runs since the gate fix: crossbow barrel (10.5 s) = coin flip, ~25% survive. Army area at 8.5 s: winners 9.8-10.9, losers 5.8-10.9 (overlap);
+  spot at 8.0 s >= +0.10 road in all winners but also in 7 losers; at 10.5-11 s losers that drift right (+0.06..+0.31) always die. No single deciding variable.
+  Kicks at 8.15 s (-0.069) / hold 7.8-8.35 +0.05: no better (1/7). Hold 11.6-11.9 +0.06 video: 16 s gate +30 (was +6..+15, video +44), left 180 barrel no longer chipped.
+Survivors 2322/2332/2362/2382/2423 at 17-18 s: -0.09 road left of the video (guide -0.05/0.00/-0.04, ours -0.14/-0.12/-0.10). Fix: hold 16.9-18.2 s +0.07 video.
+Run 2442: VICTORY (x54) at 33.4 s -> victory.jpg. Winning moves: timelines/breakout_2_nightmare.moves.json (env BACKLASH 25, LIMPAD 0.04, DIVLOCK 1); specs
+  x:6.34:6.36:-0.0145 x:6.3:7.7:0.028 x:11.6:11.9:0.06 x:16.9:18.2:0.07 2.5:40:-0.12 b:5.7:0.14

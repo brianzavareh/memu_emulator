@@ -1,0 +1,39 @@
+{
+ "stage": 2,
+ "difficulty": "nightmare",
+ "plan": "plan_world.csv",
+ "run": "2442",
+ "env": {
+  "STEP": "17",
+  "RATIO": "1.07",
+  "HOLDUNTIL": "6",
+  "WALL": "0",
+  "DODGE": "1",
+  "ENDT": "99.0",
+  "ENDSIDE": "-1",
+  "EARLY": "0.25",
+  "WALLGUIDE": "1",
+  "DODGEGUIDE": "1",
+  "CLAMP": "1",
+  "DIVLOCK": "1",
+  "ROADC": "1",
+  "ARMYW": "1",
+  "MOVES": "game_solutions/top_lords/timelines/breakout_2_nightmare.moves.json",
+  "BACKLASH": "25",
+  "LIMPAD": "0.04"
+ },
+ "meta": {
+  "crop": [
+   0.0,
+   1.0
+  ],
+  "t0": 3.7,
+  "battle_len": 31.1,
+  "roadc": true,
+  "roadw": 0.8034188034188035,
+  "endt": 99.0,
+  "end_side": -1,
+  "guide": "UJQfvcZH0Gg",
+  "moves": "game_solutions/top_lords/timelines/breakout_2_nightmare.moves.json"
+ }
+}
