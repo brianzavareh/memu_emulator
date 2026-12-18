@@ -156,8 +156,7 @@ if MOVES:
     MP_ = json.load(open(MOVES))
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
-    COACHLAG = float(os.environ.get("COACHLAG", "0.14"))  # s the army trails the finger (Brian's N13 tries: 0.12-0.18); coach.py measures it
-    WH = []  # coached: (t, army x, finger spot) for the road-edge re-anchor
+    COACHLAG = float(os.environ.get("COACHLAG", "0.14"))  # s the army trails the finger (Brian's N13 tries: 0.12-0.18): fixed, the same every try
     COACHED = bool(CD.get("keys"))  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
@@ -216,7 +215,7 @@ def streamer():  # 60 Hz finger: at most STEP px per frame; re-grip at the scree
 hold_used = 0.0
 if pressed:  # keep the held finger; anchor its position to where the troop is now
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
-    x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
+    x0 = 0.497 if x0 is None or (MOVES and COACHED) else x0; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
 TH = []; GH = []; VIDEO_SPIKES = os.environ.get("VIDEO_SPIKES", "1") == "1"
 def _deep_red(name):  # a red gate worse than -5 near the army: the video had already shot it blue (N13 last gate, N14 -80 at 13.5 s; video +75 with ~100
@@ -255,6 +254,13 @@ while True:
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
     if CO and t - CO[0] >= 0.03:  # Coach page live pointer: battle clock (wall time of its start) and the army x, read-only
         CO[0] = t; coach_live.publish({"run": os.path.basename(out), "start": time.time() - t, "t": round(t, 3), "g": round(t + LEAD + TSHIFT - DELAY[0], 3), "troop": x, "div": lastdiv, "kx": KX})
+    if MOVES and COACHED:  # Brian: his path only. The finger is set by the path and the clock alone; the army reading is only logged
+        missing = 0 if x is not None else missing + 1
+        if missing > 40: print(f"troop gone at {t:.1f}s"); break
+        want = mv.coach_want(tgt, W0, RATIO, LIM); VF["hold"] = False; VF["want"] = want
+        log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{float(np.clip(tgt, *LIM)):.3f},{'' if dv is None else round(dv, 3)},0.000,{want:.0f},{blue_area(f):.5f}\n"); log.flush()
+        if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
+        time.sleep(0.02); continue
     if x is None:
         missing += 1
         if MOVES: VF["want"] = 400 + (float(np.clip(tgt, *LIM)) - W0 + bias) * 800 / RATIO  # troop hidden (effects): keep playing the moves
@@ -271,14 +277,6 @@ while True:
         graw = tgt  # the guide's own position (before any rule)
         if MOVES:  # open loop through each move; one correction per hold, once the troop has settled there
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
-            if COACHED:  # 2-DOF: the aim leads by the lag; this slowly removes the offset left (army vs Brian's path now)
-                ref = float(np.clip(target(t + LEAD), *LIM)); sl = (target(t + LEAD + 0.25) - target(t + LEAD - 0.25)) / 0.5
-                if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5:  # skip blob merges/splits
-                    bias = mv.coach_fix(bias, ref, sl, wnow, min(t - LT[0], 0.1))
-                    imp = (VF["cur"] - 400) * RATIO / 800 + W0 - bias  # the army spot the finger means now
-                    WH.append((t, wnow, imp)); del WH[:-40]
-                    if mv.stuck([h_ for h_ in WH if h_[0] > t - 0.6]):  # pressed on a road edge: the drag past it is lost
-                        W0 = wnow - (VF["cur"] - 400) * RATIO / 800 + bias; WH.clear(); act += "anchor "  # finger stays, now means the army's spot
             if AGENT:
                 A1.append(blue_area(f)); HOLDS = LIVE.holds()
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))

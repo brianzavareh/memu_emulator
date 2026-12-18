@@ -228,20 +228,6 @@ def _reader(p):
         Play.log.append(line.rstrip())
 
 
-def measured_lag(stage: int, d: str, n: int = 5) -> Optional[float]:
-    """How late the army followed the bot's aim in the stage's newest tries (median, s): the coached aim leads by it."""
-    import moves
-    lags = []
-    for r in runs_of(stage, d)[:n]:
-        a = [row for row in read_log(r) if row[1] is not None]
-        if len(a) < 50: continue
-        t = np.array([row[0] for row in a]); w = np.array([row[1] - row[3] for row in a]); aim = np.array([row[2] - row[3] for row in a])
-        mj = json.load(open(r / "meta.json")) if (r / "meta.json").is_file() else {}
-        lag = moves.fit_lag(t, w, aim)
-        if lag is not None: lags.append(lag)
-    return float(np.clip(np.median(lags), 0.05, 0.3)) if lags else None
-
-
 @router.post("/stage/{d}/{stage}/play")
 def play(d: str, stage: int, body: PlayReq):
     if Play.proc and Play.proc.poll() is None: raise HTTPException(409, "a run is already going: stop it first")
@@ -252,8 +238,6 @@ def play(d: str, stage: int, body: PlayReq):
     n0 = max([int(p.name[len(f"lvl36_run{stage}"):]) for p in SCREENS.glob(f"lvl36_run{stage}*") if p.name[len(f"lvl36_run{stage}"):].isdigit()
               and len(p.name) - len(f"lvl36_run{stage}") >= 3] + [0])  # every try its own folder (one reused folder mixed the pictures of 15 tries)
     env = dict(os.environ, EMULATOR=os.environ.get("EMULATOR", "memu"), TITLE_CHECKED=gid, PYTHONUNBUFFERED="1", TRYWAIT="180", QUICK="1", TRY0=str(n0))
-    lag = measured_lag(stage, _diff(d))
-    if lag is not None: env["COACHLAG"] = f"{lag:.2f}"
     coach_live.write_json(str(SCREENS / "coach_state.json"), {}); STOP.unlink(missing_ok=True)
     Play.log.clear(); Play.stage = (stage, d)
     Play.proc = subprocess.Popen([sys.executable, "-u", "-m", "game_solutions.top_lords.guide.auto", str(stage), "--difficulty", d,

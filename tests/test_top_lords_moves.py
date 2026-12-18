@@ -119,53 +119,6 @@ def test_coach_plan_is_brians_path_only():
     assert [(a, b) for a, b, _ in moves.too_fast(keys, 1.5)] == [(9, 9.1)]
 
 
-def test_coach_lead_and_fix_track_the_path():
-    """An army that follows the finger 0.15 s late, 5 % short and 0.02 off: aiming ahead by the measured lag plus the slow
-    fix keeps it on the path far better than aiming at the path itself, and never moves it while the path is still."""
-    dt = 1 / 30; t = np.arange(0, 20, dt)
-    path = lambda s: np.interp(s, [0, 2, 2.5, 8, 8.6, 14, 14.5, 20], [0, 0, 0.25, 0.25, -0.2, -0.2, 0.1, 0.1])
-    def run(lead, fix):
-        aims, army, bias = [], [], 0.0
-        for i, ti in enumerate(t):
-            aims.append(path(ti + lead) + bias)
-            army.append(0.95 * np.interp(ti - 0.15, t[:i + 1], aims) + 0.02)
-            if fix: bias = moves.coach_fix(bias, path(ti), (path(ti + 0.25) - path(ti - 0.25)) / 0.5, army[-1], dt)
-        return np.array(army), np.array(aims)
-    old, aim0 = run(0.0, False); new, _ = run(0.15, True)
-    assert abs(moves.fit_lag(t, old, aim0) - 0.15) < 0.02
-    e_old, e_new = np.abs(old - path(t)), np.abs(new - path(t))
-    assert e_new.mean() < 0.4 * e_old.mean() and e_new.max() < 0.6 * e_old.max()
-    assert np.all(e_new[(t > 6) & (t < 8)] < 0.015)  # settled on a still stretch
-
-
-def _drag_sim(lag, new, dt=1 / 30):
-    """Relative-drag game: the army moves by the finger's movement `lag` s later, stops at the road edges (that finger
-    travel is lost). Brian's path goes past the left edge at 11-13.5 s, as on N13."""
-    t = np.arange(0, 20, dt)
-    path = lambda s: np.interp(s, [0, 2, 2.5, 10, 11, 13.5, 14.5, 20], [0, 0, 0.2, 0.2, -0.27, -0.27, 0.05, 0.05])
-    edge = lambda s: -0.2 if 10.5 < s < 14 else -0.25
-    F, army, W0, bias, hist = [], [0.0], 0.0, 0.0, []
-    for i, ti in enumerate(t):
-        aim = max(path(ti + (lag if new else 0)), -0.241)
-        F.append(aim - W0 + bias)  # the finger, world units
-        j = int(round(lag / dt)); d = F[i - j] - F[i - j - 1] if i - j - 1 >= 0 else 0.0
-        army.append(max(edge(ti), min(0.25, army[-1] + d))); w = army[-1]
-        if new:
-            bias = moves.coach_fix(bias, max(path(ti), -0.241), (path(ti + 0.25) - path(ti - 0.25)) / 0.5, w, dt)
-            hist = [h for h in hist if h[0] > ti - 0.6] + [(ti, w, F[-1] + W0 - bias)]
-            if moves.stuck(hist): W0 = w - F[-1] + bias; hist = []
-    return t, np.array(army[1:]), path
-
-
-def test_road_edge_does_not_shift_the_rest_of_the_path():
-    for new in (False, True):
-        t, a1, path = _drag_sim(0.12, new); _, a2, _ = _drag_sim(0.20, new)
-        after = (t > 16) & (t < 20)
-        err = np.abs(a1[after] - path(t[after])).max(); spread = np.abs(a1 - a2)[after].max()
-        if new: assert err < 0.02 and spread < 0.02, (err, spread)
-        else: assert err > 0.03  # without the re-anchor the lost drag shifts everything after the edge
-
-
 def test_pick_troop_ignores_specks_and_finds_the_army_again():
     # N13 17:49: a 2-px arrow next to the army's old spot, the army already moved 0.3 left
     assert moves.pick_troop([0.76, 0.45], [2, 880], 0.745, 930) == 1
@@ -174,8 +127,16 @@ def test_pick_troop_ignores_specks_and_finds_the_army_again():
     assert moves.pick_troop([0.76], [2], 0.745, 930) is None
 
 
-def test_no_re_anchor_while_the_army_stands_on_the_path():
-    hist = [(t, 0.2 + 0.001 * (t % 0.1), 0.21) for t in np.arange(0, 1, 0.06)]  # still, 0.01 from where the finger means
-    assert not moves.stuck(hist)
-    hist = [(t, 0.2, 0.2 if t < 0.8 else 0.3) for t in np.arange(0, 1, 0.06)]  # a move just started: the army lags
-    assert not moves.stuck(hist)
+
+
+def test_coached_finger_follows_only_the_path():
+    """Coached: the finger is set by the path and the clock. A flat path never moves it, whatever the army reading does;
+    the same path gives the same finger commands every try."""
+    import inspect
+    lim = (-0.241, 0.241); keys = [(0, 0), (2, 0), (2.5, 0.2), (8, 0.2), (8.5, 0.013), (20, 0.013)]
+    def fingers(lead=0.14):
+        return [moves.coach_want(np.interp(t + lead, *zip(*keys)), 0.0, 1.07, lim) for t in np.arange(0, 20, 0.065)]
+    a = fingers(); assert a == fingers()  # deterministic
+    t = np.arange(0, 20, 0.065); flat = (t > 9) & (t < 19.8)
+    assert np.ptp(np.array(a)[flat]) == 0  # 9-20 s blue is flat: zero finger moves
+    assert list(inspect.signature(moves.coach_want).parameters) == ["aim", "w0", "ratio", "lim"]  # no army reading goes in
