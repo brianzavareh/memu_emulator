@@ -146,7 +146,11 @@ MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's m
 if MOVES:
     import moves as mv
     from auto import blue_area
-    MP_ = json.load(open(MOVES)); _kt, _kx = np.array(MP_["keys"]).T
+    MP_ = json.load(open(MOVES))
+    COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
+    PINS = json.load(open(COACH)).get("pins", []) if COACH and os.path.exists(COACH) else []
+    if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
+    _kt, _kx = np.array(MP_["keys"]).T
     def _hold_windows():  # Brian: no move at all on spikes. Per video spike hold: (no-guard from, locked from, until, x): no guard from
         out = []  # 1.2 s before; the finger is locked once the plan's last move onto the field is done, until the video's next move
         for z0, z1, zx in MP_.get("spikeholds", []):
@@ -223,12 +227,24 @@ def threat_watch():  # red gates / boss lanes / poison / spike pads, ~0.16 s per
 if MOVES and REDGUARD: threading.Thread(target=threat_watch, daemon=True).start()
 threading.Thread(target=streamer, daemon=True).start(); threading.Thread(target=calibrate, daemon=True).start()
 last_img = -1.0; missing = 0
+import coach_live
+PINS = PINS if MOVES else []; NUDGE = [0.0, -1.0, 0.0]  # live nudge: [from, until, world x] overrides the plan
+CO = coach_live.Coach(PINS, os.environ.get("COACH_LIVE") == "1") if MOVES and os.environ.get("COACH") else None
 while True:
     t = time.perf_counter() - t0
     if t > 63: break
     f = grab(); x, n = troop(f); dv = divider(f); tgt = target(t + LEAD + (OPENLEAD if t < 1.5 else 0)); act = ""
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
+    if CO and CO.want_pause(t + LEAD + TSHIFT - DELAY[0]):  # Coach page: freeze at Brian's pin, take his nudge, go on
+        VF["hold"] = True; g_ = t + LEAD + TSHIFT - DELAY[0]; tp = time.perf_counter(); cv2.imwrite(f"{out}/live.jpg", f)
+        pin_ = next((p for p in PINS if abs(p["t0"] - g_) < 0.3), None); span = max(pin_["t1"] - pin_["t0"], 0.3) if pin_ else 1.0
+        X = CO.wait({"run": os.path.basename(out), "t": round(t, 2), "g": round(g_, 2), "troop": x, "div": lastdiv, "kx": KX, "xoff": XOFF, "pin": pin_})
+        t0 += time.perf_counter() - tp  # the game was frozen too: the battle clock skips the pause
+        if X is not None:
+            NUDGE[:] = [t, t + span, float(X) - lastdiv]; coach_live.save_pin(os.environ["COACH"], g_, span, (float(X) - lastdiv - XOFF) / KX)
+            print(f"coach nudge at {g_:.2f}s: army x {float(X):.3f}")
+        continue
     if x is None:
         missing += 1
         if MOVES: VF["want"] = 400 + (float(np.clip(tgt, *LIM)) - W0 + bias) * 800 / RATIO  # troop hidden (effects): keep playing the moves
@@ -245,6 +261,7 @@ while True:
         graw = tgt  # the guide's own position (before any rule)
         if MOVES:  # open loop through each move; one correction per hold, once the troop has settled there
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
+            if NUDGE[0] <= t <= NUDGE[1]: tgt = float(np.clip(NUDGE[2], *LIM)); act += "nudge "
             if AGENT:
                 A1.append(blue_area(f)); HOLDS = LIVE.holds()
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))
@@ -327,5 +344,6 @@ while True:
     if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
     time.sleep(0.02)
 mk("touch up")
+json.dump({"kx": KX, "xoff": XOFF, "moves": MOVES, "pins": len(PINS), "coach": os.environ.get("COACH")}, open(f"{out}/meta.json", "w"))
 if AGENT and MOVES: LIVE.close(out)
 time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); print("done"); os._exit(0)

@@ -283,6 +283,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     if isinstance(meta.get("halfw"), list) and not meta.get("roadc"): env["GUIDE_HALF"] = ",".join(f"{h:.4f}" for h in meta["halfw"])
     if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
     if meta.get("moves"): env["MOVES"] = meta["moves"]  # exact guide moves (moves.py): replaces the rule layers
+    if meta.get("moves"): env["COACH"] = os.path.join(GAME, "timelines", f"coach_{stage}_{difficulty}.json")  # Coach page pins (studio/coach.py)
     env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]
     py = sys.executable; end = f"{meta['battle_len'] + 1:.1f}"
     for k in range(1, tries + 1):

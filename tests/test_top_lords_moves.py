@@ -94,3 +94,14 @@ def test_enemy_frontier_pins_missed_kills():
     lt = gt.copy(); le = ge.copy(); le[lt >= 6] += 15; le[3] = np.nan  # from 6 s we are 15 enemies behind
     assert tune.enemy_frontier(lt, le, gt, ge)[0] == 6.0
     assert tune.enemy_frontier(gt, ge, gt, ge) is None
+
+
+def test_coach_pin_overrides_the_path_and_makes_a_hold():
+    plan = {"keys": [[0, 0.0], [2.0, 0.0], [2.5, 0.2], [5.0, 0.2], [9, 0.2]], "holds": []}
+    p = moves.apply_pins(plan, [{"t0": 3.0, "t1": 4.0, "x": -0.1}])
+    kt, kx = np.array(p["keys"]).T
+    assert abs(np.interp(3.0, kt, kx) + 0.1) < 1e-6 and abs(np.interp(4.0, kt, kx) + 0.1) < 1e-6
+    assert abs(np.interp(2.5, kt, kx) - 0.2) < 1e-6 and abs(np.interp(4.5, kt, kx) - 0.2) < 1e-6  # leaves 0.2 s early, back 0.2 s after
+    assert [3.0, 4.0, -0.1] in p["holds"] and all(b > a for a, b in zip(kt, kt[1:]))
+    one = moves.apply_pins(plan, [{"t0": 7.0, "t1": 7.0, "x": 0.2}])  # a pin on the path changes nothing there
+    assert abs(np.interp(7.0, *np.array(one["keys"]).T) - 0.2) < 1e-6

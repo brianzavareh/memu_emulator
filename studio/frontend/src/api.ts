@@ -1,3 +1,4 @@
+import type { CoachPlay, CoachRun, CoachStage, CoachStageInfo, Pin } from './coach'
 import type { Board, LogLine, Macro, Match, Move, PuzzleConfig, TemplateInfo } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -58,4 +59,16 @@ export const api = {
   runBot: (game: string, body: { vm: number; repeat?: number; pause?: number }) => req('POST', `${g(game)}/run_bot`, body),
   stop: () => req('POST', '/stop'),
   status: (since: number) => req<{ running: boolean; macro: string; step: string; log: LogLine[] }>('GET', `/status?since=${since}`),
+
+  coach: {
+    stages: () => req<CoachStage[]>('GET', '/coach/stages'),
+    stage: (d: string, s: number) => req<CoachStageInfo>('GET', `/coach/stage/${d}/${s}`),
+    savePins: (d: string, s: number, pins: Pin[]) => req('PUT', `/coach/stage/${d}/${s}/pins`, { pins }),
+    run: (name: string, d: string, s: number) => req<CoachRun>('GET', `/coach/runs/${e(name)}?stage=${s}&d=${d}`),
+    fileUrl: (name: string, file: string, v = '') => `/api/coach/runs/${e(name)}/${e(file)}${v ? `?v=${v}` : ''}`,
+    play: (d: string, s: number, body: { live: boolean; tries: number }) => req('POST', `/coach/stage/${d}/${s}/play`, body),
+    status: () => req<CoachPlay>('GET', '/coach/play'),
+    ctl: (cmd: 'pause' | 'go', x?: number | null) => req('POST', '/coach/play/ctl', { cmd, x: x ?? null }),
+    stop: () => req('POST', '/coach/play/stop'),
+  },
 }

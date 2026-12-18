@@ -106,6 +106,26 @@ def feasible(kt, kx, vmax):
     return kt, kx
 
 
+COACH_V = 1.5  # guide units/s the army travels to a coach pin (live top speed ~1.5)
+
+
+def apply_pins(plan, pins):
+    """Coach pins [{"t0", "t1", "x"}] (guide clock and units): stand at x from t0 to t1. The army leaves the plan just in
+    time to arrive at t0 (|dx| / COACH_V, at least 0.15 s) and goes back to the plan the same way after t1.
+    Same formula as the Coach page preview (studio/frontend/src/coach.ts)."""
+    kt, kx = [k[0] for k in plan["keys"]], [k[1] for k in plan["keys"]]
+    for p in sorted(pins, key=lambda p: p["t0"]):
+        t0, t1, x = float(p["t0"]), max(float(p["t1"]), float(p["t0"])), float(p["x"])
+        a = t0 - max(0.15, abs(x - float(np.interp(t0, kt, kx))) / COACH_V)
+        b = t1 + max(0.15, abs(x - float(np.interp(t1, kt, kx))) / COACH_V)
+        xa, xb = float(np.interp(a, kt, kx)), float(np.interp(b, kt, kx))
+        mt, mx = ([a, t0, t1, b], [xa, x, x, xb]) if t1 > t0 else ([a, t0, b], [xa, x, xb])
+        kx = [v for t, v in zip(kt, kx) if t < a] + mx + [v for t, v in zip(kt, kx) if t > b]
+        kt = [t for t in kt if t < a] + mt + [t for t in kt if t > b]
+    keys = [[round(a, 4), round(b, 4)] for a, b in zip(kt, kx)]
+    return dict(plan, keys=keys, holds=holds_of(keys))
+
+
 def hold_at(holds, t):
     """The hold [t0, t1, x] that contains guide time t, or None while moving."""
     return next((h for h in holds if h[0] <= t <= h[1]), None)
