@@ -111,3 +111,11 @@ last gate measured (last_gate_video_vs_ours.jpg, top video, bottom ours try 63):
   army comes from). 10x less damage: no standing spot fixes that.
 edit 21: edit 20 + from 28.5 s stand at the gate's centre (x 0) to the end.
 tries 68-70 (edit 21, gate centre from 28.5 s): 11.2, 25.3, 28.0 s: worse; dropped (back to edit 20).
+planner (no video, branch e4albe), 10 tries: 10-13 s each (worse than the video plan's 28-31.6 s).
+x check in road units (half-widths from the road centre; video half-width 0.45, ours 0.33 at the troop row, sunny right edge:
+  KX should be ~0.735, live calibration gives 0.713: 3% short, not 25-40%; the raw screen x on the sheets differ because the video
+  is zoomed in). Road-relative ours vs video: 3.5 s +0.76/+0.83, 6 s -0.76/-0.78, 12-13 s -0.59/-0.70, 20-21 s -0.16/-0.30,
+  25 s -0.18/-0.40, 27 s +0.10/-0.28 (ours never reaches the left barrel stack 197/220). Crossing 4->5 s: video already at -0.69
+  at 5.0 s, ours +0.27 (0.4 s late).
+army gap: middle gate -20 (video) vs -50 (ours) at 16 s with about the same soldier count: the video's arrows hit harder before
+  16 s; at 19-23 s the video has ~100, ours ~40 (its "80" barrels break at 18-19 s, ours shrink 80 -> 38 by 23 s).
