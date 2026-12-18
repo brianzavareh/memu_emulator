@@ -183,10 +183,28 @@ if pressed:  # keep the held finger; anchor its position to where the troop is n
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
     x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
-TH = []
-def threat_watch():  # red gates / boss lanes / poison, ~0.16 s per read with a gate in view: off the 50 Hz control loop
+TH = []; GH = []; TOUCH = []
+import spikes
+def threat_watch():  # red gates / boss lanes / poison / spike pads, ~0.16 s per read with a gate in view: off the 50 Hz control loop
     while True:
-        try: TH[:] = AG.threats(grab(), TROOP["top"], os.environ.get("BOSSGUARD", "1") == "1")
+        try:
+            f_ = grab(); now = time.perf_counter(); th = AG.threats(f_, TROOP["top"], os.environ.get("BOSSGUARD", "1") == "1"); keep = []
+            for l, r, nm in th:
+                v = int(nm[3:]) if nm.startswith("red") and nm[3:].lstrip("-").isdigit() else None
+                if v is not None:
+                    GH.append((now, (l + r) / 2, v))
+                    # a gate we are shooting up (the video walks through it once it turns blue, N13 middle gate): don't dodge it
+                    if any(abs(c - (l + r) / 2) < 0.08 and now - 2.0 < t_ < now - 0.6 and v - v_ >= 8 for t_, c, v_ in GH): continue
+                keep.append((l, r, nm))
+            del GH[:-200]
+            # spike pads (Brian): one pad costs health once, the second pad of a pair kills; keep the army off a pad once it touched another
+            lx, rx = LASTX[0] - TROOP["hw"], LASTX[0] + TROOP["hw"]; top = TROOP["top"]
+            for x0, x1, y0, y1 in spikes.pads(f_):
+                on = y0 < top + 0.12 and y1 > top and x0 < rx and x1 > lx  # pad under the army now
+                if on and not any(abs(x0 - a) < 0.08 and now - t_ < 1.5 for t_, a in TOUCH): TOUCH.append((now, x0))
+                fresh = any(abs(x0 - a) < 0.08 and now - t_ < 1.5 for t_, a in TOUCH)  # the same pad we are on
+                if not fresh and any(now - t_ < 4.0 for t_, _ in TOUCH) and y1 > top - 0.06 and y0 < top + 0.12: keep.append((x0, x1, "spike"))
+            del TOUCH[:-20]; TH[:] = keep
         except Exception: TH.clear()
         time.sleep(0.05)
 if MOVES and REDGUARD: threading.Thread(target=threat_watch, daemon=True).start()
@@ -234,7 +252,7 @@ while True:
                 if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: SEEN.append(wnow)  # blob merged with the blue gate (N2 14.6 s, n x2.8) or split by enemies (7.8 s, n /3) reads the troop 0.05-0.08 off: such fixes dragged it off the gate / crossbow barrel
                 if len(SEEN) >= 2:
                     err = float(np.clip(KX * h[2] + XOFF, *LIM)) - float(np.median(SEEN)); FIXED.add(h[0]); SEEN.clear()
-                    if abs(err) > 0.012: bias = float(np.clip(bias + err, -0.25, 0.25)); act = f"fix{err:+.3f} "
+                    if abs(err) > 0.03: bias = float(np.clip(bias + err, -0.25, 0.25)); act = f"fix{err:+.3f} "
             elif h is None: SEEN.clear()
             NH.append(n)
             for k in [k for k in MP_.get("kicks", []) if k[0] <= g and tuple(k) not in KICKED]:  # measured one-time slip (troop goes further than the finger), e.g. N2 6.1 s -0.14

@@ -128,3 +128,18 @@ def test_half_at_extrapolates_per_side():
     h = half_at(f, 0.73); y = 0.73 * 640
     assert abs(h["L"] - (220 + 0.05 * y - 80 + 0.1 * y) / 400) < 0.02 and abs(h["R"] - (330 + 0.1 * y - 234 - 0.05 * y) / 400) < 0.02
 
+
+
+def test_path_stats_counts_turns_not_noise():
+    t = np.arange(0, 10, 0.05); x = np.where(t < 5, 0.3, 0.7) + 0.005 * np.sin(t * 40)  # one move + tracker jitter
+    n, d = auto.path_stats(t, x, 10)
+    assert n == 0 and abs(d - 0.4) < 0.05
+    x2 = 0.5 + 0.1 * np.sign(np.sin(t * 2))  # back and forth: ~6 turns
+    assert auto.path_stats(t, x2, 10)[0] >= 5
+
+
+def test_spike_pads_pair_back_to_back():
+    import cv2, spikes
+    f = np.full((1280, 800, 3), (124, 94, 89), np.uint8)  # road
+    for y in (500, 700): cv2.rectangle(f, (300, y), (500, y + 180), (77, 105, 125), -1)  # two tan pads, one column
+    ps = spikes.pads(f); assert len(ps) == 2 and len(spikes.pairs(ps)) == 1

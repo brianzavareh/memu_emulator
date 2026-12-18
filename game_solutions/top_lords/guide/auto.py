@@ -237,7 +237,28 @@ def deviation_summary(log_csv, plan_csv):
     for d in dev:
         for r in d[4].split():
             if r != "follow": rules[r] = rules.get(r, 0) + 1
-    return f"  survived {last:.1f}s, off-guide {sum(d[5] for d in dev)}/{len(dev)} half-seconds, first at {first[0] if first else '-'}s ({first[4] if first else ''}), rules {rules}"
+    line = f"  survived {last:.1f}s, off-guide {sum(d[5] for d in dev)}/{len(dev)} half-seconds, first at {first[0] if first else '-'}s ({first[4] if first else ''}), rules {rules}"
+    try:
+        lt = np.array([float(l.split(",")[0]) for l in open(log_csv)]); lx = np.array([float(l.split(",")[1] or "nan") for l in open(log_csv)])
+        g = np.loadtxt(plan_csv, delimiter=",", skiprows=1, usecols=(0, 1)); T = min(last, g[-1, 0])
+        (n1, d1), (n2, d2) = path_stats(lt, lx, T), path_stats(g[:, 0], g[:, 1], T)
+        flag = "  TOO MANY MOVES" if n1 > 1.1 * n2 + 1 or d1 > 1.1 * d2 else ""
+        line += f"\n  movement to {T:.0f}s: ours {n1} direction changes, {d1:.2f} screen travelled; video {n2}, {d2:.2f}{flag}"
+    except Exception as e: line += f"\n  movement check failed: {e}"
+    return line
+
+
+def path_stats(t, x, T, thr=0.03, dt=0.1):
+    """Brian: never add movements the video doesn't make. Direction changes (> thr screen) and distance between turns, up to T s."""
+    m = (t <= T) & ~np.isnan(x)
+    if m.sum() < 2: return 0, 0.0
+    tt = np.arange(0, T, dt); k = np.convolve(np.interp(tt, t[m], x[m]), np.ones(3) / 3, "same")[1:-1]  # smooth single-frame tracker noise
+    e = [k[0]]; d = 0; n = 0
+    for v in k[1:]:
+        if d >= 0 and v < e[-1] - thr: d = -1; n += 1; e.append(v)
+        elif d <= 0 and v > e[-1] + thr: d = 1; n += 1; e.append(v)
+        elif (d >= 0 and v > e[-1]) or (d <= 0 and v < e[-1]): e[-1] = v
+    return n - 1 if n else 0, float(np.sum(np.abs(np.diff(e))))
 
 
 def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"):

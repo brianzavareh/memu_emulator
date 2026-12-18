@@ -127,6 +127,9 @@ screen (Try Again) or pass `--start x,y` (stage node on the map).
 8. **Fire-holding enemies** throw fire at our soldiers if they live long; killing them earlier is often (not always) worth a detour.
 9. **Check the guide's game version first** (sign/barrel values, heroes in the first seconds vs our screen): older recordings differ.
 10. **Wall stages: the camera pans with the troop**, so the wall moves on screen (N12 0.49 <-> 0.68). Measure from the wall seen in each frame; scale by wall-to-edge widths per side at the troop depth (KX ~0.72-0.75 for every recording so far).
+11. **Spike pads come in pairs back to back**: touching one pad costs health once, going on to the second pad kills the soldiers on it. Copy exactly how far the video's army goes over the spikes; the guard (`guide/spikes.py`, guard 'spike') keeps the army off a second pad once it touched one.
+12. **Never add movements the video doesn't make**: every move must map to a video move or a real threat the video also avoids. Each try prints direction changes and distance vs the video and flags "TOO MANY MOVES" past 10%.
+13. **Don't dodge a red gate you are shooting up**: the video walks through it once it turns blue (N13 middle gate -48 -> +28). The guard skips a gate whose value rose by 8+ in the last ~2 s.
 
 ## L36 Hard script (guide OMsEhe96uI4, battle time)
 Stops ≥0.6 s, troop x relative to the road divider in divider-to-wall units (|x|>0.5 = past the measured wall, i.e. pressed against it). Moves between stops take 0.1–0.4 s.
