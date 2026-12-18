@@ -186,7 +186,7 @@ def play(d: str, stage: int, body: PlayReq):
     if not mf: raise HTTPException(404, f"No move list for {d} {stage} yet")
     gid = mf.parent.name.split("_", 1)[1]
     SCREENS.mkdir(exist_ok=True)
-    env = dict(os.environ, EMULATOR=os.environ.get("EMULATOR", "memu"), COACH_LIVE="1" if body.live else "0", TITLE_CHECKED=gid, PYTHONUNBUFFERED="1")
+    env = dict(os.environ, EMULATOR=os.environ.get("EMULATOR", "memu"), COACH_LIVE="1" if body.live else "0", TITLE_CHECKED=gid, PYTHONUNBUFFERED="1", TRYWAIT="180")
     coach_live.write_json(str(SCREENS / "coach_state.json"), {"paused": False})
     Play.log.clear(); Play.stage = (stage, d)
     Play.proc = subprocess.Popen([sys.executable, "-u", "-m", "game_solutions.top_lords.guide.auto", str(stage), "--difficulty", d,

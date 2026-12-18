@@ -104,7 +104,7 @@ def try_again_shown(f):  # yellow Try Again button at (270,1100) of 800x1280
 w0 = time.perf_counter()
 START = os.environ.get("STARTTAP")  # "x,y": start from the stage map node instead of the Try Again button
 while not START and not try_again_shown(grab()):
-    if time.perf_counter() - w0 > 15: print("Try Again button not on screen"); os._exit(1)
+    if time.perf_counter() - w0 > float(os.environ.get("TRYWAIT", "15")): print("Try Again button not on screen"); os._exit(1)  # Coach: waits for a battle in progress to end
     time.sleep(0.2)
 c.tap(0, *(map(int, START.split(","))) if START else (270, 1100)); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:

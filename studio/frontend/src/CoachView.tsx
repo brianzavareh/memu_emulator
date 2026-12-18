@@ -195,7 +195,7 @@ export default function CoachView() {
             <button className="danger" onClick={() => api.coach.stop()}>■ Stop</button>
           </div>}
         </div>
-        <p className="muted small">Put the game on the stage's result screen (Try Again) first. The first try reads the guide video, which takes a moment.</p>
+        <p className="muted small">Open the stage once in the game. The bot presses Try Again itself (it waits for a battle that is still going to end). Each start first reads the guide video, which can take a minute.</p>
 
         <h3>Runs</h3>
         <div className="run-list">
@@ -279,7 +279,7 @@ export default function CoachView() {
           On the right, time runs upward: drag a pin to move it, drag its ends to make it longer, double-click to add one, click to jump there.
           {run?.won && ' This run won.'}
         </div>
-        {play?.running && <pre className="coach-log">{play.log.slice(-8).join('\n')}</pre>}
+        {!!play?.log.length && <pre className="coach-log">{play.running ? 'Running… (waits for the Try Again button and presses it)\n' : 'Last run finished:\n'}{play.log.slice(-8).join('\n')}</pre>}
       </section>
     </div>
   )
