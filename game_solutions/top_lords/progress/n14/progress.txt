@@ -1,0 +1,12 @@
+N14 (guide fJzhMOKL49M, t0 1.22, wall stage, ~69 s). Entered from the Breakout map (node 14), title read "Breakout: Nightmare Stage 14".
+tries 1-3 (video moves, spike fields [11.6-14.4], [20.6-23.4], no holds): 6.1, 27.7, 62.9 s. review_*.jpg = video vs try 3.
+  Try 3 reached the end boss: at 56 s the video's boss has 1,081 HP x1 left, ours 1,777 x2, with our army about half the
+  video's; ours dies at 62.9 s (boss 1,579 x2), the video kills it at ~70 s.
+tries 4-9: 14.5, 14.7, 14.4, 14.5, 12.2, 14.5 s (death_14s.jpg: video top, try 3 middle, try 9 bottom). Ours arrives at 9 s with
+  fewer soldiers, the middle red gate is still -80 at 12.5 s (video -23, then blue), and at 13.5 s the video's move left walks
+  our army through the still-red gate. Fix: the guard now dodges any red gate worse than -5 even in the video's lane (was -100).
+tries 10-15 (dodge < -5): 14.5, 14.5, 14.6, 14.5, 14.5, 14.3 s: no guard ran, the spike-field window (10.4-14.4 s) switches the guard off. Now inside field windows the guard runs for still-red gates only.
+tries 16-18 (red dodge in field windows): 29.9 (passed 14.5 s by dodging -83/-82), 10.3, 14.4 s.
+  rv: the middle gate takes -100 -> -72 in 9-11 s in the video, ours -100 -> -94: our narrower army stands right of the gate
+  column. edit 1: shift 7.9-13.4 s 0.08 guide units left (toward the gate).
+tries 19-21 (edit 1 shift left): 7.6, 18.5, 14.5 s: gate still -87..-93 at 13 s; undone.
