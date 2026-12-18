@@ -65,3 +65,10 @@ edit 12: guard freezes only once a field reaches the army (y0 <= army top + 0.04
 edit 13: an unbroken barrel within 0.10 above the army top is a guard threat ("box"), dodged like a red gate (not while on spikes).
   tries 40-42: 18.8, 16.2, 18.4 s. padA_losses_16s.jpg: on pad A (14-16.8 s, the video's spot) most of our smaller army dies;
   the rest meets the -66 gate. The video loses soldiers there too (blood at 14.6 s) but starts with ~2x more.
+edit 14 (Brian: too many moves on spikes): spike hold windows from the video: no guard from 1.2 s before, finger px locked from
+  the plan's arrival until the video's next move: (14.0, 14.58-17.8, x +0.04) and (24.0, 24.95-28.15, x -0.11). Each try prints
+  the finger span inside holds ("FINGER MOVED ON SPIKES" if > 1 px) and the 13-30 s move count. tries 43-45: 18.7, 15.0, 23.5 s,
+  finger span 0 px in every hold. Still extra: 13.0-13.7 s the guard's spike freeze snapped the finger 418 <-> 155 px four times
+  (to the troop reading) before the hold, and 20.6-21.9 s the box dodge nudged 7 times.
+edit 15: with a video, spike and box positioning come from the video only (guard keeps red gates and boss strikes); no guard
+  spike freeze. Not played yet (Brian: offline check first).

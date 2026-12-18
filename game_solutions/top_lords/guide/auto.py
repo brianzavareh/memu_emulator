@@ -244,6 +244,19 @@ def deviation_summary(log_csv, plan_csv):
         (n1, d1), (n2, d2) = path_stats(lt, lx, T), path_stats(g[:, 0], g[:, 1], T)
         flag = "  TOO MANY MOVES" if n1 > 1.1 * n2 + 1 or d1 > 1.1 * d2 else ""
         line += f"\n  movement to {T:.0f}s: ours {n1} direction changes, {d1:.2f} screen travelled; video {n2}, {d2:.2f}{flag}"
+        if T > 14:  # the spike/gate stretch Brian watches (N13 13-30 s)
+            k1, k2 = (lt >= 13) & (lt <= 30), (g[:, 0] >= 13) & (g[:, 0] <= 30); T2 = min(T, 30) - 13
+            (m1, e1), (m2, e2) = path_stats(lt[k1] - 13, lx[k1], T2), path_stats(g[k2, 0] - 13, g[k2, 1], T2)
+            line += f"\n  movement 13-{13 + T2:.0f}s: ours {m1} direction changes, {e1:.2f} travelled; video {m2}, {e2:.2f}"
+        runs, cur = [], []  # each spike hold: the finger px must not change (Brian: no left/right on spikes)
+        for l in open(log_csv):
+            c = l.rstrip().split(",")
+            if len(c) > 6 and "HOLD" in c[6]: cur.append(float(c[6].split()[-1]))
+            elif cur: runs.append(cur); cur = []
+        if cur: runs.append(cur)
+        if runs:
+            sp = [max(r) - min(r) for r in runs]
+            line += f"\n  spike holds: finger span {' / '.join(f'{v:.0f}' for v in sp)} px" + ("  FINGER MOVED ON SPIKES" if max(sp) > 1 else " (still)")
     except Exception as e: line += f"\n  movement check failed: {e}"
     return line
 

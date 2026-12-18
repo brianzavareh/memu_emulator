@@ -140,6 +140,14 @@ if MOVES:
     import moves as mv
     from auto import blue_area
     MP_ = json.load(open(MOVES)); _kt, _kx = np.array(MP_["keys"]).T
+    def _hold_windows():  # Brian: no move at all on spikes. Per video spike hold: (no-guard from, locked from, until, x): no guard from
+        out = []  # 1.2 s before; the finger is locked once the plan's last move onto the field is done, until the video's next move
+        for z0, z1, zx in MP_.get("spikeholds", []):
+            ch = [i for i in range(1, len(_kt)) if abs(_kx[i] - _kx[i - 1]) > 0.005]
+            arr = max([_kt[i] for i in ch if _kt[i] < z0] + [z0 - 1.2]); nxt = min([_kt[i] for i in ch if _kt[i] > z1] + [z1 + 1.0])
+            out.append((z0 - 1.2, min(arr, z0), nxt, zx))
+        return out
+    HOLDW = _hold_windows(); print("spike hold windows (no guard from, locked from, until, x):", [tuple(round(float(v), 2) for v in w) for w in HOLDW])
     _kt, _kx = mv.feasible(_kt, _kx, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX)  # guide units
     HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; DIR0 = [0]; KICKED = set(); NH = []; BACKLASH = float(os.environ.get("BACKLASH", "0"))
     def target(t): return KX * float(np.interp(t + TSHIFT - DELAY[0], _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
@@ -183,7 +191,7 @@ if pressed:  # keep the held finger; anchor its position to where the troop is n
     f = grab(); x0, _ = troop(f); dv0 = divider(f) or lastdiv; lastdiv = dv0
     x0 = x0 if x0 is not None else 0.497; W0 = x0 - dv0 - (fx - 400) * RATIO / 800; gx0 = -9; print(f"after card: troop x {x0:.3f}, finger {fx:.0f}")
 else: grip(0.497)  # the troop always starts at x 0.497
-TH = []; GH = []; FRZ = [0.0, -9.0, None]; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
+TH = []; GH = []; VIDEO_SPIKES = os.environ.get("VIDEO_SPIKES", "1") == "1"; FRZ = [0.0, -9.0, None]; HOLDPX = [None, None]; LOCK = False; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
 def threat_watch():  # red gates / boss lanes / poison / spike pads, ~0.16 s per read with a gate in view: off the 50 Hz control loop
     while True:
         try:
@@ -227,16 +235,18 @@ while True:
             if AGENT:
                 A1.append(blue_area(f)); HOLDS = LIVE.holds()
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))
-            gsh = t + LEAD + TSHIFT - DELAY[0]; SPK = next((z for z in MP_.get("spikeholds", []) if z[0] - 1.2 <= gsh <= z[1]), None)  # N13: the video steps onto pad A ~1 s before the pad reads as under it
-            if SPK:  # Brian: on spikes any left/right move kills soldiers: stand where the video stands, frozen, until it leaves
-                tgt = float(np.clip(KX * SPK[2] + XOFF, *LIM)); act += "spikehold "
+            gsh = t + LEAD + TSHIFT - DELAY[0]; SPK = next((w for w in HOLDW if w[0] <= gsh <= w[2]), None)  # N13: the video steps onto pad A ~1 s early
+            LOCK = SPK is not None and gsh >= SPK[1]
+            if LOCK: tgt = float(np.clip(KX * SPK[3] + XOFF, *LIM)); act += "spikehold "  # Brian: any left/right move on spikes kills
             TGT[0] = tgt + lastdiv
-            if REDGUARD:
+            if REDGUARD and not SPK:  # no guard at all around a planned spike hold: arrive at the video's x before the pads, then freeze
                 lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
                 if not np.isnan(lim[0]):
-                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if not SPK or z[2] not in ("spike", "onspike")])  # a planned hold goes onto the video's field; elsewhere, on spikes guard() freezes the army (Brian: a sideways move on spikes kills)
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if z[2] not in ("spike", "onspike", "box") or not VIDEO_SPIKES])  # with a video, where to stand at spikes
+                    # comes from the video only (its holds); the guard's spike freeze snapped the finger to the troop reading (N13 13.0-13.7 s:
+                    # 418 <-> 155 px four times) and the box dodge flickered (20.6-21.9 s: 7 nudges) where the video stands still
                     if note: tgt = tgt2; act += note
-            mode = "plan" if SPK else ("guard" if any(z[2] == "onspike" for z in TH) else None)
+            mode = "plan" if LOCK else ("guard" if not SPK and not VIDEO_SPIKES and any(z[2] == "onspike" for z in TH) else None)
             if mode:  # the finger stays where the freeze began (following the noisy troop reading made 6-10 extra turns on N13 pads);
                 SPK = SPK or [0, 0, 0]  # a planned hold always freezes at the video's x (N13: the guard's freeze on the pad behind kept
                 if t - FRZ[1] > 0.3 or (mode == "plan" and FRZ[2] != mode): FRZ[0] = tgt; FRZ[2] = mode  # the army 0.15 left of the middle gate); no fixes/kicks
@@ -264,7 +274,10 @@ while True:
             if PREV[0] is not None and abs(tgt - PREV[0]) > 1e-3 and not SPK: DIR[0] = 1 if tgt > PREV[0] else -1  # 1e-4 caught KX calibration jitter at 0.1 s (N2: +12 px, troop moved, fix -0.019)
             if DIR[0] and not DIR0[0]: DIR0[0] = DIR[0]
             PREV[0] = tgt  # BACKLASH (px): the game swallows the first finger px after a direction change (small moves undershoot)
-            want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * (DIR[0] - DIR0[0])  # no slack before the first reversal: a fresh finger moves the troop at once (N2 first move overshot 0.017)
+            want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * (DIR[0] - DIR0[0])
+            if LOCK:  # the finger px itself is frozen (bias, backlash or KX recalibration can't move it either); 'HOLD' marks it for the check
+                if HOLDPX[0] is None or HOLDPX[1] != SPK[1]: HOLDPX[:] = [want, SPK[1]]
+                want = HOLDPX[0]; act += "HOLD "  # no slack before the first reversal: a fresh finger moves the troop at once (N2 first move overshot 0.017)
             if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act += "regrip "
             VF["hold"] = False; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
             log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{round(lastdiv, 3) if DIVLOCK else '' if dv is None else round(dv, 3)},{bias:.3f},{act},{blue_area(f):.5f}\n"); log.flush()  # army size for tune.py
