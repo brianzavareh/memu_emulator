@@ -153,7 +153,8 @@ if MOVES:
     MP_ = json.load(open(MOVES))
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
-    if CD.get("keys"): MP_ = dict(MP_, keys=CD["keys"], holds=mv.holds_of(CD["keys"])); print(f"coach: Brian's path, {len(CD['keys'])} points")
+    COACHED = bool(CD.get("keys"))  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
+    if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
     _kt, _kx = np.array(MP_["keys"]).T
     def _hold_windows():  # Brian: no move at all on spikes. Per video spike hold: (no-guard from, locked from, until, x): no guard from
@@ -165,7 +166,10 @@ if MOVES:
         return out
     FIELDW = [(f[0] - 1.2, f[1]) for f in MP_.get("spikefields", [])]  # around every field: the video's own moves only
     HOLDW = _hold_windows(); print("spike hold windows (no guard from, locked from, until, x):", [tuple(round(float(v), 2) for v in w) for w in HOLDW])
-    _kt, _kx = mv.feasible(_kt, _kx, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX)  # guide units
+    _vmax = float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX  # guide units/s the game follows
+    if COACHED:  # his timing stays: a too-fast piece is followed as fast as the finger can, never re-timed
+        for a_, b_, r_ in mv.too_fast(MP_["keys"], _vmax): print(f"coach: {a_:.2f}-{b_:.2f} s is {r_:.1f}x faster than the game follows")
+    else: _kt, _kx = mv.feasible(_kt, _kx, vmax=_vmax)  # video moves: too-fast ones arrive later
     HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; DIR0 = [0]; KICKED = set(); NH = []; BACKLASH = float(os.environ.get("BACKLASH", "0"))
     def target(t): return KX * float(np.interp(t + TSHIFT - DELAY[0], _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
     print(f"moves mode: {len(MP_['moves'])} moves, {len(HOLDS)} holds")
@@ -173,7 +177,7 @@ if MOVES:
     WAITS = MP_.get("waits", [])  # [[guide t, max wait s]]: leave a barrel only once its reward joined the army (barrel HP timing varies per try)
 DELAY = [0.0]; WDONE = {}; AH = []; LT = [0.0]; CATCHUP = float(os.environ.get("CATCHUP", "0.6"))
 AGENT = os.environ.get("AGENT")  # stage map json (may not exist yet): live perceive + re-plan (agent/live.py) instead of a fixed move list
-REDGUARD = os.environ.get("REDGUARD", "1") == "1"  # never let the army touch a red gate worse than -5 (-80 kills every regular soldier)
+REDGUARD = os.environ.get("REDGUARD", "1") == "1" and not (MOVES and COACHED)  # never let the army touch a red gate worse than -5 (-80 kills every regular soldier); a coached path already avoids what Brian wants avoided
 if REDGUARD or AGENT:
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent"))
     import live as AG

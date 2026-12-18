@@ -106,6 +106,22 @@ def feasible(kt, kx, vmax):
     return kt, kx
 
 
+RULES = ("spikeholds", "spikefields", "waits", "boxdodge", "kicks")  # the automatic layers a move list can carry
+
+
+def coach_plan(plan, keys):
+    """Brian's Coach path, played as is for the whole stage (Brian: no automatic rules on a coached path). Only his keys
+    and their flat stretches stay; the video's spike holds/fields, barrel waits, box dodges and kicks are dropped."""
+    keys = [[float(t), float(x)] for t, x in keys]
+    return dict({k: v for k, v in plan.items() if k not in RULES}, keys=keys, holds=holds_of(keys), **{k: [] for k in RULES})
+
+
+def too_fast(keys, vmax):
+    """Segments faster than the game follows: [(t0, t1, needed speed / vmax)]. Logged, never changed."""
+    return [(a[0], b[0], abs(b[1] - a[1]) / max(b[0] - a[0], 1e-3) / vmax) for a, b in zip(keys, keys[1:])
+            if abs(b[1] - a[1]) > vmax * (b[0] - a[0]) + 1e-3]
+
+
 COACH_V = 1.5  # guide units/s the army travels to a coach pin (live top speed ~1.5)
 
 

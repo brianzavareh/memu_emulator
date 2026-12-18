@@ -105,3 +105,15 @@ def test_coach_pin_overrides_the_path_and_makes_a_hold():
     assert [3.0, 4.0, -0.1] in p["holds"] and all(b > a for a, b in zip(kt, kt[1:]))
     one = moves.apply_pins(plan, [{"t0": 7.0, "t1": 7.0, "x": 0.2}])  # a pin on the path changes nothing there
     assert abs(np.interp(7.0, *np.array(one["keys"]).T) - 0.2) < 1e-6
+
+
+def test_coach_plan_is_brians_path_only():
+    video = {"keys": [[0, 0], [5, 0.3]], "moves": [1], "spikeholds": [[13, 14, -0.3]], "spikefields": [[12, 15]], "waits": [[3, 1]],
+             "boxdodge": [[6, 8]], "kicks": [[6.1, -0.14]]}
+    keys = [[0, 0], [2, 0.3], [9, 0.3], [9.1, -0.3], [40, -0.3]]  # 9.0-9.1 s is far too fast: kept as is, only reported
+    p = moves.coach_plan(video, keys)
+    assert p["keys"] == [[float(t), float(x)] for t, x in keys] and p["holds"] == [[2, 9, 0.3], [9.1, 40, -0.3]]
+    assert all(p[k] == [] for k in moves.RULES) and p["moves"] == [1]
+    t = np.arange(0, 40, 0.05); kt, kx = np.array(p["keys"]).T  # what replay_held aims at, before and after any accepted line
+    assert np.allclose(np.interp(t, kt, kx), np.interp(t, [k[0] for k in keys], [k[1] for k in keys]))
+    assert [(a, b) for a, b, _ in moves.too_fast(keys, 1.5)] == [(9, 9.1)]
