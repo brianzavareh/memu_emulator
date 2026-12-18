@@ -136,6 +136,15 @@ if MOVES:
     HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; DIR0 = [0]; KICKED = set(); NH = []; BACKLASH = float(os.environ.get("BACKLASH", "0"))
     def target(t): return KX * float(np.interp(t + TSHIFT, _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
     print(f"moves mode: {len(MP_['moves'])} moves, {len(HOLDS)} holds")
+AGENT = os.environ.get("AGENT")  # stage map json (may not exist yet): live perceive + re-plan (agent/live.py) instead of a fixed move list
+REDGUARD = os.environ.get("REDGUARD", "1") == "1"  # never let the army touch a red gate worse than -5 (-80 kills every regular soldier)
+if REDGUARD or AGENT:
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "agent"))
+    import live as AG
+if AGENT and MOVES:
+    LIVE = AG.Live(AGENT, json.loads(os.environ.get("AGENT_PARAMS", "{}")), road_w=float(os.environ.get("AGENT_ROADW", "0.59")), keys=MP_["keys"])
+    def target(t): return KX * LIVE.target(t + TSHIFT) + XOFF
+    A1 = []; print("agent mode: live map + re-planning")
 bias = 0.0; lastdiv = divider(f) or 0.635  # camera at battle start (0.562 seen); finger origin must use it
 RATIO = float(os.environ.get("RATIO", "1.07"))  # troop world move per finger move (measured with honoured 20 px steps)
 STEP = float(os.environ.get("STEP", "20"))  # the game ignores finger moves faster than ~20 px per 16 ms frame (measured)
@@ -188,6 +197,14 @@ while True:
         graw = tgt  # the guide's own position (before any rule)
         if MOVES:  # open loop through each move; one correction per hold, once the troop has settled there
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
+            if AGENT:
+                A1.append(blue_area(f)); HOLDS = LIVE.holds()
+                LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))
+            if REDGUARD:
+                lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
+                if not np.isnan(lim[0]):
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim)
+                    if note: tgt = tgt2; act += note
             g = t + LEAD + TSHIFT; h = mv.hold_at(HOLDS, g)
             if h is not None and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
                 if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: SEEN.append(wnow)  # blob merged with the blue gate (N2 14.6 s, n x2.8) or split by enemies (7.8 s, n /3) reads the troop 0.05-0.08 off: such fixes dragged it off the gate / crossbow barrel
@@ -205,7 +222,7 @@ while True:
             if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act += "regrip "
             VF["hold"] = False; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
             log.write(f"{t:.2f},{round(x, 3)},{n},{tgt:.3f},{round(lastdiv, 3) if DIVLOCK else '' if dv is None else round(dv, 3)},{bias:.3f},{act},{blue_area(f):.5f}\n"); log.flush()  # army size for tune.py
-            if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
+            if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", f if AGENT else cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])  # agent: full size, the map builder reads the numbers
             time.sleep(0.02); continue
         if WALL and t < WALLUNTIL and abs(tgt) < WALL:
             side = (1 if graw >= 0 else -1) if WALLGUIDE and abs(graw) > 0.02 else (1 if wnow >= 0 else -1)  # WALLGUIDE: the guide's side (L47 stands just right of it)
@@ -233,4 +250,6 @@ while True:
     log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
     if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
     time.sleep(0.02)
-mk("touch up"); time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); print("done"); os._exit(0)
+mk("touch up")
+if AGENT and MOVES: LIVE.close(out)
+time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); print("done"); os._exit(0)
