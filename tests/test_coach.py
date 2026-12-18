@@ -27,7 +27,7 @@ def test_coach_stage_runs_pins(tmp_path, monkeypatch):
     f = game / "timelines" / "coach_15_nightmare.json"
     assert c.put("/api/coach/stage/nightmare/15/keys", json={"keys": [[0, 0], [0, 1]]}).status_code == 400  # times must increase
     assert c.put("/api/coach/stage/nightmare/15/keys", json={"keys": [[0, 0.0], [4, -0.1], [30, -0.1]], "stops": [4]}).json()["ok"]
-    cl = coach.coach_live; cl.save_pin(str(f), 10.0, 1.0, 0.3)  # a live nudge on top of Brian's path
+    d = json.loads(f.read_text()); d["pins"] = [{"t0": 10.0, "t1": 11.0, "x": 0.3}]; f.write_text(json.dumps(d))  # older pin files still apply
     s = c.get("/api/coach/stage/nightmare/15").json()
     assert s["video_keys"][1] == [5, 0.2] and s["stops"] == [4.0] and abs(np.interp(10.5, *np.array(s["keys"]).T) - 0.3) < 1e-6
     assert c.post("/api/coach/stage/nightmare/15/accept", json={"until": 6, "run": "lvl36_run15001"}).json()["version"] == 1
@@ -36,13 +36,7 @@ def test_coach_stage_runs_pins(tmp_path, monkeypatch):
     assert c.get("/api/coach/stages").json()[0]["accepted"] == 6
 
 
-def test_live_pauses_at_pins_and_on_request(tmp_path, monkeypatch):
+def test_live_state_is_published_atomically(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path); (tmp_path / "screens").mkdir()
-    cl = coach.coach_live
-    co = cl.Coach([{"t0": 2.0, "t1": 3.0, "x": 0.1}], live=True)
-    assert not co.want_pause(1.9) and co.want_pause(2.03) and not co.want_pause(2.1)
-    cl.write_json(cl.CTL, {"seq": 1, "cmd": "pause"})
-    assert co.want_pause(2.2) and not co.want_pause(2.3)
-    f = str(tmp_path / "coach.json")
-    cl.save_pin(f, 2.05, 1.0, -0.2); cl.save_pin(f, 6.0, 1.0, 0.3)
-    assert json.load(open(f))["pins"] == [{"t0": 2.05, "t1": 3.05, "x": -0.2}, {"t0": 6.0, "t1": 7.0, "x": 0.3}]
+    coach.coach_live.publish({"t": 1.5, "troop": 0.4})
+    assert json.load(open(tmp_path / "screens" / "coach_state.json")) == {"t": 1.5, "troop": 0.4}

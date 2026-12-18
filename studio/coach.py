@@ -1,8 +1,8 @@
 """Coach page backend (Top Lords Breakout): replay a recorded run with its planned and actual army path, keep Brian's
-pins ("the army should be here at this moment"), start runs that follow them, and live runs that freeze at each pin.
+pins ("the army should be here at this moment"), start runs that follow them and watch them live (read-only: the game is never paused).
 
 Coach file: game_solutions/top_lords/timelines/coach_<stage>_<difficulty>.json {"keys": Brian's path [[t, x]] (guide clock and
-units, replaces the video's moves), "stops": [t] (live coach freezes there), "pins": live nudges not yet merged,
+units, replaces the video's moves), "stops": [t] (points Brian changed), "pins": older pins not yet merged,
 "accepted_until", "versions": [{"at", "until", "run", "keys"}]}. Read by replay_held.py (COACH env, set by auto.py)."""
 import glob
 import json
@@ -30,7 +30,7 @@ import coach_live  # noqa: E402
 
 router = APIRouter(prefix="/api/coach")
 RUN = re.compile(r"^lvl36_run\d+$")
-FILE = re.compile(r"^(t\d+\.\d\.jpg|end\.jpg|live\.jpg)$")
+FILE = re.compile(r"^(t\d+\.\d\.jpg|end\.jpg)$")
 DIFFS = ("hard", "nightmare")
 _won = {}
 
@@ -125,7 +125,7 @@ def stage_info(d: str, stage: int):
     if not mf: raise HTTPException(404, f"No move list for {d} {stage} yet: run the stage once with auto.py")
     import moves
     video = json.load(open(mf))["keys"]; c = _data(stage, d)
-    draft = moves.apply_pins({"keys": c.get("keys") or video}, c.get("pins", []))["keys"]  # live nudges land as pins
+    draft = moves.apply_pins({"keys": c.get("keys") or video}, c.get("pins", []))["keys"]  # older pin files
     runs = [{"name": r.name, "time": r.stat().st_mtime, "won": won(r)} for r in runs_of(stage, d)[:40]]
     return {"keys": draft, "video_keys": video, "stops": c.get("stops", []), "accepted_until": c.get("accepted_until", 0),
             "versions": c.get("versions", []), "guide": mf.parent.name.split("_", 1)[1], "runs": runs}
@@ -177,7 +177,7 @@ def run_file(name: str, file: str):
     if not FILE.match(file): raise HTTPException(400, "bad file name")
     p = run_dir(name) / file
     if not p.is_file(): raise HTTPException(404, f"{file} not found")
-    return FileResponse(p, headers={"Cache-Control": "no-store" if file == "live.jpg" else "max-age=86400"})
+    return FileResponse(p, headers={"Cache-Control": "max-age=86400"})
 
 
 # ---- playing -------------------------------------------------------------------------------------------------------
@@ -188,7 +188,6 @@ class Play:
 
 
 class PlayReq(BaseModel):
-    live: bool = False
     tries: int = 1
 
 
@@ -204,8 +203,8 @@ def play(d: str, stage: int, body: PlayReq):
     if not mf: raise HTTPException(404, f"No move list for {d} {stage} yet")
     gid = mf.parent.name.split("_", 1)[1]
     SCREENS.mkdir(exist_ok=True)
-    env = dict(os.environ, EMULATOR=os.environ.get("EMULATOR", "memu"), COACH_LIVE="1" if body.live else "0", TITLE_CHECKED=gid, PYTHONUNBUFFERED="1", TRYWAIT="180")
-    coach_live.write_json(str(SCREENS / "coach_state.json"), {"paused": False})
+    env = dict(os.environ, EMULATOR=os.environ.get("EMULATOR", "memu"), TITLE_CHECKED=gid, PYTHONUNBUFFERED="1", TRYWAIT="180")
+    coach_live.write_json(str(SCREENS / "coach_state.json"), {})
     Play.log.clear(); Play.stage = (stage, d)
     Play.proc = subprocess.Popen([sys.executable, "-u", "-m", "game_solutions.top_lords.guide.auto", str(stage), "--difficulty", d,
                                   "--tries", str(max(1, min(body.tries, 20))), "--video", gid], cwd=ROOT, env=env,
@@ -223,26 +222,13 @@ def _state():
 @router.get("/play")
 def play_status():
     running = bool(Play.proc and Play.proc.poll() is None); stage, d = Play.stage; run = frame = None
+    st = _state() if running else {}
     if running and stage:
-        rs = runs_of(stage, d)
-        if rs and rs[0].stat().st_mtime > time.time() - 120:
+        rs = [SCREENS / st["run"]] if RUN.match(st.get("run") or "") else runs_of(stage, d)[:1]
+        if rs and rs[0].is_dir() and rs[0].stat().st_mtime > time.time() - 120:
             run = rs[0].name; fr = sorted(rs[0].glob("t*.jpg"), key=lambda p: p.name)
             frame = fr[-1].name if fr else None
-    st = _state() if running else {}
     return {"running": running, "stage": stage, "difficulty": d, "run": st.get("run") or run, "frame": frame, "state": st, "log": list(Play.log)[-60:]}
-
-
-class Ctl(BaseModel):
-    cmd: str
-    x: Optional[float] = None
-
-
-@router.post("/play/ctl")
-def play_ctl(body: Ctl):
-    if body.cmd not in ("pause", "go"): raise HTTPException(400, "cmd: pause or go")
-    seq = coach_live.read_ctl().get("seq", 0) + 1
-    coach_live.write_json(str(SCREENS / "coach_ctl.json"), {"seq": seq, "cmd": body.cmd, "x": body.x})
-    return {"ok": True}
 
 
 @router.post("/play/stop")
@@ -251,6 +237,4 @@ def play_stop():
     if p and p.poll() is None:
         if os.name == "nt": subprocess.run(["taskkill", "/PID", str(p.pid), "/T", "/F"], capture_output=True)
         else: p.kill()
-    if _state().get("paused") and os.name == "nt": coach_live.vm_pause(False)  # never leave the emulator frozen
-    coach_live.write_json(str(SCREENS / "coach_state.json"), {"paused": False})
     return {"ok": True}

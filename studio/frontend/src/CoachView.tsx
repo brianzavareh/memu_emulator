@@ -37,7 +37,7 @@ export default function CoachView() {
   const [speed, setSpeed] = useState(0.5)
   const [tries, setTries] = useState(1)
   const [play, setPlay] = useState<CoachPlay | null>(null)
-  const [nudge, setNudge] = useState<number | null>(null)
+  const trail = useRef<[number, number][]>([])  // live army x samples of the run in progress
   const [view, setView] = useState<View>({ a: -1, b: 7, x0: 0, x1: 1 })
   const [drag, setDrag] = useState<Drag>(null)
   const dirty = useRef(false)
@@ -81,10 +81,12 @@ export default function CoachView() {
     const tick = () => api.coach.status().then(p => {
       setPlay(p)
       if (wasRunning.current && !p.running) { loadStage(sel, true); loadStages() }
-      if (!p.state.paused) setNudge(null)
+      if (!wasRunning.current && p.running) trail.current = []
+      const s = p.state, tr = trail.current
+      if (s.troop != null && s.g != null && (!tr.length || s.g > tr[tr.length - 1][0])) tr.push([s.g, s.troop])
       wasRunning.current = p.running
     }).catch(() => { /* backend restarting */ })
-    tick(); const h = window.setInterval(tick, 400)
+    tick(); const h = window.setInterval(tick, 120)
     return () => window.clearInterval(h)
   }, [sel])
 
@@ -110,9 +112,11 @@ export default function CoachView() {
   const rt = useMemo(() => rows.map(r => r[0]), [rows])
   const rdiv = useMemo(() => rows.map(r => r[3]), [rows])
   const act = useMemo(() => rows.filter(r => r[1] !== null) as [number, number, number, number, string][], [rows])
-  const kx = run?.kx ?? 0.72
+  const live = !!play?.running && play.stage === sel?.s && play.difficulty === sel?.d
+  const st = play?.state
+  const kx = (live ? st?.kx : run?.kx) ?? 0.72
   const vmax = 17 * 60 / 800 * 1.07 / kx  // fastest the game follows the finger, guide units/s (replay_held STEP 17, RATIO 1.07)
-  const div = (tt: number) => rows.length ? interp(tt, rt, rdiv) : 0.5
+  const div = (tt: number) => live && st?.div != null ? st.div : rows.length ? interp(tt, rt, rdiv) : 0.5
   const toScreen = (gx: number, tt: number) => div(tt) + kx * gx
   const toGuide = (sx: number, tt: number) => (sx - div(tt)) / kx
   const kt = useMemo(() => keys.map(k => k[0]), [keys]), kxs = useMemo(() => keys.map(k => k[1]), [keys])
@@ -122,11 +126,16 @@ export default function CoachView() {
   const accepted = info?.accepted_until ?? 0
   const locked = (i: number) => !unlock && keys[i][0] < accepted
 
-  const live = !!play?.running && play.stage === sel?.s && play.difficulty === sel?.d
-  const paused = live && !!play?.state.paused
+  useEffect(() => {  // live: the chart's "now" runs on the game's own battle clock (shared wall clock, no polling lag)
+    if (!live || st?.start == null) return
+    setPlaying(false); let h = 0
+    const step = () => { setT(Date.now() / 1000 - st.start! + (st.g! - st.t!)); h = requestAnimationFrame(step) }
+    h = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(h)
+  }, [live, st?.start])
   const frame = run?.frames.filter(f => f <= t + 1e-6).pop() ?? run?.frames[0]
   const img = live
-    ? (paused && play?.state.run ? api.coach.fileUrl(play.state.run, 'live.jpg', String(play.state.g)) : play?.run && play.frame ? api.coach.fileUrl(play.run, play.frame) : null)
+    ? (play?.run && play.frame ? api.coach.fileUrl(play.run, play.frame) : null)
     : runName && frame !== undefined ? api.coach.fileUrl(runName, frameName(frame)) : null
 
   // chart transforms
@@ -140,7 +149,7 @@ export default function CoachView() {
   const fx = (e: RPE, el: Element) => clamp(local(e, el)[0] / W, 0, 1)
   const onFrameDown = (e: RPE<SVGSVGElement>) => {
     const x = fx(e, e.currentTarget)
-    if (live) { if (paused) setNudge(x); return }
+    if (live) return
     if (!info) return
     if (t < accepted && !unlock) { notify('That part is accepted. Tick "edit accepted part" to change it.'); return }
     e.currentTarget.setPointerCapture(e.pointerId); setPlaying(false); remember()
@@ -150,7 +159,6 @@ export default function CoachView() {
   }
   const onFrameMove = (e: RPE<SVGSVGElement>) => {
     const x = fx(e, e.currentTarget)
-    if (paused && e.buttons) { setNudge(x); return }
     if (drag?.kind !== 'frame') return
     const k = applyPins(drag.start, [{ t0: t, t1: t + 0.5, x: toGuide(x, t) }])
     commit(k.t.map((tt, i) => [tt, k.x[i]]))
@@ -264,7 +272,6 @@ export default function CoachView() {
     <g className={cls}><line x1={x * W} x2={x * W} y1={ARMY_Y * H - 34} y2={ARMY_Y * H + 34} /><circle cx={x * W} cy={ARMY_Y * H} r={9} />
       <text x={x * W + 12} y={ARMY_Y * H + 50 + row * 14}>{label}</text></g>
   )
-  const st = play?.state
   const sp = selPt !== null && selPt < keys.length ? selPt : null
 
   return (
@@ -283,15 +290,12 @@ export default function CoachView() {
         <h3>Try it in the game</h3>
         <label className="inline">Tries <input type="number" min={1} max={20} value={tries} onChange={e => setTries(Math.max(1, Number(e.target.value)))} style={{ width: 56 }} /></label>
         <div className="col">
-          <button className="primary" disabled={!sel || !!play?.running} onClick={() => sel && save().then(() => api.coach.play(sel.d, sel.s, { live: false, tries })).catch(err => notify(err.message, true))}>▶ Try my path</button>
-          <button className="primary" disabled={!sel || !!play?.running} title="The game freezes at each point you changed, so you can move the army by hand"
-            onClick={() => sel && save().then(() => api.coach.play(sel.d, sel.s, { live: true, tries })).catch(err => notify(err.message, true))}>⏸ Try live (freeze at my changes)</button>
+          <button className="primary" disabled={!sel || !!play?.running} onClick={() => sel && save().then(() => api.coach.play(sel.d, sel.s, { tries })).catch(err => notify(err.message, true))}>▶ Try my path</button>
           {play?.running && <div className="row">
-            <button disabled={paused} onClick={() => api.coach.ctl('pause')}>Freeze now</button>
             <button className="danger" onClick={() => api.coach.stop()}>■ Stop</button>
           </div>}
         </div>
-        <p className="muted small">Open the stage once in the game. The bot presses Try Again itself. Each start first reads the guide video, which can take a minute.</p>
+        <p className="muted small">Open the stage once in the game. The bot presses Try Again itself and plays to the end (win or lose), never pausing the game. While it plays, the chart follows it live. Each start first reads the guide video, which can take a minute.</p>
 
         <h3>Runs</h3>
         <div className="run-list">
@@ -319,28 +323,20 @@ export default function CoachView() {
       </aside>
 
       <section className="main coach-main">
-        {paused && <div className="coach-banner">
-          ⏸ Game frozen at {fmt(st?.g ?? 0)}. Drag on the picture to where the army should be, then continue.
-          {st?.pause_error && <div className="err">Could not freeze the emulator: {st.pause_error}</div>}
-          <div className="row">
-            <button className="primary" disabled={nudge === null} onClick={() => api.coach.ctl('go', nudge)}>Move there and continue</button>
-            <button onClick={() => api.coach.ctl('go', null)}>Continue unchanged</button>
-          </div>
-        </div>}
         <div className="coach-panels">
           <div className="coach-frame" style={{ width: W, height: H }}>
             {img ? <img src={img} width={W} height={H} draggable={false} /> : <div className="empty">{sel ? 'No recording' : 'Pick a stage'}</div>}
             <svg width={W} height={H} onPointerDown={onFrameDown} onPointerMove={onFrameMove} onPointerUp={() => setDrag(null)}>
               {live ? <>
                 {st?.troop != null && marker(st.troop, 'm-actual', 'army', 1)}
-                {nudge !== null && marker(nudge, 'm-pin', 'move here')}
+                {marker(planX(t), 'm-plan', 'your path')}
               </> : run && <>
                 {t <= lastT && marker(playedX(t), 'm-played', 'bot aimed', 2)}
                 {t <= lastT && actualX(t) !== null && marker(actualX(t)!, 'm-actual', 'army', 1)}
                 {marker(planX(t), 'm-plan', 'your path')}
               </>}
             </svg>
-            <div className="frame-time">{live ? (paused ? `frozen ${fmt(st?.g ?? 0)}` : 'live') : fmt(t)}</div>
+            <div className="frame-time">{live ? `LIVE ${fmt(t)}` : fmt(t)}</div>
           </div>
 
           <div className="coach-strip" style={{ width: SW, height: H }}>
@@ -351,8 +347,8 @@ export default function CoachView() {
                 <line x1={0} x2={SW} y1={ys(accepted)} y2={ys(accepted)} /><text x={SW - 6} y={ys(accepted) - 4} textAnchor="end">✓ accepted up to {fmt(accepted)}</text>
               </g>}
               {ticks.map(s => <g key={s} className="tick"><line x1={0} x2={SW} y1={ys(s)} y2={ys(s)} /><text x={4} y={ys(s) - 3}>{tickLabel(s)}</text></g>)}
-              {run && <polyline className="p-played" points={line(playedX, view.a, Math.min(lastT, view.b))} />}
-              {run && <polyline className="p-actual" points={line(actualX, view.a, Math.min(lastT, view.b))} />}
+              {run && !live && <polyline className="p-played" points={line(playedX, view.a, Math.min(lastT, view.b))} />}
+              {run && !live && <polyline className="p-actual" points={line(actualX, view.a, Math.min(lastT, view.b))} />}
               {keys.slice(0, -1).map((_, i) => vis(i) && (
                 <g key={`s${i}`} className={segSpeed(i) > 1.001 ? 'seg fast' : 'seg'}>
                   <line x1={pts[i][0]} y1={pts[i][1]} x2={pts[i + 1][0]} y2={pts[i + 1][1]} />
@@ -371,7 +367,9 @@ export default function CoachView() {
                 {keys[sp][0] >= 1 ? fmt(keys[sp][0]) : `${Math.round(keys[sp][0] * 1000)} ms`}
                 {sp > 0 && ` · in ${Math.round(segSpeed(sp - 1) * 100)}%`}{sp < keys.length - 1 && ` · out ${Math.round(segSpeed(sp) * 100)}%`}
               </text>}
-              <line className="now" x1={0} x2={SW} y1={ys(t)} y2={ys(t)} />
+              {live && <polyline className="p-live" points={trail.current.filter(p => p[0] >= view.a - 1 && p[0] <= view.b + 1).map(p => `${xs(p[1]).toFixed(1)},${ys(p[0]).toFixed(1)}`).join(' ')} />}
+              <line className={live ? 'now live' : 'now'} x1={0} x2={SW} y1={ys(t)} y2={ys(t)} />
+              {live && st?.troop != null && <g className="live-dot"><circle cx={xs(st.troop)} cy={ys(t)} r={8} /><text x={xs(st.troop) + 12} y={ys(t) - 6}>LIVE army</text></g>}
             </svg>
             <div className="legend"><span className="l-plan">your path</span><span className="l-actual">army (run)</span><span className="l-played">bot aimed (run)</span><span className="l-fast">too fast</span></div>
             <div className="chart-tools">
@@ -396,7 +394,7 @@ export default function CoachView() {
           Chart (time runs upward): scroll to zoom in time, Shift+scroll to zoom left/right, drag empty space to pan, click to jump there.
           Drag a dot to move it (up/down = earlier/later, so a steeper line is a faster move). Drag a line to move that whole piece.
           Double-click to add a dot, right-click or Delete to remove one. Red = faster than the game can move the army.
-          On the picture: drag to say "the army should be here now". Space play/pause, ← → step, Ctrl+Z undo.
+          On the picture (not during a run): drag to say "the army should be here now". Space play/pause, ← → step, Ctrl+Z undo.
           {run?.won && ' This run won.'}
         </div>
         {!!play?.log.length && <pre className="coach-log">{play.running ? 'Running… (waits for the Try Again button and presses it)\n' : 'Last run finished:\n'}{play.log.slice(-8).join('\n')}</pre>}

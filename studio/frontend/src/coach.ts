@@ -9,7 +9,7 @@ export type CoachStageInfo = {
 }
 export type Row = [number, number | null, number, number, string]  // t, troop x, planned x, divider (screen 0-1), action
 export type CoachRun = { rows: Row[]; kx: number; frames: number[]; won: boolean | null; end: boolean }
-export type CoachState = { paused?: boolean; run?: string; t?: number; g?: number; troop?: number | null; div?: number; kx?: number; xoff?: number; pin?: Pin | null; pause_error?: string }
+export type CoachState = { run?: string; start?: number; t?: number; g?: number; troop?: number | null; div?: number; kx?: number }
 export type CoachPlay = { running: boolean; stage: number; difficulty: string; run: string | null; frame: string | null; state: CoachState; log: string[] }
 
 const COACH_V = 1.5

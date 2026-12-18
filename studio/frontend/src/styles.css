@@ -224,3 +224,6 @@ polyline { fill: none; stroke-width: 2.5; }
 .chart-tools { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; align-items: center; background: #000a; padding: 3px 6px; border-radius: 6px; }
 .chart-tools button { padding: 2px 8px; }
 .l-fast { color: #ef4444; }
+.p-live { stroke: #ff8a3d; stroke-width: 3; }
+.now.live { stroke: #22c55e; stroke-width: 2.5; stroke-dasharray: none; }
+.live-dot circle { fill: #ff8a3d; stroke: #fff; stroke-width: 2; } .live-dot text { fill: #22c55e; }

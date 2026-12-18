@@ -67,9 +67,8 @@ export const api = {
     accept: (d: string, s: number, until: number, run: string) => req<{ version: number }>('POST', `/coach/stage/${d}/${s}/accept`, { until, run }),
     run: (name: string, d: string, s: number) => req<CoachRun>('GET', `/coach/runs/${e(name)}?stage=${s}&d=${d}`),
     fileUrl: (name: string, file: string, v = '') => `/api/coach/runs/${e(name)}/${e(file)}${v ? `?v=${v}` : ''}`,
-    play: (d: string, s: number, body: { live: boolean; tries: number }) => req('POST', `/coach/stage/${d}/${s}/play`, body),
+    play: (d: string, s: number, body: { tries: number }) => req('POST', `/coach/stage/${d}/${s}/play`, body),
     status: () => req<CoachPlay>('GET', '/coach/play'),
-    ctl: (cmd: 'pause' | 'go', x?: number | null) => req('POST', '/coach/play/ctl', { cmd, x: x ?? null }),
     stop: () => req('POST', '/coach/play/stop'),
   },
 }
