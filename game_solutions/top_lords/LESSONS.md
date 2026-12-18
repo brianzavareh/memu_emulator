@@ -31,6 +31,7 @@ What every win so far (Hard 36/46/47/48, Nightmare 2/7/8) had in common, as rule
 11. **Red gates can be shot past zero**: they then turn blue (N15: -69 -> +2 in ~0.7 s under a big army).
 12. **Fire throwers** are red soldiers with an orange flame swirl in hand and a red glow on the ground (N12, ~8-12 s).
 13. **Input**: hold one finger, stream <= 17 px per 16 ms frame (faster is ignored), ~0.12 s input lag, ~25 px slack after a direction change; the troop moves ~1.07x the finger.
+14. **A winning video prevails over the rules** (Brian): when a successful guide is given, its moves beat every guard rule (spikes, red gates, boss lanes, barrels). Guards act only where we've left the video's path, or for a threat in a lane the video is clear of. Around every spike field the video passes (`landmarks.spike_fields`) only the video's own moves run; on a pad it stands on, the finger is locked.
 
 ## Agent: playing without a guide (`python -m game_solutions.top_lords.agent.run <stage> --difficulty nightmare`)
 Pure RL would need thousands of one-minute tries. Instead: **map -> simulate -> plan -> play -> learn** (model-based):

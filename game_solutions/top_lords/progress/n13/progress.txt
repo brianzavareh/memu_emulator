@@ -81,3 +81,6 @@ edit 17 (Brian: same on the next pads): every spike field reaching the army is f
   as spikefields.json per stage; N13: 10.6-14.2 beside, 15.2-16.8 on, 18.8-23.0 on, 25.2-28.0 on; N15: 15.0-21.6, 25.0-28.2).
   From 1.2 s before each field until it passed: plan moves only (no guard, fix, kick). Try 46's log had 2 fixes in those windows
   (11.83 s, 21.71 s) and 25 px backlash flips from 0.001 plan jitter (19.5, 19.7, 20.6, 22.1 s): backlash now needs a 0.008 change.
+all N13 guides found (all_guides_first_frame.jpg, first battle frame): cx-7tgfQbkc (2026-10-08, 33 s), ROQYChFYK-I (2026-11-02),
+  2IFjb_Ya4kQ (2026-11-19, 34 s), E_CePmWE_vI (official, 2026-07-30), 8SbNVO10MKI (2026-11-25): ALL show the gold glow on the
+  barrel crossbowmen from the first frame. Ours never does. The in-game gear is greyed out on the result screen (no popup).
