@@ -366,7 +366,10 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=F
         sh = os.path.join(os.path.dirname(plan), "spikeholds.json")  # where the video stands still on spikes (Brian: no moves there)
         if not os.path.exists(sh):
             import landmarks; json.dump(landmarks.spike_holds(g["path"], meta["t0"], plan), open(sh, "w"))
-        mv_ = json.load(open(meta["moves"])); mv_["spikeholds"] = json.load(open(sh)); json.dump(mv_, open(meta["moves"], "w")); print("spike holds:", mv_["spikeholds"], flush=True)
+        sf = os.path.join(os.path.dirname(plan), "spikefields.json")  # every field reaching the army: only the video's moves there
+        if not os.path.exists(sf):
+            import landmarks; json.dump(landmarks.spike_fields(g["path"], meta["t0"], plan), open(sf, "w"))
+        mv_ = json.load(open(meta["moves"])); mv_["spikeholds"] = json.load(open(sh)); mv_["spikefields"] = json.load(open(sf)); print("spike fields:", mv_["spikefields"], flush=True); json.dump(mv_, open(meta["moves"], "w")); print("spike holds:", mv_["spikeholds"], flush=True)
         ed = os.path.join(GAME, "timelines", f"edits_{stage}_{d}.json")  # hand edits survive the rebuild above (e.g. "waits")
         if os.path.exists(ed):
             mv_ = json.load(open(meta["moves"])); e_ = json.load(open(ed)); mv_.update({k: v for k, v in e_.items() if k != "shift"})

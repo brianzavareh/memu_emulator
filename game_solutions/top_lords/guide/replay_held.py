@@ -147,6 +147,7 @@ if MOVES:
             arr = max([_kt[i] for i in ch if _kt[i] < z0] + [z0 - 1.2]); nxt = min([_kt[i] for i in ch if _kt[i] > z1] + [z1 + 1.0])
             out.append((z0 - 1.2, min(arr, z0), nxt, zx))
         return out
+    FIELDW = [(f[0] - 1.2, f[1]) for f in MP_.get("spikefields", [])]  # around every field: the video's own moves only
     HOLDW = _hold_windows(); print("spike hold windows (no guard from, locked from, until, x):", [tuple(round(float(v), 2) for v in w) for w in HOLDW])
     _kt, _kx = mv.feasible(_kt, _kx, vmax=float(os.environ.get("STEP", "20")) * 60 / 800 * float(os.environ.get("RATIO", "1.07")) / KX)  # guide units
     HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; DIR0 = [0]; KICKED = set(); NH = []; BACKLASH = float(os.environ.get("BACKLASH", "0"))
@@ -237,6 +238,7 @@ while True:
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))
             gsh = t + LEAD + TSHIFT - DELAY[0]; SPK = next((w for w in HOLDW if w[0] <= gsh <= w[2]), None)  # N13: the video steps onto pad A ~1 s early
             LOCK = SPK is not None and gsh >= SPK[1]
+            if SPK is None and any(a_ <= gsh <= b_ for a_, b_ in FIELDW): SPK = (0, 99, 0, 0); act += "field "  # plan only: no guard/fix/kick
             if LOCK: tgt = float(np.clip(KX * SPK[3] + XOFF, *LIM)); act += "spikehold "  # Brian: any left/right move on spikes kills
             TGT[0] = tgt + lastdiv
             if REDGUARD and not SPK:  # no guard at all around a planned spike hold: arrive at the video's x before the pads, then freeze
@@ -273,7 +275,7 @@ while True:
             NH.append(n)
             for k in [k for k in MP_.get("kicks", []) if k[0] <= g and tuple(k) not in KICKED and not SPK]:  # measured one-time slip (troop goes further than the finger), e.g. N2 6.1 s -0.14
                 bias += KX * k[1]; KICKED.add(tuple(k)); act += f"kick{k[1]:+.2f} "
-            if PREV[0] is not None and abs(tgt - PREV[0]) > 1e-3 and not SPK: DIR[0] = 1 if tgt > PREV[0] else -1  # 1e-4 caught KX calibration jitter at 0.1 s (N2: +12 px, troop moved, fix -0.019)
+            if PREV[0] is not None and abs(tgt - PREV[0]) > 0.008 and not LOCK: DIR[0] = 1 if tgt > PREV[0] else -1  # 1e-4 caught KX calibration jitter at 0.1 s (N2: +12 px, troop moved, fix -0.019); 1e-3 let 0.001 plan jitter flip the 25 px backlash (N13 19.5 s)
             if DIR[0] and not DIR0[0]: DIR0[0] = DIR[0]
             PREV[0] = tgt  # BACKLASH (px): the game swallows the first finger px after a direction change (small moves undershoot)
             want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * (DIR[0] - DIR0[0])
