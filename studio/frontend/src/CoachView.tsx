@@ -169,6 +169,11 @@ export default function CoachView() {
   const planX = (tt: number) => toScreen(interp(tt, kt, kxs), tt)
   const playedX = (tt: number) => interp(tt, rt, rows.map(r => r[2]))
   const actualX = (tt: number): number | null => act.length ? interp(tt, act.map(r => r[0]), act.map(r => r[1])) : null
+  // how far the army was from the blue path in this run (game px, 800 wide), measured against the path as it is now
+  const offBy = (() => {
+    const e = act.filter(r => r[0] > 0.5 && r[0] <= (keys.length ? keys[keys.length - 1][0] : 0)).map(r => Math.abs(r[1] - planX(r[0])) * 800)
+    return e.length ? { avg: e.reduce((a, b) => a + b, 0) / e.length, max: Math.max(...e) } : null
+  })()
   const accepted = accDrag ?? info?.accepted_until ?? 0
   const locked = (i: number) => !unlock && keys[i][0] < accepted
 
@@ -471,6 +476,7 @@ export default function CoachView() {
           <input type="range" min={0} max={Math.max(lastT, 1)} step={0.01} value={t} disabled={live} onPointerDown={() => setPlaying(false)} onChange={e => { setPlaying(false); setT(Number(e.target.value)) }} className="grow"
             style={{ background: `linear-gradient(to right, #22c55e55 ${Math.min(100, accepted / Math.max(lastT, 1) * 100)}%, transparent 0)` }} />
           <span className="time">{fmt(t)} / {fmt(lastT)}</span>
+          {offBy && !live && <span className="small muted" title="How far the army (orange) was from your path (blue) in this run, in game pixels (the screen is 800 wide)">off by avg {offBy.avg.toFixed(0)} px, max {offBy.max.toFixed(0)} px</span>}
           <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>
             {[0.1, 0.25, 0.5, 1].map(s => <option key={s} value={s}>{s}×</option>)}
           </select>

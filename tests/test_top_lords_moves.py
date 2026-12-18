@@ -117,3 +117,22 @@ def test_coach_plan_is_brians_path_only():
     t = np.arange(0, 40, 0.05); kt, kx = np.array(p["keys"]).T  # what replay_held aims at, before and after any accepted line
     assert np.allclose(np.interp(t, kt, kx), np.interp(t, [k[0] for k in keys], [k[1] for k in keys]))
     assert [(a, b) for a, b, _ in moves.too_fast(keys, 1.5)] == [(9, 9.1)]
+
+
+def test_coach_lead_and_fix_track_the_path():
+    """An army that follows the finger 0.15 s late, 5 % short and 0.02 off: aiming ahead by the measured lag plus the slow
+    fix keeps it on the path far better than aiming at the path itself, and never moves it while the path is still."""
+    dt = 1 / 30; t = np.arange(0, 20, dt)
+    path = lambda s: np.interp(s, [0, 2, 2.5, 8, 8.6, 14, 14.5, 20], [0, 0, 0.25, 0.25, -0.2, -0.2, 0.1, 0.1])
+    def run(lead, fix):
+        aims, army, bias = [], [], 0.0
+        for i, ti in enumerate(t):
+            aims.append(path(ti + lead) + bias)
+            army.append(0.95 * np.interp(ti - 0.15, t[:i + 1], aims) + 0.02)
+            if fix: bias = moves.coach_fix(bias, path(ti), (path(ti + 0.25) - path(ti - 0.25)) / 0.5, army[-1], dt)
+        return np.array(army), np.array(aims)
+    old, aim0 = run(0.0, False); new, _ = run(0.15, True)
+    assert abs(moves.fit_lag(t, old, aim0) - 0.15) < 0.02
+    e_old, e_new = np.abs(old - path(t)), np.abs(new - path(t))
+    assert e_new.mean() < 0.4 * e_old.mean() and e_new.max() < 0.6 * e_old.max()
+    assert np.all(e_new[(t > 6) & (t < 8)] < 0.015)  # settled on a still stretch

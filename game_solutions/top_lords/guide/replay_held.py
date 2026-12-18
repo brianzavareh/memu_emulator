@@ -155,6 +155,7 @@ if MOVES:
     MP_ = json.load(open(MOVES))
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
+    COACHLAG = float(os.environ.get("COACHLAG", "0.14"))  # s the army trails the finger (Brian's N13 tries: 0.12-0.18); coach.py measures it
     COACHED = bool(CD.get("keys"))  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
@@ -246,7 +247,8 @@ while True:
     t = time.perf_counter() - t0
     if t > 63: break
     if os.path.exists(STOPF): print(f"stopped from the Coach page at {t:.1f}s"); break
-    f = grab(); x, n = troop(f); dv = divider(f); tgt = target(t + LEAD + (OPENLEAD if t < 1.5 else 0)); act = ""
+    f = grab(); x, n = troop(f); dv = divider(f); act = ""
+    tgt = target(t + LEAD + COACHLAG) if MOVES and COACHED else target(t + LEAD + (OPENLEAD if t < 1.5 else 0))  # coached: aim ahead by the army's measured lag
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
     if CO and t - CO[0] >= 0.03:  # Coach page live pointer: battle clock (wall time of its start) and the army x, read-only
@@ -267,6 +269,9 @@ while True:
         graw = tgt  # the guide's own position (before any rule)
         if MOVES:  # open loop through each move; one correction per hold, once the troop has settled there
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
+            if COACHED:  # 2-DOF: the aim leads by the lag; this slowly removes the offset left (army vs Brian's path now)
+                ref = float(np.clip(target(t + LEAD), *LIM)); sl = (target(t + LEAD + 0.25) - target(t + LEAD - 0.25)) / 0.5
+                if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: bias = mv.coach_fix(bias, ref, sl, wnow, min(t - LT[0], 0.1))  # skip blob merges/splits
             if AGENT:
                 A1.append(blue_area(f)); HOLDS = LIVE.holds()
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))
@@ -301,7 +306,7 @@ while True:
                 DELAY[0] = max(0.0, DELAY[0] - (t - LT[0]) * CATCHUP)  # world clock (gates and pads arrive on time: a fixed delay desynced N12)
             LT[0] = t
             g = t + LEAD + TSHIFT - DELAY[0]; h = mv.hold_at(HOLDS, g)
-            if h is not None and not SPK and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
+            if h is not None and not SPK and not COACHED and h[0] not in FIXED and h[0] + LEAD + 0.15 < g < h[1] - 0.1:  # early: a short stop under a barrel can't wait 0.3 s
                 if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: SEEN.append(wnow)  # blob merged with the blue gate (N2 14.6 s, n x2.8) or split by enemies (7.8 s, n /3) reads the troop 0.05-0.08 off: such fixes dragged it off the gate / crossbow barrel
                 if len(SEEN) >= 2:
                     err = float(np.clip(KX * h[2] + XOFF, *LIM)) - float(np.median(SEEN)); FIXED.add(h[0]); SEEN.clear()

@@ -122,6 +122,21 @@ def too_fast(keys, vmax):
             if abs(b[1] - a[1]) > vmax * (b[0] - a[0]) + 1e-3]
 
 
+def fit_lag(t, w, ref, lags=np.arange(0.0, 0.4, 0.01)):
+    """How late the army follows the aimed path: the shift d minimising mean |army(t) - aim(t - d)| (s)."""
+    t, w, ref = map(np.asarray, (t, w, ref)); ok = ~np.isnan(w) & (t > 0.5)
+    if ok.sum() < 20: return None
+    return float(min(lags, key=lambda d: np.mean(np.abs(w[ok] - np.interp(t[ok] - d, t, ref)))))
+
+
+def coach_fix(bias, ref, slope, w, dt, ki=1.5, dead=0.012, flat=0.15, lim=0.12):
+    """Slow correction of the finger offset toward Brian's path (2-DOF: the aim already leads by the measured lag).
+    ref: where the army should be now; slope: path speed around now. Frozen during moves (the lag is not an error)
+    and inside a small dead band (the army's centre jitters as soldiers join and die)."""
+    if w is None or abs(slope) > flat or abs(ref - w) < dead: return bias
+    return float(np.clip(bias + ki * dt * (ref - w), -lim, lim))
+
+
 COACH_V = 1.5  # guide units/s the army travels to a coach pin (live top speed ~1.5)
 
 
