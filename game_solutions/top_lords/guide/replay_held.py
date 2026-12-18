@@ -242,7 +242,9 @@ while True:
             if REDGUARD and not SPK:  # no guard at all around a planned spike hold: arrive at the video's x before the pads, then freeze
                 lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
                 if not np.isnan(lim[0]):
-                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if z[2] not in ("spike", "onspike", "box") or not VIDEO_SPIKES])  # with a video, where to stand at spikes
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if not VIDEO_SPIKES or (z[2] not in ("spike", "onspike", "box") and not (z[0] < TGT[0] + TROOP["hw"] and z[1] > TGT[0] - TROOP["hw"]))])
+                    # with a video, a threat in the lane the video itself stands in at this time is one it survives (it shoots the gate up
+                    # or the hit is harmless there): no dodge (N13 18.45 s red-52, 22.2 s boss lane); dodge only where the video is clear  # with a video, where to stand at spikes
                     # comes from the video only (its holds); the guard's spike freeze snapped the finger to the troop reading (N13 13.0-13.7 s:
                     # 418 <-> 155 px four times) and the box dodge flickered (20.6-21.9 s: 7 nudges) where the video stands still
                     if note: tgt = tgt2; act += note
