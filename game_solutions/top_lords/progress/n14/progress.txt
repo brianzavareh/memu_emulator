@@ -44,3 +44,4 @@ tries 68-73 (boss-bar fix): 26.4, 37.1, 27.2, 27.8, 27.4, 27.9 s. death_27s_b.jp
 tries 74-83 (edit 4 + boss-bar change): 27.7, 28.6, 27.6, 25.9, 26.5, 27.9, 27.6, 27.2, 36.1, 28.0 s. Since the wider boss-bar shape no try passed 40 s (before: 3 of 12); it also adds boss dodges at the mid-boss. Undone (bosses() shape back); red_threats keeps its boss-bar skip.
 tries 84-93 (boss-bar shape undone): 6.9, 27.2, 27.3, 12.2, 27.9, 28.4, 27.6, 27.7, 27.6, 20.3 s. The 48-58 s tries were luck; the mid-boss at 27 s is robust: our army is about half the video's after the -100 gate stays red. Parked.
 tries 94-103 (edit 4): 27.9, 44.1, 27.6, 27.4, 26.2, 26.2, 27.8, 29.9, 27.7, 26.0 s.
+tries 104-113 (edit 4): 27.4, 27.2, 27.7, 29.4, 27.8, 37.3, 35.4, 27.2, 27.5, 28.1 s.
