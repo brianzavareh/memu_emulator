@@ -30,6 +30,8 @@ export default function CoachView() {
   const [hist, setHist] = useState<{ keys: Key[]; stops: number[] }[]>([])
   const [selPt, setSelPt] = useState<number | null>(null)
   const [unlock, setUnlock] = useState(false)
+  const [showRaw, setShowRaw] = useState(() => localStorage.getItem('coach:raw') !== '0')  // the guide video's own path, unfitted
+  const [raw, setRaw] = useState<Key[]>([])
   const [runName, setRunName] = useState('')
   const [run, setRun] = useState<CoachRun | null>(null)
   const [t, setT] = useState(0)
@@ -53,6 +55,10 @@ export default function CoachView() {
   const loadStages = () => api.coach.stages().then(setStages).catch(err => notify(err.message, true))
   useEffect(() => { loadStages() }, [])
   useEffect(() => { localStorage.setItem('coach:stage', JSON.stringify(sel)); loadStage(sel, true) }, [sel])
+  useEffect(() => {
+    setRaw([])
+    if (sel && showRaw) api.coach.videoTrack(sel.d, sel.s).then(r => setRaw(r.track)).catch(() => { /* no tracked video for this stage */ })
+  }, [sel, showRaw])
   useEffect(() => {
     setRun(null); setPlaying(false)
     if (!runName || !sel) return
@@ -351,6 +357,7 @@ export default function CoachView() {
                 <line x1={0} x2={SW} y1={ys(accepted)} y2={ys(accepted)} /><text x={SW - 6} y={ys(accepted) - 4} textAnchor="end">✓ accepted up to {fmt(accepted)}</text>
               </g>}
               {ticks.map(s => <g key={s} className="tick"><line x1={0} x2={SW} y1={ys(s)} y2={ys(s)} /><text x={4} y={ys(s) - 3}>{tickLabel(s)}</text></g>)}
+              {showRaw && raw.length > 0 && <polyline className="p-raw" points={raw.filter(p => p[0] >= view.a - 0.5 && p[0] <= view.b + 0.5).map(p => `${xs(toScreen(p[1], p[0])).toFixed(1)},${ys(p[0]).toFixed(1)}`).join(' ')} />}
               {run && !live && <polyline className="p-played" points={line(playedX, view.a, Math.min(lastT, view.b))} />}
               {run && !live && <polyline className="p-actual" points={line(actualX, view.a, Math.min(lastT, view.b))} />}
               {keys.slice(0, -1).map((_, i) => vis(i) && (
@@ -375,10 +382,13 @@ export default function CoachView() {
               <line className={live ? 'now live' : 'now'} x1={0} x2={SW} y1={ys(t)} y2={ys(t)} />
               {live && st?.troop != null && <g className="live-dot"><circle cx={xs(st.troop)} cy={ys(t)} r={8} /><text x={xs(st.troop) + 12} y={ys(t) - 6}>LIVE army</text></g>}
             </svg>
-            <div className="legend"><span className="l-plan">your path</span><span className="l-actual">army (run)</span><span className="l-played">bot aimed (run)</span><span className="l-fast">too fast</span></div>
+            <div className="legend"><span className="l-plan">your path</span><span className="l-actual">army (run)</span><span className="l-played">bot aimed (run)</span><span className="l-fast">too fast</span>{showRaw && <span className="l-raw">video (exact)</span>}</div>
             <div className="chart-tools">
               <button onClick={() => zoom(0.5)} title="Zoom in">＋</button><button onClick={() => zoom(2)} title="Zoom out">－</button>
               <button onClick={fit} title="Whole stage">Fit</button>
+              <label className="inline small" title="The path the best guide video's army took, frame by frame, with no rules or fitting">
+                <input type="checkbox" checked={showRaw} onChange={e => { setShowRaw(e.target.checked); localStorage.setItem('coach:raw', e.target.checked ? '1' : '0') }} /> video path
+              </label>
               <span className="muted small">{(view.b - view.a) < 1 ? `${Math.round((view.b - view.a) * 1000)} ms` : fmt(view.b - view.a)} shown</span>
             </div>
           </div>

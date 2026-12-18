@@ -24,6 +24,11 @@ def test_coach_stage_runs_pins(tmp_path, monkeypatch):
     assert abs(r["kx"] - 0.8) < 0.01 and r["frames"] == [1.0] and r["rows"][0][3] == 0.5
     assert c.get("/api/coach/runs/lvl36_run15001/t001.0.jpg").content == b"jpg"
     assert c.get("/api/coach/runs/lvl36_run15001/..%2Fx.jpg").status_code in (400, 404)
+    assert c.get("/api/coach/stage/nightmare/15/video_track").status_code == 404  # not tracked yet
+    (videos / "lvl15n_abc" / "plan_world.csv").write_text("t,x,div\n0.0,0.55,0.5\n0.1,0.65,0.5\n")
+    assert c.get("/api/coach/stage/nightmare/15/video_track").json()["track"] == [[0.0, 0.05], [0.1, 0.15]]  # fallback: 0.1 s plan
+    np.savez(videos / "lvl15n_abc" / "lvl15n_abc.mp4.track0.npz", r=np.array([[0.0, 0.6, 0.5], [0.033, np.nan, 0.5], [0.067, 0.7, 0.5]]), meta=np.array({}, dtype=object))
+    assert c.get("/api/coach/stage/nightmare/15/video_track").json()["track"] == [[0.0, 0.1], [0.067, 0.2]]
     f = game / "timelines" / "coach_15_nightmare.json"
     assert c.put("/api/coach/stage/nightmare/15/keys", json={"keys": [[0, 0], [0, 1]]}).status_code == 400  # times must increase
     assert c.put("/api/coach/stage/nightmare/15/keys", json={"keys": [[0, 0.0], [4, -0.1], [30, -0.1]], "stops": [4]}).json()["ok"]

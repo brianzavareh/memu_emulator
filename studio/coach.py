@@ -131,6 +131,20 @@ def stage_info(d: str, stage: int):
             "versions": c.get("versions", []), "guide": mf.parent.name.split("_", 1)[1], "runs": runs}
 
 
+@router.get("/stage/{d}/{stage}/video_track")
+def video_track(d: str, stage: int):
+    """The guide video's raw army path, every frame, no rules or move fitting: [[t, x]] in the move list's units
+    (troop minus wall / road centre). Read from auto.track's full-frame-rate cache next to the video."""
+    mf = moves_file(stage, _diff(d))
+    if not mf: raise HTTPException(404, f"No move list for {d} {stage} yet")
+    npz, csv = mf.parent / f"{mf.parent.name}.mp4.track0.npz", mf.parent / "plan_world.csv"
+    if npz.is_file(): r = np.load(npz, allow_pickle=True)["r"]
+    elif csv.is_file(): r = np.atleast_2d(np.genfromtxt(csv, delimiter=",", skip_header=1, usecols=(0, 1, 2)))  # 0.1 s steps
+    else: raise HTTPException(404, "No tracked video yet: run the stage once with auto.py")
+    w = r[:, 1] - r[:, 2]; ok = ~np.isnan(w)
+    return {"track": [[round(float(t), 3), round(float(x), 4)] for t, x in zip(r[ok, 0], w[ok])]}
+
+
 class Draft(BaseModel):
     keys: List[List[float]]
     stops: List[float] = []

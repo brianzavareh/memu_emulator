@@ -229,3 +229,5 @@ polyline { fill: none; stroke-width: 2.5; }
 .live-dot circle { fill: #ff8a3d; stroke: #fff; stroke-width: 2; } .live-dot text { fill: #22c55e; }
 .coach-status { color: #22c55e; font-weight: 600; margin: 4px 0; }
 .side .coach-log { max-height: 160px; overflow: auto; font-size: 10px; }
+.p-raw { fill: none; stroke: #c084fc; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
+.l-raw { color: #c084fc; }

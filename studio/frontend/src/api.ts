@@ -63,6 +63,7 @@ export const api = {
   coach: {
     stages: () => req<CoachStage[]>('GET', '/coach/stages'),
     stage: (d: string, s: number) => req<CoachStageInfo>('GET', `/coach/stage/${d}/${s}`),
+    videoTrack: (d: string, s: number) => req<{ track: Key[] }>('GET', `/coach/stage/${d}/${s}/video_track`),
     saveKeys: (d: string, s: number, keys: Key[], stops: number[]) => req('PUT', `/coach/stage/${d}/${s}/keys`, { keys, stops }),
     accept: (d: string, s: number, until: number, run: string) => req<{ version: number }>('POST', `/coach/stage/${d}/${s}/accept`, { until, run }),
     run: (name: string, d: string, s: number) => req<CoachRun>('GET', `/coach/runs/${e(name)}?stage=${s}&d=${d}`),
