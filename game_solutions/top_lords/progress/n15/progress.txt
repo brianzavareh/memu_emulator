@@ -5,3 +5,12 @@ tries 1-3 (video moves, spike locks): 13.4, 31.7, 37.6 s. review_*.jpg = video v
   at ~31 s and its green poison kills it (boss still 1,810 at 37.5 s; the video kills it by 36 s).
 tries 4-6 (boss/rider/poison dodge even in the video's lane): 32.1, 26.0, 33.0 s: worse, undone (the boss follows the army).
 tries 7-12 (video plan as tries 1-3): 32.6, 33.5, 32.5, 28.2, 33.4, 32.1 s (37.6 was an outlier).
+edit 1: stay left (x -0.177 guide) 20.6-22.2 s under the left soldier barrel (214 -> 55 in tries 1-12, never broken), then the video's 21 s right move 1.4 s late.
+tries 13-15 (edit 1, stay left 20.6-22.2 s): 34.0, 31.9, 27.4 s: no gain, undone.
+move_timing (tries 3, 8, 11): our troop leaves ~0.18 s after the video (moves 2, 3, 8, 10, 17) and arrives ~0.2-0.27 s late on
+  the 4.4 s move; end spots within +-0.2 guide units. Next: LEAD 0.1 -> 0.3 s (all targets 0.2 s earlier).
+tries 16-18 (LEAD 0.3): 33.3, 33.3, 31.8 s (same as LEAD 0.1). lead03_*.jpg = video vs try 17.
+  Numbers: gate -139/-78/-12 at 10/11/12 s in the video, ours -143/-87/-24; barrels 50/60 at 13 s: video 35/33, ours 50/60
+  (ours breaks them ~1.5 s later). First divergence 5-6 s: the video zigzags 0.46 -> 0.80 -> 0.46 -> 0.80 (video x) in 0.3 s
+  steps; our targets reach 0.204 world (= the video's peak x KX 0.706) but the troop turns back at ~0.16 (0.66 screen): it
+  can't follow 0.3 s zigzags, so it never stands under the right barrels as long as the video does.
