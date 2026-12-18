@@ -21,3 +21,8 @@ edit 4: merged the other thread's spike guard (perceive.spikes); rule: only the 
 tries 13-15 (edit 4): 14.4, 21.3, 30.4 s. Best try: middle gate +18 at contact (was +9), but 12.7-14.1 s the guard found no
   spot clear of both pads ('unavoidable(spike+spike)'): our army is at x 0.26-0.35 where the video's is at 0.19.
   Try 1 (14.4 s) lost the early barrels: at 12.5 s the crossbowmen barrels "4" and "1" the video breaks by ~10 s were still up.
+edit 5: shift -0.1 (guide units) at 11-14 s so our army's edge stays clear of pad B like the video's (0.19).
+tries 16-18 (edit 5): 21.2, 21.6, 22.1 s, more moves (16-18 vs 8-9): reverted.
+x mapping check (guide/landmarks.py, least squares on spike pads + barrels seen in both at the same battle time):
+  N13 KX 0.705 offset -0.007 (52 pairs), N12 KX 0.753 offset +0.003 (20 pairs). The road-width KX (0.713 / 0.737)
+  was right, so the x mapping is not why we graze pad B.
