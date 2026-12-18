@@ -32,3 +32,4 @@ tries 19-21 (edit 6, shared spike freeze from e4albe merged): 11.7, 18.4, 18.6 s
   behind the army (y0 0.8), and it set the target to the troop reading each frame, so the army drifted with the reading's noise
   (0.40 -> 0.29 -> 0.45 -> 0.28 on the pad).
 edit 7: freeze only for a field at the army (y0 < army top + 0.14); while frozen the finger stays where it was when the freeze began.
+tries 22-24 (edit 7): 22.6, 21.4, 18.4 s. No win; N13 parked at 24 hands-on tries, best 30.4 s (edit 4). Next: N15.
