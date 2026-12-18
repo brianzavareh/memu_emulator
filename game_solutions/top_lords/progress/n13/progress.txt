@@ -104,3 +104,4 @@ edit 20 (detour): 23.05 s from the video's x (-0.10 guide) right to +0.24 guide 
   y 0.39, far from the army), hold to 23.6 s, back to the video's x by 23.95 s; 2 extra direction changes, nothing else changed.
 tries 62-64 (edit 20 detour): try 1 not started (ADB dropped: touch server now reconnects before a try), 28.0, 31.6 s (best).
   The right barrel went 120 -> 91 -> 76 during/after the detour (was never hit before), but stays up: 76 at 28 s.
+tries 65-67 (edit 20): 29.1, 30.1, 29.7 s; 0 px on every spike hold; moves 13-30 s 5-8 vs video 9.
