@@ -160,6 +160,7 @@ if MOVES:
     HOLDS = MP_["holds"]; FIXED = set(); SEEN = []; PREV = [None]; DIR = [0]; DIR0 = [0]; KICKED = set(); NH = []; BACKLASH = float(os.environ.get("BACKLASH", "0"))
     def target(t): return KX * float(np.interp(t + TSHIFT - DELAY[0], _kt, _kx)) + XOFF  # KX read per call: calibrate() sets it in the background
     print(f"moves mode: {len(MP_['moves'])} moves, {len(HOLDS)} holds")
+    BOXW = MP_.get("boxdodge", [])  # [[guide t0, t1]]: dodge unbroken barrels about to touch the army (N14 6.4-8 s: the stacked column killed 2-6 soldiers)
     WAITS = MP_.get("waits", [])  # [[guide t, max wait s]]: leave a barrel only once its reward joined the army (barrel HP timing varies per try)
 DELAY = [0.0]; WDONE = {}; AH = []; LT = [0.0]; CATCHUP = float(os.environ.get("CATCHUP", "0.6"))
 AGENT = os.environ.get("AGENT")  # stage map json (may not exist yet): live perceive + re-plan (agent/live.py) instead of a fixed move list
@@ -256,7 +257,7 @@ while True:
             if REDGUARD and (not SPK or FLD):  # no guard at all around a planned spike hold: arrive at the video's x before the pads, then freeze
                 lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
                 if not np.isnan(lim[0]):
-                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if (not FLD or _deep_red(z[2])) and (not VIDEO_SPIKES or (z[2] not in ("spike", "onspike", "box") and (_deep_red(z[2]) or not (z[0] < TGT[0] + TROOP["hw"] and z[1] > TGT[0] - TROOP["hw"]))))])
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if (not FLD or _deep_red(z[2])) and (not VIDEO_SPIKES or (z[2] not in ("spike", "onspike", "box") or (z[2] == "box" and any(a_ <= gsh <= b_ for a_, b_ in BOXW))) and (z[2] == "box" or (_deep_red(z[2]) or not (z[0] < TGT[0] + TROOP["hw"] and z[1] > TGT[0] - TROOP["hw"]))))])
                     # with a video, a threat in the lane the video itself stands in at this time is one it survives (it shoots the gate up
                     # or the hit is harmless there): no dodge (N13 18.45 s red-52, 22.2 s boss lane); dodge only where the video is clear  # with a video, where to stand at spikes
                     # comes from the video only (its holds); the guard's spike freeze snapped the finger to the troop reading (N13 13.0-13.7 s:

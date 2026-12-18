@@ -58,3 +58,8 @@ tries 124-127 (edit 6): 27.6, 27.7, 37.5, 27.6 s; gate at 10.5 s -93/-93/-96/-97
   no better (edit6_check.jpg). The stacked "2"/"1" column still reaches the army at 6.4 s (blood at 8.0 s). Undone.
 arrows_2-6s.jpg: 2-6 s matches the video (left heroes 2.4-2.8 s and 4.0-4.4 s, two heroes 5.6 s; the good try 55 is even
   ahead at 6.0 s). Our gate damage/s per soldier is ~0.9x the video's and the army ~0.6-0.9x: no single late barrel.
+edit 7 (coordinator): edit 4 + "boxdodge" [[6.0, 8.2]]: in that window the guard also steps aside from unbroken barrels about
+  to touch the army (replay_held BOXW; elsewhere box threats stay ignored with a video). Baseline army blue area at 8.5 s over
+  9 tries: 0.0103-0.0134 (mean 0.0119); gate at 12.9 s: -22 .. -64.
+tries 128-131 (edit 7): 25.2, 32.7, 27.3, 7.0 s. Army blue area at 8.5 s 0.0142-0.0145 (baseline max 0.0134); gate at 12.9 s -69 (crossbow barrel still up), -17, -23; try 131 died at 7.0 s (regrip + dodges at 6.2-6.9 s). edit7_check.jpg. 4 more to confirm.
+tries 132-135 (edit 7): 27.6, 28.2, 13.8, 27.5 s; area at 8.5 s 0.0135/0.0107/0.0059/- : not confirmed (8 tries: 2 early deaths from the dodge, gate better in 2 of 6). boxdodge removed from the N14 edit; the replay_held option stays (off unless an edit sets it).
