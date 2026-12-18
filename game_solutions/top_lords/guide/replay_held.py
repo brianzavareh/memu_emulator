@@ -203,7 +203,7 @@ TH = []; GH = []; VIDEO_SPIKES = os.environ.get("VIDEO_SPIKES", "1") == "1"
 def _deep_red(name):  # a red gate worse than -5 near the army: the video had already shot it blue (N13 last gate, N14 -80 at 13.5 s; video +75 with ~100
     try: return name.startswith("red") and float(name[3:]) < -5  # soldiers, ours -397 with ~20): dodge it even in the video's lane
     except ValueError: return False
-FRZ = [0.0, -9.0, None]; HOLDPX = [None, None]; LOCK = False; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
+FRZ = [0.0, -9.0, None]; HOLDPX = [None, None, 0.0, False]; LOCK = False; TGT = [None]  # TGT: the plan target (screen x) for the spike rule
 def threat_watch():  # red gates / boss lanes / poison / spike pads, ~0.16 s per read with a gate in view: off the 50 Hz control loop
     while True:
         try:
@@ -292,7 +292,7 @@ while True:
             PREV[0] = tgt  # BACKLASH (px): the game swallows the first finger px after a direction change (small moves undershoot)
             want = 400 + (tgt - W0 + bias) * 800 / RATIO + BACKLASH / 2 * (DIR[0] - DIR0[0])
             if LOCK:  # the finger px itself is frozen (bias, backlash or KX recalibration can't move it either); 'HOLD' marks it for the check
-                if HOLDPX[0] is None or HOLDPX[1] != SPK[1]: HOLDPX[:] = [want, SPK[1]]
+                if HOLDPX[0] is None or HOLDPX[1] != SPK[1]: HOLDPX[:] = [want, SPK[1], t, False]
                 want = HOLDPX[0]; act += "HOLD "  # no slack before the first reversal: a fresh finger moves the troop at once (N2 first move overshot 0.017)
             if abs(x - gx0) < 0.01 and abs(fx - 400) > 80 and t < 3: grip(x); act += "regrip "
             VF["hold"] = False; VF["want"] = want; fx = VF["cur"] - VF["off"]; act += f"{want:.0f}"
