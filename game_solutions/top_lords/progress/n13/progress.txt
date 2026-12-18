@@ -144,3 +144,9 @@ tries 125-134 (base): 30.4, 31.2, 14.3, 29.9, 30.6, 30.4, 31.1, 31.2, 19.6, 11.2
   tries: the 40.8 s try sat at 0.48; the ~31 s tries at 0.53-0.59 or (stale reading) 0.37-0.38. edit 25: shift -0.05 guide
   14.5-18.0 s (hold at ~0.49 screen like the best try).
 tries 135-144 (edit 25): 28.1, 31.1, 31.0, 23.8, 24.5, 31.1, 14.3, 25.0, 28.1, 14.3 s: no better; removed.
+tries 145-154 (base): 28.1, 35.2, 28.1, 33.5, 14.3, 27.0, 30.9, 29.5, 31.1, 30.9 s.
+tries 155-164 (base): 31.2, 34.1, 31.0, 30.4, 30.7, 28.2, 31.1, 23.5, 29.7, 29.1 s.
+last gate (30 s, -400/-500, from x ~0.3 to the right edge): the 40.8 s try was at x 0.151 (far left) and the gate missed it;
+  the ~31 s tries stood at 0.26-0.37 and touched it. edit 26: shift -0.25 guide 28.5-31.3 s (hug the left edge; LIM clamps).
+tries 165-174 (edit 26): 31.5, 31.6, 31.6, 31.1, 29.2, 31.5, 31.7, 31.2, 32.8, 24.6 s. The target stops at LIM -0.241 (troop 0.25-0.32): the road-edge pad (LIMPAD 0.08) keeps it off the edge. Next: LIMPAD 0.0.
+tries 175-184 (edit 26, LIMPAD 0): 14.3, 25.3, 31.1, 31.2, 21.7, 28.8, 30.9, 31.1, 21.7, 31.2 s. The army now reaches x 0.18-0.19 but still dies at ~31.2 s; the guard's red-gate dodge pulls it right at 30.0-30.2 s (gate wider than the space left of it). Undone.
