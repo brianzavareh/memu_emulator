@@ -13,3 +13,11 @@ tries 7-9 (edit 2, shift -0.22): 30.5, 24.5, 21.7 s. Movement on the 30.5 s try:
   18.3 s guard (red-6), 26.5 s guard (red, no number), 27.8 s hold fix (+0.133), plus tracker jitter at 19-20 s and 24-25.5 s.
 edit 3 (generic, replaces the shift): guard skips a gate that rose by 8+ (being shot up); spike second-pad guard;
   hold fix only for errors > 0.03; per-try movement check in the try summary.
+tries 10-12 (edit 3): 14.3, 24.6, 22.8 s; direction changes 6/17/14 vs video 6/13/10.
+spikes: pad B (lower) passes the army at 12-13.5 s, pad A (under the middle gate) at 14.4-17 s. The video's army stays at
+  x 0.19 (clear of B) and stands on A. Ours stood at 0.29: its edge grazed B at 12.4 s, so A became the killing second pad.
+edit 4: merged the other thread's spike guard (perceive.spikes); rule: only the pad the plan stands on first is allowed,
+  no grazing of other pads, every pad after it within 3 s must be fully clear.
+tries 13-15 (edit 4): 14.4, 21.3, 30.4 s. Best try: middle gate +18 at contact (was +9), but 12.7-14.1 s the guard found no
+  spot clear of both pads ('unavoidable(spike+spike)'): our army is at x 0.26-0.35 where the video's is at 0.19.
+  Try 1 (14.4 s) lost the early barrels: at 12.5 s the crossbowmen barrels "4" and "1" the video breaks by ~10 s were still up.
