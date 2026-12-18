@@ -72,3 +72,8 @@ edit 14 (Brian: too many moves on spikes): spike hold windows from the video: no
   (to the troop reading) before the hold, and 20.6-21.9 s the box dodge nudged 7 times.
 edit 15: with a video, spike and box positioning come from the video only (guard keeps red gates and boss strikes); no guard
   spike freeze. Not played yet (Brian: offline check first).
+edit 16: with a video, no guard dodge of a threat in the lane the video itself stands in (it survives it there).
+  tries 46-48: 31.2 (new best), 25.0, 30.2 s. Finger span 0 px in every spike hold. Moves 13-30 s (troop track): 13 vs video 9,
+  8 vs 7, 17 vs 9; the finger follows the plan, the rest is troop-reading jitter and the army lagging behind the finger.
+  spikes_fix_video_vs_ours.jpg (26-31 s): the video arrives at the last -428 gate with ~100+ soldiers and its barrels (49, 13)
+  broken; ours has ~20 and its barrels (100, 94, 25) unbroken, so the gate stays red (-397 at 31 s) and kills us.
