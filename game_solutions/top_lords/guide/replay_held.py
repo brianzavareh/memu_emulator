@@ -107,8 +107,9 @@ START = os.environ.get("STARTTAP")  # "x,y": start from the stage map node inste
 while not START and not try_again_shown(grab()):
     if time.perf_counter() - w0 > float(os.environ.get("TRYWAIT", "15")): print("Try Again button not on screen"); os._exit(1)  # Coach: waits for a battle in progress to end
     time.sleep(0.2)
-from recorder import Recorder
-REC = Recorder(f"{out}/game.mp4", LAST_F).begin()  # from the tap to the result screen
+from recorder import Recorder, DeviceRecorder, first_after
+REC = DeviceRecorder(A, "127.0.0.1:21503", f"{out}/game.mp4").begin()  # the game display itself, from the tap to the result screen
+if not REC.proc: REC = Recorder(f"{out}/game.mp4", LAST_F).begin()  # no screenrecord: the grabbed frames at 30 fps
 c.tap(0, *(map(int, START.split(","))) if START else (270, 1100)); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:
     f = grab(); sp = splash(f); seen |= sp
@@ -342,7 +343,10 @@ while True:
 mk("touch up")
 if AGENT and MOVES: LIVE.close(out)
 time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); time.sleep(1.5)  # the video shows the result screen too
-nf = REC.end()  # video time v is battle time v + video_t0; the guide clock is battle time + lead (Coach chart)
+nf = REC.end(); vt0 = round(REC.start - t0, 3) if nf else None  # battle time = video time + video_t0; guide clock = battle time + lead
+if nf and isinstance(REC, DeviceRecorder):  # its start delay isn't known: find the intro card's end in the video, as the bot did live
+    try: s = first_after(f"{out}/game.mp4", splash); vt0 = -round(s, 3) if s is not None else vt0
+    except Exception as e: print("video sync failed:", e)
 json.dump({"kx": KX, "xoff": XOFF, "moves": MOVES, "pins": len(PINS), "coach": os.environ.get("COACH"), "tl": os.environ.get("TL"),
-           "video_t0": round(REC.start - t0, 3) if nf else None, "video_frames": nf, "lead": LEAD + TSHIFT}, open(f"{out}/meta.json", "w"))
+           "video_t0": vt0, "video": type(REC).__name__ if nf else None, "lead": LEAD + TSHIFT}, open(f"{out}/meta.json", "w"))
 print("done"); os._exit(0)

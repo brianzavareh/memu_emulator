@@ -295,6 +295,8 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
         won = is_victory(shot); print(f"try {k}: {'VICTORY' if won else 'defeat'}", flush=True)
         try: print(deviation_summary(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), plan_csv), flush=True)
         except Exception as e: print("deviation summary failed:", e)
+        try: import cleanup; cleanup.trim_videos(stage, difficulty, int(os.environ.get("KEEPVIDEOS", "20")))
+        except Exception as e: print("video trim failed:", e, flush=True)
         if won:
             dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")
             json.dump({"stage": stage, "difficulty": difficulty, "plan": os.path.basename(plan_csv), "run": n, "env": {k2: env[k2] for k2 in

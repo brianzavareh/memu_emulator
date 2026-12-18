@@ -1,9 +1,53 @@
 """Real game video of a try (for the Coach page player): the newest grabbed frame, written at a steady frame rate to an
 H.264 mp4 by ffmpeg (browsers play it). Frame i is at video time i / fps; the caller stores which battle time that is."""
-import shutil, subprocess, threading, time
+import os, shutil, subprocess, threading, time
 import cv2
 
 FPS, SIZE = 30, (400, 640)  # half of MEmu's 800x1280: ~4 MB a minute
+
+
+class DeviceRecorder:
+    """Android's own screenrecord: the game display itself at 800x1280, up to 60 fps, H.264 (sharp, no window capture).
+    Read-only, nothing is tapped. Its first frame time isn't known exactly: sync with first_after() on the file."""
+    REMOTE = "/sdcard/coach_rec.mp4"
+
+    def __init__(self, adb, serial, path, bitrate=4_000_000):
+        self.adb, self.serial, self.path, self.bitrate = adb, serial, path, bitrate; self.proc = None; self.start = None
+
+    def _sh(self, cmd, **kw):
+        return subprocess.run([self.adb, "-s", self.serial, "shell", cmd], stdin=subprocess.DEVNULL, capture_output=True, **kw)
+
+    def begin(self):
+        try:
+            if b"screenrecord" not in self._sh("which screenrecord", timeout=5).stdout: return self
+            self._sh(f"pkill -INT screenrecord; rm -f {self.REMOTE}", timeout=5)
+            self.proc = subprocess.Popen([self.adb, "-s", self.serial, "shell", f"screenrecord --bit-rate {self.bitrate} --time-limit 180 {self.REMOTE}"],
+                                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.start = time.perf_counter(); time.sleep(0.4)  # the encoder takes a moment to start
+        except Exception as e: print("recorder: screenrecord failed:", e); self.proc = None
+        return self
+
+    def end(self):
+        """Stop (SIGINT finishes the mp4), copy it next to the run. True if there is a video."""
+        if not self.proc: return False
+        try:
+            self._sh("pkill -INT screenrecord", timeout=5); self.proc.wait(10)
+            subprocess.run([self.adb, "-s", self.serial, "pull", self.REMOTE, self.path], stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            self._sh(f"rm -f {self.REMOTE}", timeout=5)
+        except Exception as e: print("recorder: could not finish the video:", e)
+        return os.path.isfile(self.path) and os.path.getsize(self.path) > 1000
+
+
+def first_after(path, is_card, limit=20.0):
+    """Video time (s) of the first frame after the intro card ends (the battle start the bot also measures), or None."""
+    v = cv2.VideoCapture(path); seen = False
+    while True:
+        ok, f = v.read()
+        if not ok: return None
+        t = v.get(cv2.CAP_PROP_POS_MSEC) / 1000
+        if t > limit: return None
+        c = is_card(f); seen |= c
+        if seen and not c: return t
 
 
 class Recorder:

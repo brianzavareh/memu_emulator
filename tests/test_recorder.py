@@ -6,7 +6,15 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "game_solutions" / "top_lords" / "guide"))
-from recorder import Recorder  # noqa: E402
+from recorder import Recorder, first_after  # noqa: E402
+
+
+def test_first_after_finds_the_card_end(tmp_path):
+    p = str(tmp_path / "c.mp4"); w = cv2.VideoWriter(p, cv2.VideoWriter_fourcc(*"mp4v"), 10, (80, 128))
+    for i in range(30): w.write(np.full((128, 80, 3), 200 if 5 <= i < 15 else 30, np.uint8))  # card shown 0.5-1.5 s
+    w.release()
+    assert abs(first_after(p, lambda f: f.mean() > 100) - 1.5) < 0.05
+    assert first_after(p, lambda f: False) is None
 
 
 @pytest.mark.skipif(not shutil.which("ffmpeg") and not importlib.util.find_spec("imageio_ffmpeg"), reason="needs ffmpeg")

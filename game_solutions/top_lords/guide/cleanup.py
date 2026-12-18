@@ -74,6 +74,17 @@ def delete(items):
     return sum(b for _, b in items)
 
 
+def trim_videos(stage, d, keep=20):
+    """After each try: game videos (~35 MB a run) only for the stage's newest `keep` runs; older runs keep log and pictures."""
+    stages = known_stages() | {stage}; w = won(stage, d) or {}; vids = []
+    for p in glob.glob(os.path.join(SCREENS, "lvl36_run*", "game.mp4")):
+        name = os.path.basename(os.path.dirname(p)); s, dd = run_owner(name, stages)
+        if s == stage and dd in (d, None) and name != f"lvl36_run{w.get('run')}": vids.append(p)
+    for p in sorted(vids, key=os.path.getmtime)[:-keep] if len(vids) > keep else []:
+        try: os.remove(p)
+        except OSError as e: print("cleanup: could not delete", p, e)
+
+
 def after_win(stage, d):
     """auto.py: the stage was just won."""
     freed = delete(plan(stage, d)); print(f"cleanup: freed {freed / 1e6:.0f} MB for {d} {stage}", flush=True)

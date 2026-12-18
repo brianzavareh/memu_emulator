@@ -28,3 +28,8 @@ def test_cleanup_keeps_only_the_pass(tmp_path, monkeypatch):
     cleanup.delete(cleanup.plan(13, "nightmare"))
     assert sorted(os.listdir(screens / "lvl36_run13002")) == ["end.jpg", "game.mp4", "log.csv"] and (videos / "lvl13n_abc").is_dir()
     assert cleanup.plan(14, "nightmare") == []  # not won: nothing goes
+    for i in range(4):  # N14 tries: only the newest 2 keep their video
+        run(f"lvl36_run1410{i}", ["log.csv", "game.mp4"]); os.utime(screens / f"lvl36_run1410{i}" / "game.mp4", (1000 + i, 1000 + i))
+    cleanup.trim_videos(14, "nightmare", keep=2)
+    assert [os.path.exists(screens / f"lvl36_run1410{i}" / "game.mp4") for i in range(4)] == [False, False, True, True]
+    assert (screens / "lvl36_run14100" / "log.csv").exists() and (screens / "lvl36_run13002" / "game.mp4").exists()
