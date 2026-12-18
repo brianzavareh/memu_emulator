@@ -134,9 +134,10 @@ def test_coached_finger_follows_only_the_path():
     the same path gives the same finger commands every try."""
     import inspect
     lim = (-0.241, 0.241); keys = [(0, 0), (2, 0), (2.5, 0.2), (8, 0.2), (8.5, 0.013), (20, 0.013)]
-    def fingers(lead=0.14):
+    def fingers(lead=0.0):  # blue is the finger: no lead
         return [moves.coach_want(np.interp(t + lead, *zip(*keys)), 0.0, 1.07, lim) for t in np.arange(0, 20, 0.065)]
     a = fingers(); assert a == fingers()  # deterministic
     t = np.arange(0, 20, 0.065); flat = (t > 9) & (t < 19.8)
     assert np.ptp(np.array(a)[flat]) == 0  # 9-20 s blue is flat: zero finger moves
+    assert np.allclose(a, [400 + np.interp(t_, *zip(*keys)) * 800 / 1.07 for t_ in np.arange(0, 20, 0.065)])  # finger = blue at the same moment
     assert list(inspect.signature(moves.coach_want).parameters) == ["aim", "w0", "ratio", "lim"]  # no army reading goes in

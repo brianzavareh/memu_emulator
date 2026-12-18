@@ -156,7 +156,6 @@ if MOVES:
     MP_ = json.load(open(MOVES))
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
-    COACHLAG = float(os.environ.get("COACHLAG", "0.14"))  # s the army trails the finger (Brian's N13 tries: 0.12-0.18): fixed, the same every try
     COACHED = bool(CD.get("keys"))  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
@@ -249,7 +248,7 @@ while True:
     if t > 63: break
     if os.path.exists(STOPF): print(f"stopped from the Coach page at {t:.1f}s"); break
     f = grab(); x, n = troop(f); dv = divider(f); act = ""
-    tgt = target(t + LEAD + COACHLAG) if MOVES and COACHED else target(t + LEAD + (OPENLEAD if t < 1.5 else 0))  # coached: aim ahead by the army's measured lag
+    tgt = target(t + LEAD) if MOVES and COACHED else target(t + LEAD + (OPENLEAD if t < 1.5 else 0))  # coached: Brian's blue line is the finger, at the same moment (no lead)
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
     if CO and t - CO[0] >= 0.03:  # Coach page live pointer: battle clock (wall time of its start) and the army x, read-only

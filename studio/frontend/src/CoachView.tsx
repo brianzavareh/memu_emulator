@@ -475,7 +475,7 @@ export default function CoachView() {
                 <title>Drag up or down to move the accepted line</title>
               </line>}
             </svg>
-            <div className="legend"><span className="l-plan">your path</span><span className="l-actual">army (run)</span><span className="l-played">bot aimed (run)</span><span className="l-fast">too fast</span>{showRaw && <span className="l-raw">video (exact)</span>}</div>
+            <div className="legend"><span className="l-plan">your path (finger)</span><span className="l-actual">army (run)</span><span className="l-played">finger (run)</span><span className="l-fast">too fast</span>{showRaw && <span className="l-raw">video (exact)</span>}</div>
             <div className="chart-tools">
               <button onClick={() => zoom(0.5)} title="Zoom in">＋</button><button onClick={() => zoom(2)} title="Zoom out">－</button>
               <button onClick={fit} title="Whole stage">Fit</button>

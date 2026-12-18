@@ -123,7 +123,7 @@ def too_fast(keys, vmax):
 
 
 def coach_want(aim, w0, ratio, lim):
-    """Coached finger x (px) for the army spot aim: set by Brian's path and the clock alone (fixed lead, fixed scale). Nothing
+    """Coached finger x (px) for the army spot aim: set by Brian's path and the clock alone (his blue line is the finger: no lead, fixed scale). Nothing
     read off the screen moves it: corrections and re-anchors that followed the army reading moved the army on a flat path
     (N13 18:19: a 0.09 misread of a wide army fired a "road edge" re-anchor 5 times, the finger walked 80 px left each)."""
     return 400 + (float(np.clip(aim, *lim)) - w0) * 800 / ratio
