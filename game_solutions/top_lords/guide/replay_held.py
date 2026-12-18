@@ -156,6 +156,7 @@ if MOVES:
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
     COACHLAG = float(os.environ.get("COACHLAG", "0.14"))  # s the army trails the finger (Brian's N13 tries: 0.12-0.18); coach.py measures it
+    WH = []  # coached: (t, army x, finger spot) for the road-edge re-anchor
     COACHED = bool(CD.get("keys"))  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
@@ -271,7 +272,12 @@ while True:
             tgt = float(np.clip(tgt, *LIM))  # past the road edge the finger would only wind up and leave late
             if COACHED:  # 2-DOF: the aim leads by the lag; this slowly removes the offset left (army vs Brian's path now)
                 ref = float(np.clip(target(t + LEAD), *LIM)); sl = (target(t + LEAD + 0.25) - target(t + LEAD - 0.25)) / 0.5
-                if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5: bias = mv.coach_fix(bias, ref, sl, wnow, min(t - LT[0], 0.1))  # skip blob merges/splits
+                if not NH or 0.67 < n / np.median(NH[-10:]) < 1.5:  # skip blob merges/splits
+                    bias = mv.coach_fix(bias, ref, sl, wnow, min(t - LT[0], 0.1))
+                    imp = (VF["cur"] - 400) * RATIO / 800 + W0 - bias  # the army spot the finger means now
+                    WH.append((t, wnow, imp)); del WH[:-40]
+                    if mv.stuck([h_ for h_ in WH if h_[0] > t - 0.6]):  # pressed on a road edge: the drag past it is lost
+                        W0 = wnow - (VF["cur"] - 400) * RATIO / 800 + bias; WH.clear(); act += "anchor "  # finger stays, now means the army's spot
             if AGENT:
                 A1.append(blue_area(f)); HOLDS = LIVE.holds()
                 LIVE.observe(t, f, wnow / float(os.environ.get("AGENT_ROADW", "0.59")), A1[-1] / max(np.median(A1[:15]), 1e-5))

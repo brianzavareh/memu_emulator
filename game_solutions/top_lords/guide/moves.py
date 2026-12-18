@@ -129,12 +129,24 @@ def fit_lag(t, w, ref, lags=np.arange(0.0, 0.4, 0.01)):
     return float(min(lags, key=lambda d: np.mean(np.abs(w[ok] - np.interp(t[ok] - d, t, ref)))))
 
 
-def coach_fix(bias, ref, slope, w, dt, ki=1.5, dead=0.012, flat=0.15, lim=0.12):
+def coach_fix(bias, ref, slope, w, dt, ki=1.5, dead=0.012, big=0.03, flat=0.15, lim=0.05):
     """Slow correction of the finger offset toward Brian's path (2-DOF: the aim already leads by the measured lag).
-    ref: where the army should be now; slope: path speed around now. Frozen during moves (the lag is not an error)
-    and inside a small dead band (the army's centre jitters as soldiers join and die)."""
-    if w is None or abs(slope) > flat or abs(ref - w) < dead: return bias
+    ref: where the army should be now; slope: path speed around now. Frozen during moves (the lag is not an error),
+    inside a small dead band (the army's centre jitters as soldiers join and die) and for big gaps: those are a road
+    edge the army can't pass (integrating them wound the offset up to its limit and shifted the rest of the stage)."""
+    if w is None or abs(slope) > flat or not dead <= abs(ref - w) <= big: return bias
     return float(np.clip(bias + ki * dt * (ref - w), -lim, lim))
+
+
+def stuck(hist, gap=0.03, still=0.012, dur=0.4):
+    """For dur s the army stood still while the spot the finger means stayed more than gap away: it is pressed against
+    a road edge (or the game dropped part of the drag). The drag is relative, so that finger travel is lost and every
+    later spot would be off by it: the caller re-anchors the finger to where the army really is.
+    hist: [(t, army x, finger spot)] of the last half second or more. The whole window must be apart, so the start of a
+    move (the finger leaves ~0.15-0.2 s before the army does) never counts."""
+    if not hist or hist[-1][0] - hist[0][0] < dur: return False
+    win = [h for h in hist if h[0] >= hist[-1][0] - dur]; xs = [h[1] for h in win]
+    return max(xs) - min(xs) < still and all(abs(h[2] - h[1]) > gap for h in win)
 
 
 COACH_V = 1.5  # guide units/s the army travels to a coach pin (live top speed ~1.5)

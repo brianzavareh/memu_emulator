@@ -136,3 +136,31 @@ def test_coach_lead_and_fix_track_the_path():
     e_old, e_new = np.abs(old - path(t)), np.abs(new - path(t))
     assert e_new.mean() < 0.4 * e_old.mean() and e_new.max() < 0.6 * e_old.max()
     assert np.all(e_new[(t > 6) & (t < 8)] < 0.015)  # settled on a still stretch
+
+
+def _drag_sim(lag, new, dt=1 / 30):
+    """Relative-drag game: the army moves by the finger's movement `lag` s later, stops at the road edges (that finger
+    travel is lost). Brian's path goes past the left edge at 11-13.5 s, as on N13."""
+    t = np.arange(0, 20, dt)
+    path = lambda s: np.interp(s, [0, 2, 2.5, 10, 11, 13.5, 14.5, 20], [0, 0, 0.2, 0.2, -0.27, -0.27, 0.05, 0.05])
+    edge = lambda s: -0.2 if 10.5 < s < 14 else -0.25
+    F, army, W0, bias, hist = [], [0.0], 0.0, 0.0, []
+    for i, ti in enumerate(t):
+        aim = max(path(ti + (lag if new else 0)), -0.241)
+        F.append(aim - W0 + bias)  # the finger, world units
+        j = int(round(lag / dt)); d = F[i - j] - F[i - j - 1] if i - j - 1 >= 0 else 0.0
+        army.append(max(edge(ti), min(0.25, army[-1] + d))); w = army[-1]
+        if new:
+            bias = moves.coach_fix(bias, max(path(ti), -0.241), (path(ti + 0.25) - path(ti - 0.25)) / 0.5, w, dt)
+            hist = [h for h in hist if h[0] > ti - 0.6] + [(ti, w, F[-1] + W0 - bias)]
+            if moves.stuck(hist): W0 = w - F[-1] + bias; hist = []
+    return t, np.array(army[1:]), path
+
+
+def test_road_edge_does_not_shift_the_rest_of_the_path():
+    for new in (False, True):
+        t, a1, path = _drag_sim(0.12, new); _, a2, _ = _drag_sim(0.20, new)
+        after = (t > 16) & (t < 20)
+        err = np.abs(a1[after] - path(t[after])).max(); spread = np.abs(a1 - a2)[after].max()
+        if new: assert err < 0.02 and spread < 0.02, (err, spread)
+        else: assert err > 0.03  # without the re-anchor the lost drag shifts everything after the edge

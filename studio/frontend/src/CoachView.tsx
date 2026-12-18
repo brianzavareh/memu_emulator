@@ -70,6 +70,14 @@ export default function CoachView() {
       r.frames.forEach(f => { new Image().src = api.coach.fileUrl(runName, frameName(f)) })  // smooth scrubbing
     }).catch(err => notify(err.message, true))
   }, [runName])
+  const [ghosts, setGhosts] = useState<[number, number][][]>([])  // the army in the 2 tries before this one: same path, same result?
+  useEffect(() => {
+    setGhosts([])
+    const i = info?.runs.findIndex(r => r.name === runName) ?? -1
+    if (!sel || !info || i < 0) return
+    Promise.all(info.runs.slice(i + 1, i + 3).map(r => api.coach.run(r.name, sel.d, sel.s).catch(() => null)))
+      .then(rs => setGhosts(rs.filter(Boolean).map(r => r!.rows.filter(w => w[1] !== null).map(w => [w[0], w[1] as number]))))
+  }, [runName, info])
 
   // the path saves itself: Brian never edits a file
   const save = () => sel ? api.coach.saveKeys(sel.d, sel.s, keys, stops) : Promise.resolve()
@@ -428,6 +436,7 @@ export default function CoachView() {
               {ticks.map(s => <g key={s} className="tick"><line x1={0} x2={SW} y1={ys(s)} y2={ys(s)} /><text x={4} y={ys(s) - 3}>{tickLabel(s)}</text></g>)}
               {showRaw && raw.length > 0 && <polyline className="p-raw" points={raw.filter(p => p[0] >= view.a - 0.5 && p[0] <= view.b + 0.5).map(p => `${xs(toScreen(p[1], p[0])).toFixed(1)},${ys(p[0]).toFixed(1)}`).join(' ')} />}
               {run && !live && <polyline className="p-played" points={line(playedX, view.a, Math.min(lastT, view.b))} />}
+              {!live && ghosts.map((g, k) => <polyline key={k} className="p-ghost" points={g.filter(p => p[0] >= view.a - 0.5 && p[0] <= view.b + 0.5).map(p => `${xs(p[1]).toFixed(1)},${ys(p[0]).toFixed(1)}`).join(' ')} />)}
               {run && !live && <polyline className="p-actual" points={line(actualX, view.a, Math.min(lastT, view.b))} />}
               {keys.slice(0, -1).map((_, i) => vis(i) && (
                 <g key={`s${i}`} className={segSpeed(i) > 1.001 ? 'seg fast' : 'seg'}>

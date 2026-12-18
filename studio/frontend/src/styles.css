@@ -244,3 +244,4 @@ polyline { fill: none; stroke-width: 2.5; }
 .coach-frame.big:fullscreen { transform: none; left: auto; margin: 0 auto; box-shadow: none; }
 .coach-frame.big video, .coach-frame.big img, .coach-frame.big svg { width: 100%; height: 100%; }
 .coach-frame .frame-full { position: absolute; top: 6px; right: 6px; z-index: 3; padding: 2px 8px; opacity: .8; }
+.p-ghost { fill: none; stroke: #ff8a3d; stroke-width: 1.5; opacity: .35; }
