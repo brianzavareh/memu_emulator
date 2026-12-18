@@ -93,3 +93,7 @@ tries 52-53 (edit 19): 23.8, 18.6 s (finger 0 px on spikes); try 3 not played (A
 DirectX (Brian switched MEmu's render mode): screen capture works (Windows Graphics Capture, correct game area). No gold glow on
   the barrel crossbowmen and no blue aura on the army at 9 s, unlike the video (directx_first_frame.jpg).
 tries 54-56 (DirectX, edit 19): 14.4, 26.7, 29.6 s; finger 0 px on every spike hold.
+tries 57-59 (DirectX, plain video plan): 30.3, 30.6, 25.0 s; 60-61 (dodge gates still below -100 even in the video's lane): 31.2, 30.7 s.
+  The last gate was never seen by the guard: it is pale/translucent (s ~90, v ~115) and touches the red horde, so the red-gate
+  detector missed it. perceive.wide_red_gates now finds it (rows mostly red across > 30% of the road). It spans x 0.19-0.81 of a
+  0.10-0.90 road at 30.6 s: no spot for the army beside it, so it can only be shot up, which needs the video's ~5x bigger army.

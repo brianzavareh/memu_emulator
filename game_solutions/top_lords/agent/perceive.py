@@ -81,11 +81,33 @@ def signs(f, hsv=None, sp=None, ocr=True):
         n, _, st, _ = cv2.connectedComponentsWithStats(m)
         for k in range(1, n):
             x, y, w, h, a = st[k]
-            if w < 0.06 * W or h < 0.015 * H or not 1.3 < w / h < 5.0 or a < 0.4 * w * h: continue
+            if w < 0.06 * W or h < 0.015 * H or not 1.3 < w / h < 10.0 or a < 0.4 * w * h: continue  # N13 last gate -428 spans the road: w/h ~7
             v = read_number(f, (x + w // 8, y + h // 8, w - w // 4, h - h // 4)) if ocr else None
             yc = (y + h / 2) / H
             out.append(dict(kind=kind, x=_rel(x + w / 2, W, sp, yc), y=(y + h) / H, w=_w(w, W, sp, yc),
                             value=None if v is None else (-v if kind == "red" else v), box=(x, y, w, h), fill=round(a / (w * h), 2)))
+    out += wide_red_gates(f, hsv, sp, ocr, out)
+    return out
+
+
+def wide_red_gates(f, hsv, sp, ocr, found):
+    """A pale (translucent) red gate across most of the road (N13 last -443: s ~90, v ~115). It touches the red horde behind
+    it, so it is found as a band of rows that are mostly red, not as a blob."""
+    H, W = f.shape[:2]; m = red_mask(hsv, 70, 90); m[:int(TOP * H)] = 0; m[int(TROOP_Y * H):] = 0
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((5, 9), np.uint8))
+    rows = np.flatnonzero(m.mean(1) / 255 > 0.35); out = []
+    if not len(rows): return out
+    for g in np.split(rows, np.flatnonzero(np.diff(rows) > 2) + 1):
+        y, h = int(g[0]), int(g[-1] - g[0] + 1)
+        if not 0.015 * H <= h <= 0.09 * H: continue
+        cols = np.flatnonzero(m[y:y + h].mean(0) / 255 > 0.5)
+        if len(cols) < 0.3 * W: continue
+        x, w = int(cols[0]), int(cols[-1] - cols[0] + 1)
+        if any(o["kind"] == "red" and abs(o["box"][1] - y) < h and o["box"][0] < x + w and o["box"][0] + o["box"][2] > x for o in found): continue
+        v = read_number(f, (x + w // 8, y + h // 8, w - w // 4, h - h // 4)) if ocr else None
+        yc = (y + h / 2) / H
+        out.append(dict(kind="red", x=_rel(x + w / 2, W, sp, yc), y=(y + h) / H, w=_w(w, W, sp, yc), value=None if v is None else -v,
+                        box=(x, y, w, h), fill=1.0))
     return out
 
 
