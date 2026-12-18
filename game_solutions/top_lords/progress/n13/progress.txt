@@ -119,3 +119,10 @@ x check in road units (half-widths from the road centre; video half-width 0.45, 
   at 5.0 s, ours +0.27 (0.4 s late).
 army gap: middle gate -20 (video) vs -50 (ours) at 16 s with about the same soldier count: the video's arrows hit harder before
   16 s; at 19-23 s the video has ~100, ours ~40 (its "80" barrels break at 18-19 s, ours shrink 80 -> 38 by 23 s).
+edit 22: video keys (no right detour), crossing keys 4.5-5.4 s moved 0.4 s earlier, all x x1.03 (KX 0.735 not 0.713),
+  19.0-28.2 s and the 2nd spike hold 0.04 screen further left (video's road units: under the left barrel stack).
+  27 s "+0.10": the finger was locked at 317 px all 25-28 s; the troop reading drifted right from the right-hand barrel
+  crossbowmen (100/76) entering the army band, not a real move. The hold spot itself was 0.03 right of the video's.
+tries 71-73 (edit 22): 20.6, 17.0, 13.1 s: worse (earlier crossing likely, as with edits 18/19). edit 23: edit 22 without the
+  earlier crossing.
+tries 74-76 (edit 23): 25.3, 23.6, 14.3 s: worse. Both undone; the plain video plan (30-31 s) stays the N13 base. Rotating to N15.
