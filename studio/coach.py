@@ -128,7 +128,7 @@ def stage_info(d: str, stage: int):
     video = json.load(open(mf))["keys"]; c = _data(stage, d)
     draft = moves.apply_pins({"keys": c.get("keys") or video}, c.get("pins", []))["keys"]  # older pin files
     runs = [{"name": r.name, "time": (r / "log.csv").stat().st_mtime, "won": won(r)} for r in runs_of(stage, d)[:40]]
-    return {"keys": draft, "video_keys": video, "stops": c.get("stops", []), "accepted_until": c.get("accepted_until", 0), "steer": bool(c.get("steer")),
+    return {"keys": draft, "video_keys": video, "stops": c.get("stops", []), "accepted_until": c.get("accepted_until", 0),
             "versions": c.get("versions", []), "guide": mf.parent.name.split("_", 1)[1], "runs": runs}
 
 
@@ -189,18 +189,6 @@ def move_accepted(d: str, stage: int, body: Until):
     if c.get("versions"): c["versions"][-1]["until"] = u
     coach_live.write_json(str(coach_file(stage, d)), c)
     return {"ok": True, "accepted_until": u}
-
-
-class Steer(BaseModel):
-    on: bool
-
-
-@router.put("/stage/{d}/{stage}/steer")
-def set_steer(d: str, stage: int, body: Steer):
-    """Brian's "steer onto my line" checkbox (off: pure playback of his path). replay_held.py reads it from the coach file."""
-    c = _data(stage, _diff(d)); c["steer"] = body.on
-    coach_live.write_json(str(coach_file(stage, d)), c)
-    return {"ok": True, "steer": body.on}
 
 
 @router.get("/runs/{name}")

@@ -4,7 +4,7 @@ export type Key = [number, number]  // [t, x] guide clock and units
 export type CoachStage = { stage: number; difficulty: string; won: boolean; moves: boolean; edited: boolean; accepted: number }
 export type Version = { at: string; until: number; run: string; keys: Key[] }
 export type CoachStageInfo = {
-  keys: Key[]; video_keys: Key[]; stops: number[]; accepted_until: number; steer?: boolean; versions: Version[]; guide: string
+  keys: Key[]; video_keys: Key[]; stops: number[]; accepted_until: number; versions: Version[]; guide: string
   runs: { name: string; time: number; won: boolean | null }[]
 }
 export type Row = [number, number | null, number, number, string]  // t, troop x, planned x, divider (screen 0-1), action

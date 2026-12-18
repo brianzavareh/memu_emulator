@@ -482,7 +482,6 @@ export default function CoachView() {
               <label className="inline small" title="Unlock to drag the green accepted line up or down">
                 <input type="checkbox" checked={accLock} onChange={e => { setAccLock(e.target.checked); localStorage.setItem('coach:accLock', e.target.checked ? '1' : '0') }} /> 🔒 lock accepted line
               </label>
-              <label className="small" title="Off: the bot plays your line exactly, nothing else. On: where your line stands still, it also nudges the army onto it a little (never changes your moves or their timing)."><input type="checkbox" checked={!!info?.steer} disabled={!sel} onChange={e => sel && api.coach.setSteer(sel.d, sel.s, e.target.checked).then(() => api.coach.stage(sel.d, sel.s)).then(i => { setInfo(i); notify(i.steer ? 'Steer onto my line: on' : 'Steer onto my line: off (your line only)') }).catch(err => notify(err.message, true))} /> steer onto my line</label>
               <label className="inline small" title="The path the best guide video's army took, frame by frame, with no rules or fitting">
                 <input type="checkbox" checked={showRaw} onChange={e => { setShowRaw(e.target.checked); localStorage.setItem('coach:raw', e.target.checked ? '1' : '0') }} /> video path
               </label>

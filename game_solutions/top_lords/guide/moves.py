@@ -129,21 +129,6 @@ def coach_want(aim, w0, ratio, lim):
     return 400 + (float(np.clip(aim, *lim)) - w0) * 800 / ratio
 
 
-def steer_nudge(bias, path, t, hist, dt, settle=0.6, ahead=0.3, flat=0.004, dead=0.015, big=0.08, k=0.8, lim=0.06):
-    """Optional "steer onto my line" (Brian ticks it on the Coach page; off = pure playback). A small offset that moves
-    the army onto his line where the line has stood still for `settle` s and stays still `ahead` s more: never during or
-    right before his moves, so their timing and shape stay his. hist: [(t, army x)] readings; their 0.3 s median is the
-    army (the middle jumps when soldiers die on one side). Gaps under `dead` are wobble, over `big` a road edge or a
-    block the army can't pass: both left alone. path(t): his line (army x) at battle time t."""
-    ref = path(t)
-    if any(abs(path(s) - ref) > flat for s in np.arange(t - settle, t + ahead + 1e-9, 0.05)): return bias
-    w = [x for tt, x in hist if tt >= t - 0.3]
-    if len(w) < 3: return bias
-    gap = ref - float(np.median(w))
-    if not dead <= abs(gap) <= big: return bias
-    return float(np.clip(bias + k * dt * gap, -lim, lim))
-
-
 def pick_troop(cx, cnt, last, last_n, near=0.25):
     """Which blue blob is the army: cx = blob x (0..1), cnt = its blue pixels. The nearest one to the last army x, but
     never a speck (an arrow: N13 17:47/17:49 a 2-px blob next to the army took the tracker, which then stayed there
