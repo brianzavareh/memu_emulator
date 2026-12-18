@@ -181,7 +181,7 @@ def bosses(f):
     n, _, st, _ = cv2.connectedComponentsWithStats(m); out = []
     for k in range(1, n):
         x, y, w, h, a = st[k]
-        if not (0.09 * W < w < 0.4 * W and 0.006 * H < h < 0.03 * H and w / h > 5 and a > 0.6 * w * h): continue
+        if not (0.09 * W < w < 0.4 * W and 0.006 * H < h < 0.033 * H and w / h > 3.5 and a > 0.6 * w * h): continue  # N14 mid-boss bar merges with its "x8" tag: 0.195 x 0.0297 W/H
         cx = (x + w / 2) / W; half = max(0.09, 0.6 * w / W)
         x0, x1, yb = max(0.0, cx - half), min(1.0, cx + half), min(1.0, (y + h) / H + 0.17)
         body = hsv[y + h:int(yb * H), int(x0 * W):int(x1 * W)]

@@ -40,11 +40,14 @@ class _Worker:
 
 def red_threats(f, army_l, army_r, values=None):
     """Red gates about to reach the army: [(left, right) screen fractions]. values: dict box-centre -> read value."""
-    H, W = f.shape[:2]; out = []
+    H, W = f.shape[:2]; out = []; bars = None
     for s in P.signs(f, ocr=False):
         if s["kind"] != "red": continue
         x, y, w, h = s["box"]; yb = (y + h) / H
         if not GUARD_Y[0] <= yb <= GUARD_Y[1]: continue
+        if bars is None: bars = P.bosses(f)
+        if any(abs((y + h / 2) / H - b["y_bar"]) < 0.04 and b["x0"] < (x + w / 2) / W < b["x1"] for b in bars): continue  # a boss's
+        # red health bar ("1,500 x8"), not a gate: N14 23.5 s dodged it as red-1500 and left the video's lane
         l, r = x / W, (x + w) / W
         if r < army_l or l > army_r: continue
         v = P.read_number(f, (x + w // 8, y + h // 8, w - w // 4, h - h // 4))
