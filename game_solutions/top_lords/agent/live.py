@@ -65,46 +65,33 @@ def boss_threats(f, army_top=0.66):
     return out
 
 
-SPIKE = {"hit": -99.0}
-SPIKE_ALLOW = 0.04  # screen width the army edge may stand on a spike field (about one soldier column, as the guides do)
-SPIKE_GAP = 3.0     # a second field within this many seconds of the first kills: then no overlap at all
-
-
-def spike_threats(f, troop_x, hw, army_top=0.66, now=None, target_x=None):
-    """Spike fields (Brian: touching one field hurts once, the next one right behind it kills). The videos stand on one
-    field when the plan needs it (N13 middle gate: ~3 s on the pad) and stay fully clear of the others. A field is allowed
-    only while the plan's target stands on it and it is the first field of this stretch; every other field at the army's
-    height is a threat with no grazing (N13: our army edge grazed the first pad at 12.6 s, then the second killed)."""
-    now = time.perf_counter() if now is None else now; out = []
-    for x0, x1, y0, y1 in P.spikes(f):
-        if y1 < army_top - 0.06 or y0 > army_top + 0.12: continue  # not at the army's height
-        on = troop_x + hw > x0 + 0.005 and troop_x - hw < x1 - 0.005
-        same = SPIKE.get("y0") is not None and now - SPIKE["hit"] < 0.8 and y0 >= SPIKE["y0"] - 0.03  # the field we got on, scrolled on
-        fresh = now - SPIKE["hit"] > SPIKE_GAP  # no field touched lately: this one would be the first
-        planned = target_x is not None and target_x + hw > x0 and target_x - hw < x1
-        deep = min(troop_x + hw, x1) - max(troop_x - hw, x0) > SPIKE_ALLOW  # more than the army edge on it
-        if on and (same or (fresh and (planned or deep))):
-            SPIKE.update(hit=now, y0=max(SPIKE["y0"], y0) if same and SPIKE.get("y0") is not None else y0)
-            if planned or same: continue
-        elif planned and fresh: continue
-        out.append((x0, x1, "spike"))
-    return out
+def on_spikes(f, troop_x, hw, army_top=0.66):
+    """True while a spike field is under (or about to slide under) the army. Brian: standing on spikes where the guide
+    stands is fine; moving left/right on them kills the soldiers, so the army must keep still until the field passes."""
+    return any(y1 >= army_top - 0.03 and y0 <= 0.9 and troop_x + hw > x0 and troop_x - hw < x1 for x0, x1, y0, y1 in P.spikes(f))
 
 
 def threats(f, army_top=0.66, bosses=True, troop_x=None, hw=0.03, target_x=None):
-    """All lanes to keep out of in this frame: [(left, right, name)] screen fractions (~0.16 s with a gate in view)."""
+    """All lanes to keep out of in this frame: [(left, right, name)] screen fractions (~0.16 s with a gate in view).
+    For guard(th=...): spike fields at army height, plus an 'onspike' marker while the army is on one."""
     th = [(l, r, f"red{v}") for l, r, v in red_threats(f, 0.0, 1.0)]
-    if bosses: th += boss_threats(f, army_top) + (spike_threats(f, troop_x, hw, army_top, target_x=target_x) if troop_x is not None else [])
+    if bosses:
+        th += boss_threats(f, army_top)
+        sp = P.spikes(f); th += [(x0, x1, "spike") for x0, x1, y0, y1 in sp if y1 >= army_top - 0.03 and y0 <= 0.9]
+        if troop_x is not None and any(y1 >= army_top - 0.03 and y0 <= 0.9 and troop_x + hw > x0 and troop_x - hw < x1 for x0, x1, y0, y1 in sp):
+            th.append((-9.0, -9.0, "onspike"))
     return th
 
 
 def guard(f, tgt_world, troop_x, hw, div, lim, margin=0.02, army_top=0.66, bosses=True, th=None):
     """Shift the target (world = screen - div) so the army (now and at the target) stays clear of big red gates,
-    a boss's strike lane, poison pools and spike fields (bosses=False skips all but red gates). Returns (target, note).
-    th: threats() precomputed off the control loop."""
+    a boss's strike lane and poison pools, and freezes it while a spike field is under it (bosses=False: red gates only).
+    Returns (target, note). th: threats() precomputed off the control loop (with the 'onspike' marker)."""
     tx = tgt_world + div; lo, hi = min(troop_x, tx) - hw - margin, max(troop_x, tx) + hw + margin
     if th is None: th = threats(f, army_top, bosses, troop_x, hw)
-    th = [z for z in th if z[1] >= lo and z[0] <= hi]
+    if bosses and any(z[2] == "onspike" for z in th):  # on spikes: freeze, no dodging at all (crossing to dodge a 2nd field
+        return (troop_x - div, "spike-hold ") if abs(tgt_world - (troop_x - div)) > 0.005 else (tgt_world, "")  # kills, Brian)
+    th = [z for z in th if z[1] >= lo and z[0] <= hi and z[2] != "onspike"]  # a field at army height can't be entered sideways
     if not th: return tgt_world, ""
     def clear(c): return all(c + hw + margin <= l or c - hw - margin >= r for l, r, _ in th)
     cands = sorted({l - hw - margin for l, _, _ in th} | {r + hw + margin for _, r, _ in th})

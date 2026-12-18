@@ -234,8 +234,9 @@ while True:
             if REDGUARD:
                 lim = LIM if LIM[1] < 5 else [road_span(f)[0] - lastdiv + 0.06, road_span(f)[1] - lastdiv - 0.06]
                 if not np.isnan(lim[0]):
-                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=[z for z in TH if not SPK or z[2] in ("rider", "poison")])  # on a spike hold only a lethal boss strike moves us
+                    tgt2, note = AG.guard(f, tgt, x, TROOP["hw"], lastdiv, lim, army_top=TROOP["top"], th=list(TH))  # on spikes guard() freezes the army (Brian: a sideways move on spikes kills)
                     if note: tgt = tgt2; act += note
+                    if note.startswith("spike-hold"): SPK = SPK or [0, 0, 0]  # no fixes / kicks while frozen
             AH.append((t, blue_area(f)))
             for w in WAITS:
                 if w[0] in WDONE or t + LEAD + TSHIFT - DELAY[0] < w[0]: continue
