@@ -105,3 +105,25 @@ def test_poison_rider_lane_is_avoided():
     assert "rider" in note and (tgt + 0.475 - 0.06 >= b[0]["x1"] or tgt + 0.475 + 0.06 <= b[0]["x0"])
     f[800:900, 400:500] = (60, 220, 60)  # green poison pool on the right too
     assert any(z[2] == "poison" for z in live.boss_threats(f, 0.66))
+
+
+def test_second_spike_field_kills_first_only_wounds():
+    st = _stage([dict(kind="spike", x=-0.3, w=0.3, arrive=2.0), dict(kind="spike", x=-0.3, w=0.3, arrive=3.0)])
+    one, _ = sim.run(sim.Stage({"objects": [dict(kind="spike", x=-0.3, w=0.3, arrive=2.0)], "wall": None}), [(0.0, -0.3)], n0=20)
+    two, _ = sim.run(st, [(0.0, -0.3)], n0=20)
+    assert one.n > 15 and two.n < 2
+    path, s = plan.plan(st, x0=-0.3, n0=20)
+    assert s.n > 15  # the planner leaves the lane before the second field
+
+
+def test_spike_guard_allows_a_graze_then_nothing():
+    f = np.full((1280, 800, 3), (220, 220, 225), np.uint8); f[:, 140:620] = (90, 70, 60)
+    f[820:960, 140:320] = (55, 70, 88)  # dark brown spike tiles on the left edge (BGR)
+    f[830:950, 150:320:30] = (110, 105, 100); f[830:950:12, 150:320] = (110, 105, 100)  # grey steel cones
+    live.SPIKE["hit"] = -99.0
+    z = live.spike_threats(f, 0.6, 0.08, 0.66, now=100.0)
+    assert len(z) == 1 and abs(z[0][1] - (320 / 800 - live.SPIKE_ALLOW)) < 0.01  # edge may graze it
+    live.spike_threats(f, 0.38, 0.08, 0.66, now=101.0)  # army stood on the field
+    z = live.spike_threats(f, 0.6, 0.08, 0.66, now=102.0)
+    assert abs(z[0][1] - 320 / 800) < 0.01  # within 3 s: the next field must be fully clear
+    live.SPIKE["hit"] = -99.0

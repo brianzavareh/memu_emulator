@@ -10,13 +10,14 @@ Model (every number in PARAMS is a guess that learn.py refits from real tries):
 - Enemy group: hp = enemy_hp each; alive ones that reach the troop kill contact_loss soldiers each;
   fire-throwers hurt from range (fire_dps soldiers/s each while within fire_range_t s).
 - Touching a live barrel kills the soldiers it touches (overlap share of the army).
+- Spike field: the soldiers on it are wounded once (spike_first share lost); a second field within spike_gap s kills them.
 """
 import numpy as np
 
 PARAMS = dict(dps_per=1.0, hero_dps=8.0, range_t=6.5, vmax=2.4, units_per=3.0, red_gain=0.5, blue_gain=0.5,
               enemy_hp=3.0, contact_loss=1.0, fire_dps=0.6, fire_range_t=2.5, wall_half=0.06, edge=0.42,
-              hw0=0.04, hw_k=0.012, red_ok=-5)
-KIND = {"barrel": 0, "red": 1, "blue": 2, "enemy": 3}
+              hw0=0.04, hw_k=0.012, red_ok=-5, spike_first=0.1, spike_gap=3.0)
+KIND = {"barrel": 0, "red": 1, "blue": 2, "enemy": 3, "spike": 4}
 
 
 class Stage:
@@ -31,7 +32,7 @@ class Stage:
         for o in objs:
             if o["kind"] == "barrel": hp.append(float(o.get("hp") or 50))
             elif o["kind"] == "enemy": hp.append(p["enemy_hp"] * (o.get("n") or 1))
-            else: hp.append(1e9)  # gates never break
+            else: hp.append(1e9)  # gates and spikes never break
         self.hp0 = np.array(hp, float)
         self.val0 = np.array([float(o["value"]) if o.get("value") is not None else (-999.0 if o["kind"] == "red" else 0.0) for o in objs])  # unread red = assume deadly
         self.reward = [o.get("reward") for o in objs]
@@ -42,14 +43,14 @@ class Stage:
 
 
 class State:
-    __slots__ = ("t", "x", "n", "heroes", "hp", "val", "done", "pen", "log")
+    __slots__ = ("t", "x", "n", "heroes", "hp", "val", "done", "pen", "log", "spiked")
 
     def __init__(self, st, x0=0.0, n0=1.0):
         self.t, self.x, self.n, self.heroes = 0.0, x0, n0, 0
-        self.hp, self.val = st.hp0.copy(), st.val0.copy(); self.done = np.zeros(len(st), bool); self.pen = 0.0; self.log = []
+        self.hp, self.val = st.hp0.copy(), st.val0.copy(); self.done = np.zeros(len(st), bool); self.pen = 0.0; self.log = []; self.spiked = -99.0
 
     def copy(self):
-        s = State.__new__(State); s.t, s.x, s.n, s.heroes, s.pen = self.t, self.x, self.n, self.heroes, self.pen
+        s = State.__new__(State); s.t, s.x, s.n, s.heroes, s.pen, s.spiked = self.t, self.x, self.n, self.heroes, self.pen, self.spiked
         s.hp, s.val, s.done, s.log = self.hp.copy(), self.val.copy(), self.done.copy(), self.log  # log is shared (planner); sim.run copies
         return s
 
@@ -100,6 +101,10 @@ def step(st, s, target, dt=0.1, log=False):
         elif k == 2:
             s.n += s.val[i]
             if log: s.log.append((round(s.t, 2), "blue", int(i), round(s.val[i])))
+        elif k == 4:  # spikes: the first field only wounds the soldiers on it; a second one soon after kills them
+            share = float(np.clip((hw + st.w[i] / 2 - dx[i]) / (2 * hw), 0, 1))
+            loss = s.n * share * (1.0 if s.t - s.spiked < p["spike_gap"] else p["spike_first"]); s.n -= loss; s.spiked = s.t
+            if log: s.log.append((round(s.t, 2), "spike", int(i), round(loss, 1)))
         elif k == 3:
             alive = max(s.hp[i], 0) / p["enemy_hp"]; s.n -= p["contact_loss"] * alive
             if log and alive > 0: s.log.append((round(s.t, 2), "enemy_hit", int(i), round(alive, 1)))

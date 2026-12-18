@@ -135,6 +135,9 @@ def scene(f, ocr=True):
     hsv = _hsv(f); sp = span(f); s = signs(f, hsv, sp, ocr); b = barrels(f, hsv, sp, ocr)
     e = enemies(f, hsv, sp, skip=[o["box"] for o in s + b])
     wx = road.wall_x(f); H, W = f.shape[:2]
+    for x0, x1, y0, y1 in spikes(f):
+        yc = (y0 + y1) / 2
+        e.append(dict(kind="spike", x=_rel((x0 + x1) / 2 * W, W, sp, yc), y=y1, w=_w((x1 - x0) * W, W, sp, yc)))
     return {"objects": s + b + e, "wall": None if np.isnan(wx) else _rel(wx * W, W, sp, 0.5), "span": sp.at(P_TROOP := TROOP_Y)}
 
 
@@ -171,3 +174,16 @@ def poison(f):
     m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
     n, _, st, _ = cv2.connectedComponentsWithStats(m)
     return [(x / W, (x + w) / W, y / H, (y + h) / H) for x, y, w, h, a in st[1:] if a > 0.004 * H * W]
+
+
+def spikes(f):
+    """Spike fields: dark brown floor tiles with grey cones at the road edges, scrolling down like barrels; often two
+    back to back. [(x0, x1, y0, y1)] screen fractions. (Barrel wood is brighter and more saturated.)"""
+    H, W = f.shape[:2]; m = cv2.inRange(_hsv(f), (12, 50, 55), (22, 115, 115)); m[:int(TOP * H)] = 0; m[int(0.92 * H):] = 0
+    m = cv2.morphologyEx(m, cv2.MORPH_CLOSE, np.ones((max(3, H // 60), max(3, W // 30)), np.uint8))
+    n, _, st, _ = cv2.connectedComponentsWithStats(m); hsv = _hsv(f); out = []
+    for x, y, w, h, a in st[1:]:
+        if a < 0.006 * H * W or w < 0.08 * W or a < 0.4 * w * h: continue
+        cones = cv2.inRange(hsv[y:y + h, x:x + w], (0, 0, 75), (180, 35, 200))  # grey steel cones on the tiles (dark barrel sides have none)
+        if cv2.countNonZero(cones) > 0.05 * w * h: out.append((x / W, (x + w) / W, y / H, (y + h) / H))
+    return out

@@ -77,6 +77,7 @@ def summarize(c, min_seen=2):
             v = [q for q in v if abs(q) < 1000] or v  # 4+ digits = OCR merged the frame edge into the number
             o["value"] = int(np.percentile(v, 25))  # shooting a red gate raises it: early (low) reads are the real value
         else: o["value"] = int(np.median(v))
+    elif c["kind"] == "spike": pass
     else:
         o["n"] = int(np.median([q["n"] for q in ss])); o["fire"] = sum(q["fire"] for q in ss) >= max(2, len(ss) // 3)
     # broken = disappeared clearly above the troop line (shot), passed = it reached the line

@@ -65,12 +65,29 @@ def boss_threats(f, army_top=0.66):
     return out
 
 
+SPIKE = {"hit": -99.0}
+SPIKE_ALLOW = 0.04  # screen width the army edge may stand on a spike field (about one soldier column, as the guides do)
+SPIKE_GAP = 3.0     # a second field within this many seconds of the first kills: then no overlap at all
+
+
+def spike_threats(f, troop_x, hw, army_top=0.66, now=None):
+    """Spike fields at the army's height. The first field may graze the army edge (SPIKE_ALLOW); once the army was on one,
+    the next field (often right behind it) must be fully avoided (Brian: the first hurts once, the second kills)."""
+    now = time.perf_counter() if now is None else now; out = []
+    for x0, x1, y0, y1 in P.spikes(f):
+        if y1 < army_top - 0.06: continue
+        if troop_x + hw > x0 + 0.005 and troop_x - hw < x1 - 0.005: SPIKE["hit"] = now  # the army is on this field now
+        out.append((x0, x1))
+    a = 0.0 if now - SPIKE["hit"] < SPIKE_GAP else SPIKE_ALLOW
+    return [(x0 + a, x1 - a, "spike") for x0, x1 in out if x1 - x0 > 2 * a]
+
+
 def guard(f, tgt_world, troop_x, hw, div, lim, margin=0.02, army_top=0.66, bosses=True):
     """Shift the target (world = screen - div) so the army (now and at the target) stays clear of big red gates,
-    a boss's strike lane and poison pools. Returns (target, note)."""
+    a boss's strike lane, poison pools and spike fields (bosses=False skips all but red gates). Returns (target, note)."""
     tx = tgt_world + div; lo, hi = min(troop_x, tx) - hw - margin, max(troop_x, tx) + hw + margin
     th = [(l, r, f"red{v}") for l, r, v in red_threats(f, lo, hi)]
-    if bosses: th += [z for z in boss_threats(f, army_top) if z[1] >= lo and z[0] <= hi]
+    if bosses: th += [z for z in boss_threats(f, army_top) + spike_threats(f, troop_x, hw, army_top) if z[1] >= lo and z[0] <= hi]
     if not th: return tgt_world, ""
     def clear(c): return all(c + hw + margin <= l or c - hw - margin >= r for l, r, _ in th)
     cands = sorted({l - hw - margin for l, _, _ in th} | {r + hw + margin for _, r, _ in th})
