@@ -21,6 +21,17 @@ type Drag =
   | null
 
 /** Top Lords coach: watch a run with its path, edit the path on the chart, run it, accept it up to a moment. */
+// the army's middle jumps when soldiers die on one side or barrel units join (N13 14-16.5 s: +0.13 with the army in place);
+// a 0.3 s rolling median shows where the army goes, not who just died. Display only.
+function smoothArmy<T extends [number, number, ...any[]]>(a: T[], half = 0.15): T[] {
+  return a.map((r, i) => {
+    const w: number[] = []
+    for (let j = i; j >= 0 && a[j][0] >= r[0] - half; j--) w.push(a[j][1])
+    for (let j = i + 1; j < a.length && a[j][0] <= r[0] + half; j++) w.push(a[j][1])
+    w.sort((p, q) => p - q); const out = [...r] as T; out[1] = w[w.length >> 1]; return out
+  })
+}
+
 export default function CoachView() {
   const { notify } = useStudio()
   const [stages, setStages] = useState<CoachStage[]>([])
@@ -76,7 +87,7 @@ export default function CoachView() {
     const i = info?.runs.findIndex(r => r.name === runName) ?? -1
     if (!sel || !info || i < 0) return
     Promise.all(info.runs.slice(i + 1, i + 3).map(r => api.coach.run(r.name, sel.d, sel.s).catch(() => null)))
-      .then(rs => setGhosts(rs.filter(Boolean).map(r => r!.rows.filter(w => w[1] !== null).map(w => [w[0], w[1] as number]))))
+      .then(rs => setGhosts(rs.filter(Boolean).map(r => r!.rows.filter(w => w[1] !== null).map(w => [w[0], w[1] as number] as [number, number])).map(g => smoothArmy(g))))
   }, [runName, info])
 
   // the path saves itself: Brian never edits a file
@@ -165,7 +176,7 @@ export default function CoachView() {
   // path math (screen fractions 0-1)
   const rt = useMemo(() => rows.map(r => r[0]), [rows])
   const rdiv = useMemo(() => rows.map(r => r[3]), [rows])
-  const act = useMemo(() => rows.filter(r => r[1] !== null) as [number, number, number, number, string][], [rows])
+  const act = useMemo(() => smoothArmy(rows.filter(r => r[1] !== null) as [number, number, number, number, string][]), [rows])
   const live = !!play?.running && play.stage === sel?.s && play.difficulty === sel?.d
   const st = play?.state
   const kx = (live ? st?.kx : run?.kx) ?? 0.72

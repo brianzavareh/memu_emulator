@@ -63,7 +63,7 @@ def runs_of(stage: int, d: str) -> List[Path]:
             c = json.load(open(m)).get("coach") or ""
             if c and not c.endswith(f"coach_{stage}_{d}.json"): continue
         out.append(p)
-    return sorted(out, key=lambda p: -p.stat().st_mtime)
+    return sorted(out, key=lambda p: -(p / "log.csv").stat().st_mtime)  # not the folder: deleting an old video touches it
 
 
 def won(run: Path) -> Optional[bool]:
@@ -127,7 +127,7 @@ def stage_info(d: str, stage: int):
     import moves
     video = json.load(open(mf))["keys"]; c = _data(stage, d)
     draft = moves.apply_pins({"keys": c.get("keys") or video}, c.get("pins", []))["keys"]  # older pin files
-    runs = [{"name": r.name, "time": r.stat().st_mtime, "won": won(r)} for r in runs_of(stage, d)[:40]]
+    runs = [{"name": r.name, "time": (r / "log.csv").stat().st_mtime, "won": won(r)} for r in runs_of(stage, d)[:40]]
     return {"keys": draft, "video_keys": video, "stops": c.get("stops", []), "accepted_until": c.get("accepted_until", 0),
             "versions": c.get("versions", []), "guide": mf.parent.name.split("_", 1)[1], "runs": runs}
 
