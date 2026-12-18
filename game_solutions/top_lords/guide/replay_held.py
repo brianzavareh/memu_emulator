@@ -28,8 +28,9 @@ json.dump({"video": os.path.basename(VID), "t0_video": T0V, "lead": LEAD, "gain"
           open(f"game_solutions/top_lords/timelines/{os.environ.get('TL', 'breakout_36_hard')}.try{N}.json", "w"), indent=0)
 c = BlueStacksController(); c.connect_adb(0); A = c.adb_manager.adb_path
 out = f"screens/lvl36_run{N}"; os.makedirs(out, exist_ok=True); log = open(f"{out}/log.csv", "w")
+LAST_F = [None]  # newest frame: the game video (recorder.py) writes it at a steady 30 fps
 def grab():
-    im = c.take_screenshot_image(0, refresh_display=False); return cv2.cvtColor(np.array(im.convert("RGB")), cv2.COLOR_RGB2BGR)
+    im = c.take_screenshot_image(0, refresh_display=False); LAST_F[0] = cv2.cvtColor(np.array(im.convert("RGB")), cv2.COLOR_RGB2BGR); return LAST_F[0]
 LASTX = [0.497]
 TROOP = {"hw": 0.03, "top": 0.66}
 def troop(f):
@@ -106,6 +107,8 @@ START = os.environ.get("STARTTAP")  # "x,y": start from the stage map node inste
 while not START and not try_again_shown(grab()):
     if time.perf_counter() - w0 > float(os.environ.get("TRYWAIT", "15")): print("Try Again button not on screen"); os._exit(1)  # Coach: waits for a battle in progress to end
     time.sleep(0.2)
+from recorder import Recorder
+REC = Recorder(f"{out}/game.mp4", LAST_F).begin()  # from the tap to the result screen
 c.tap(0, *(map(int, START.split(","))) if START else (270, 1100)); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:
     f = grab(); sp = splash(f); seen |= sp
@@ -337,6 +340,9 @@ while True:
     if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
     time.sleep(0.02)
 mk("touch up")
-json.dump({"kx": KX, "xoff": XOFF, "moves": MOVES, "pins": len(PINS), "coach": os.environ.get("COACH")}, open(f"{out}/meta.json", "w"))
 if AGENT and MOVES: LIVE.close(out)
-time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); print("done"); os._exit(0)
+time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); time.sleep(1.5)  # the video shows the result screen too
+nf = REC.end()  # video time v is battle time v + video_t0; the guide clock is battle time + lead (Coach chart)
+json.dump({"kx": KX, "xoff": XOFF, "moves": MOVES, "pins": len(PINS), "coach": os.environ.get("COACH"), "tl": os.environ.get("TL"),
+           "video_t0": round(REC.start - t0, 3) if nf else None, "video_frames": nf, "lead": LEAD + TSHIFT}, open(f"{out}/meta.json", "w"))
+print("done"); os._exit(0)

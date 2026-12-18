@@ -8,7 +8,7 @@ export type CoachStageInfo = {
   runs: { name: string; time: number; won: boolean | null }[]
 }
 export type Row = [number, number | null, number, number, string]  // t, troop x, planned x, divider (screen 0-1), action
-export type CoachRun = { rows: Row[]; kx: number; frames: number[]; won: boolean | null; end: boolean }
+export type CoachRun = { rows: Row[]; kx: number; frames: number[]; won: boolean | null; end: boolean; video?: boolean; video_t0?: number | null }  // game.mp4: video time + video_t0 = battle t
 export type CoachState = { run?: string; start?: number; t?: number; g?: number; troop?: number | null; div?: number; kx?: number }
 export type CoachPlay = { running: boolean; stage: number; difficulty: string; run: string | null; frame: string | null; state: CoachState; log: string[] }
 

@@ -30,7 +30,7 @@ import coach_live  # noqa: E402
 
 router = APIRouter(prefix="/api/coach")
 RUN = re.compile(r"^lvl36_run\d+$")
-FILE = re.compile(r"^(t\d+\.\d\.jpg|end\.jpg)$")
+FILE = re.compile(r"^(t\d+\.\d\.jpg|end\.jpg|game\.mp4)$")
 DIFFS = ("hard", "nightmare")
 _won = {}
 
@@ -197,7 +197,9 @@ def run_info(name: str, stage: int, d: str):
     if kx is None:
         mf = moves_file(stage, _diff(d)); kx = fit_kx(rows, json.load(open(mf))["keys"]) if mf else 0.72
     frames = sorted(float(p.name[1:-4]) for p in r.glob("t*.jpg"))
-    return {"rows": rows, "kx": kx, "frames": frames, "won": won(r), "end": (r / "end.jpg").is_file()}
+    mj = json.load(open(m)) if m.is_file() else {}  # game.mp4: video time v = battle time v + video_t0 (replay_held.py)
+    video = (r / "game.mp4").is_file() and mj.get("video_t0") is not None
+    return {"rows": rows, "kx": kx, "frames": frames, "won": won(r), "end": (r / "end.jpg").is_file(), "video": video, "video_t0": mj.get("video_t0") if video else None}
 
 
 @router.get("/runs/{name}/{file}")

@@ -234,3 +234,9 @@ polyline { fill: none; stroke-width: 2.5; }
 .acc-grab { stroke: transparent; stroke-width: 16; cursor: ns-resize; }
 .accepted.movable > line:not(.acc-grab) { stroke-dasharray: 8 4; }
 .accepted.dragging rect { fill: #22c55e26; }
+.coach-frame video { position: absolute; inset: 0; object-fit: fill; background: #000; }
+.coach-frame .trail { fill: none; stroke-width: 3; opacity: .8; stroke-linecap: round; }
+.coach-frame .trail.m-rawv, .coach-frame .m-rawv line { stroke: #c084fc; stroke-dasharray: 5 4; }
+.coach-frame .m-rawv circle { fill: none; stroke: #c084fc; stroke-width: 2; }
+.coach-frame .m-rawv text { fill: #c084fc; }
+.trail.m-plan { stroke: #4f8cff; } .trail.m-actual { stroke: #ff8a3d; } .trail.m-played { stroke: #9aa3b5; stroke-width: 2; stroke-dasharray: 2 3; }

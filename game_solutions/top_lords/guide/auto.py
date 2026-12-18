@@ -302,6 +302,9 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
             shutil.copy(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), dst.replace(".json", ".win_log.csv"))
             shutil.copy(plan_csv, dst.replace(".json", ".guide.csv"))
             if meta.get("moves"): shutil.copy(meta["moves"], dst.replace(".json", ".moves.json"))
+            if os.environ.get("CLEANUP", "1") == "1":  # stage passed: drop its other runs, tries and guide downloads (cleanup.py)
+                try: import cleanup; cleanup.after_win(stage, difficulty)
+                except Exception as e: print("cleanup failed:", e, flush=True)
             return k
     return None
 

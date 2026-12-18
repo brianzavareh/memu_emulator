@@ -103,16 +103,41 @@ export default function CoachView() {
   const rows = run?.rows ?? []
   const lastT = rows.length ? rows[rows.length - 1][0] : 0
   const dur = Math.max(lastT, keys.length ? keys[keys.length - 1][0] : 0, 1)
+  const vref = useRef<HTMLVideoElement>(null)
+  const [until, setUntil] = useState<number | null>(null)  // "play accepted part": stop here
+  const vt0 = run?.video ? run.video_t0 ?? 0 : null         // the run's game video: video time + vt0 = battle t
+  const end = Math.min(until ?? Infinity, vt0 !== null ? Infinity : lastT)
   useEffect(() => {
-    if (!playing) return
+    const v = vref.current
+    if (!playing) { v?.pause(); setUntil(null); return }
     let last = performance.now(), h = 0
+    if (v && vt0 !== null) {  // the video is the clock: chart and overlay follow its frames
+      v.playbackRate = speed; v.play().catch(() => setPlaying(false))
+      const step = () => {
+        const n = v.currentTime + vt0
+        if (n >= end || v.ended) { v.pause(); setPlaying(false); setT(Math.min(n, end)); return }
+        setT(n); h = requestAnimationFrame(step)
+      }
+      h = requestAnimationFrame(step)
+      return () => cancelAnimationFrame(h)
+    }
     const step = (now: number) => {
-      setT(v => { const n = v + (now - last) / 1000 * speed; if (n >= lastT) { setPlaying(false); return lastT } return n })
+      setT(x => { const n = x + (now - last) / 1000 * speed; if (n >= end) { setPlaying(false); return end } return n })
       last = now; h = requestAnimationFrame(step)
     }
     h = requestAnimationFrame(step)
     return () => cancelAnimationFrame(h)
-  }, [playing, speed, lastT])
+  }, [playing, speed, end, vt0])
+  useEffect(() => {  // scrubbing, clicks on the chart, ← →: the video jumps to that moment
+    const v = vref.current
+    if (!v || vt0 === null || playing) return
+    const want = Math.max(0, t - vt0)
+    if (Math.abs(v.currentTime - want) > 0.02) v.currentTime = want
+  }, [t, vt0, playing])
+  const playAccepted = () => {
+    if (vref.current && vt0 !== null) vref.current.currentTime = Math.max(0, -vt0)  // battle start
+    setT(0); setUntil(Math.max(accepted, 0.5)); setPlaying(true)
+  }
   useEffect(() => {  // keep the current moment on the chart
     setView(v => t >= v.a && t <= v.b ? v : { ...v, a: t - (v.b - v.a) * 0.25, b: t + (v.b - v.a) * 0.75 })
   }, [t])
@@ -287,6 +312,15 @@ export default function CoachView() {
     <g className={cls}><line x1={x * W} x2={x * W} y1={ARMY_Y * H - 34} y2={ARMY_Y * H + 34} /><circle cx={x * W} cy={ARMY_Y * H} r={9} />
       <text x={x * W + 12} y={ARMY_Y * H + 50 + row * 14}>{label}</text></g>
   )
+  const rawX = raw.length ? (tt: number) => toScreen(interp(tt, raw.map(p => p[0]), raw.map(p => p[1])), tt) : null
+  // a path on the game screen: the road comes down toward the army, so the next moments are above it, the past below
+  const pathOnFrame = (f: (tt: number) => number, cls: string, from: number, to: number) => {
+    const p: string[] = []
+    for (let dt = from; dt <= to + 1e-6; dt += 0.05) {
+      const x = f(t + dt); if (!Number.isNaN(x) && t + dt >= 0) p.push(`${(x * W).toFixed(1)},${(ARMY_Y * H - dt * 150).toFixed(1)}`)
+    }
+    return <polyline className={`trail ${cls}`} points={p.join(' ')} />
+  }
   const sp = selPt !== null && selPt < keys.length ? selPt : null
 
   return (
@@ -344,12 +378,19 @@ export default function CoachView() {
       <section className="main coach-main">
         <div className="coach-panels">
           <div className="coach-frame" style={{ width: W, height: H }}>
-            {img ? <img src={img} width={W} height={H} draggable={false} /> : <div className="empty">{sel ? 'No recording' : 'Pick a stage'}</div>}
+            {!live && runName && vt0 !== null
+              ? <video ref={vref} src={api.coach.fileUrl(runName, 'game.mp4')} width={W} height={H} muted playsInline preload="auto" />
+              : img ? <img src={img} width={W} height={H} draggable={false} /> : <div className="empty">{sel ? 'No recording' : 'Pick a stage'}</div>}
             <svg width={W} height={H} onPointerDown={onFrameDown} onPointerMove={onFrameMove} onPointerUp={() => setDrag(null)}>
               {live ? <>
                 {st?.troop != null && marker(st.troop, 'm-actual', 'army', 1)}
                 {marker(planX(t), 'm-plan', 'your path')}
               </> : run && <>
+                {pathOnFrame(planX, 'm-plan', -0.6, 1.6)}
+                {showRaw && rawX && pathOnFrame(rawX, 'm-rawv', -0.6, 1.6)}
+                {t <= lastT && pathOnFrame(playedX, 'm-played', -0.6, 0)}
+                {t <= lastT && actualX(t) !== null && pathOnFrame(tt => actualX(tt) ?? NaN, 'm-actual', -0.8, 0)}
+                {showRaw && rawX && marker(rawX(t), 'm-rawv', 'video', 3)}
                 {t <= lastT && marker(playedX(t), 'm-played', 'bot aimed', 2)}
                 {t <= lastT && actualX(t) !== null && marker(actualX(t)!, 'm-actual', 'army', 1)}
                 {marker(planX(t), 'm-plan', 'your path')}
@@ -413,7 +454,9 @@ export default function CoachView() {
 
         <div className="coach-scrub">
           <button onClick={() => setPlaying(p => !p)} disabled={!run || live}>{playing ? '❚❚' : '▶'}</button>
-          <input type="range" min={0} max={Math.max(lastT, 1)} step={0.01} value={t} disabled={live} onChange={e => { setPlaying(false); setT(Number(e.target.value)) }} className="grow" />
+          <button disabled={!run || live || accepted <= 0} onClick={playAccepted} title="Plays the run from the start up to the accepted line">▶ accepted part</button>
+          <input type="range" min={0} max={Math.max(lastT, 1)} step={0.01} value={t} disabled={live} onPointerDown={() => setPlaying(false)} onChange={e => { setPlaying(false); setT(Number(e.target.value)) }} className="grow"
+            style={{ background: `linear-gradient(to right, #22c55e55 ${Math.min(100, accepted / Math.max(lastT, 1) * 100)}%, transparent 0)` }} />
           <span className="time">{fmt(t)} / {fmt(lastT)}</span>
           <select value={speed} onChange={e => setSpeed(Number(e.target.value))}>
             {[0.1, 0.25, 0.5, 1].map(s => <option key={s} value={s}>{s}×</option>)}
