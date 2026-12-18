@@ -16,3 +16,12 @@ tries 16-18 (LEAD 0.3): 33.3, 33.3, 31.8 s (same as LEAD 0.1). lead03_*.jpg = vi
   can't follow 0.3 s zigzags, so it never stands under the right barrels as long as the video does.
 edit 2: hold the video's right peak (0.29 guide) 5.0-6.3 s instead of its 0.3 s zigzag.
 tries 19-21 (edit 2, LEAD 0.3): 37.6, 33.3, 12.5 s (12.5: army ran into unbroken barrels at 9-11 s). Edit 2 kept. Rotating to N14.
+hero barrels (hero_barrels_2-11s.jpg, 3-7s.jpg, video vs try 19): left "14" barrel heroes at 3.0 s in both; the gold crossbow
+  from the left "6" barrel: video 5.0 s, ours 5.5 s; right heroes 6.0 s both. At 9-11 s the video's army is ~13 vs our ~8, gate
+  -139 -> -78 in 1 s (ours -189 -> -182). edit 3: edit 2 with the move right (4.3-5.0 s) 0.4 s later, to break the crossbow
+  barrel before leaving the left column.
+tries 22-27 (edit 3): 31.5, 32.3, 26.1, 22.5, 26.1, 28.7 s: worse; back to edit 2. edit 4: edit 2 + 0.04 right 0.5-4.3 s (crossbow spread on the '6' barrel).
+tries 28-33 (edit 4): 30.9, 33.4, 34.0, 32.1, 33.2, 32.6 s (same as edit 2).
+overview_edit4.jpg: the video's army walks through the 9-13 s gate once it is blue (ring of +1s at 13 s) and has ~60 soldiers
+  at 17 s (ours ~30). barrels_6-10s.jpg: our arrows are still on the centre barrels in front of that gate at 9-10 s ("80",
+  "14"); the video broke them by 9.5 s and the gate is -139 at 10 s, -78 at 11 s. We are ~0.7 s behind on the centre column.

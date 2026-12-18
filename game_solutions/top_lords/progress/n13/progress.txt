@@ -126,3 +126,7 @@ edit 22: video keys (no right detour), crossing keys 4.5-5.4 s moved 0.4 s earli
 tries 71-73 (edit 22): 20.6, 17.0, 13.1 s: worse (earlier crossing likely, as with edits 18/19). edit 23: edit 22 without the
   earlier crossing.
 tries 74-76 (edit 23): 25.3, 23.6, 14.3 s: worse. Both undone; the plain video plan (30-31 s) stays the N13 base. Rotating to N15.
+hero barrels (hero_barrels_4-9s.jpg, try 26/01 31.6 s): right '2' barrel hero 5.0 s both; left crossbow '1' barrel 7.0 s both; 2nd left gold-crossbow barrel: video 8.0 s, ours still '1' at 8.0 s. Our 4.3 s move left (video jump at 4.53 s) starts at 4.79 s: target late ~0.3 s. Try LEAD 0.35 + OPENLEAD 0.5.
+tries 77-82 (LEAD 0.35, OPENLEAD 0.5): 14.2, 29.6, 12.8, 14.0, 14.2, 14.1 s: worse (spike pads at 13-14 s). Next: OPENLEAD 0.5 only.
+tries 83-88 (OPENLEAD 0.5): 27.6, 30.6, 29.6, 30.1, 31.1, 30.0 s (same as base). edit 24: video keys with the 4.32-5.63 s move left 0.3 s earlier (our target was 0.3 s late there).
+tries 89-94 (edit 24): 14.4, 19.1, 21.5, 15.9, 14.4, 14.3 s: worse; removed (plain video plan again).
