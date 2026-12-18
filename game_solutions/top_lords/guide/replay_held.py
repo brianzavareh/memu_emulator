@@ -50,8 +50,8 @@ from road import road_center, road_span, wall_x
 from vworld import divider_x
 def divider(f):
     if ROADC: c0 = road_center(f); return None if np.isnan(c0) else c0
-    a, b = divider_x(f), wall_x(f)  # the same rule as the guide track (auto.wall_track): both detectors agree, else no read
-    return None if np.isnan(a) or np.isnan(b) or abs(a - b) >= 0.02 else (a + b) / 2
+    w = wall_x(f)  # the same detector as the guide track (auto.wall_track)
+    return None if np.isnan(w) else w
 
 import socket
 subprocess.run([A, "-s", "127.0.0.1:21503", "forward", "tcp:1080", "tcp:1080"], stdin=subprocess.DEVNULL)
@@ -109,8 +109,7 @@ while True:
     if time.perf_counter() - tap_t > (6 if not seen else 20): print("splash not seen" if not seen else "splash never ended"); os._exit(1)
     time.sleep(0.01)
 t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
-from road import wall_x, half_road
-KX_HALF = 1.22  # the width ratio is read at the wall's depth (y ~0.5), the troop moves at ~0.75: L36 0.716 / L47 0.723 vs KX 0.72 that won them
+from road import wall_x, half_at
 LIM = [-9.0, 9.0]  # reachable troop world x on this screen: targets beyond it only wind the closed loop up (N8: guide hugs the wall)
 def calibrate():  # off the start path (it cost ~0.1 s before the first move): wall check + road-width scale
     global wv, KX
@@ -126,14 +125,14 @@ def calibrate():  # off the start path (it cost ~0.1 s before the first move): w
             time.sleep(0.1)
         print(f"reachable world x {LIM[0]:.2f}..{LIM[1]:.2f}")
         print(f"KX {KX:.3f}")
-    elif os.environ.get("GUIDE_HALF"):  # wall stage: scale by the wall-to-edge width (each recording has its own zoom)
-        h_ = []
-        for _ in range(9): h_.append(half_road(grab())); time.sleep(0.1)
-        h_ = [x for x in h_ if not np.isnan(x)]
-        if h_:
-            k_ = KX_HALF * float(np.median(h_)) / float(os.environ["GUIDE_HALF"])
-            if 0.4 < k_ < 1.6: wv = wv * k_ / KX; KX = k_
-        print(f"KX {KX:.3f} (wall stage, {len(h_)} reads)")
+    elif os.environ.get("GUIDE_HALF"):  # wall stage: scale by the wall-to-edge widths at the troop depth, side by side
+        g_ = [float(v) for v in os.environ["GUIDE_HALF"].split(",")]; h_ = {"L": [], "R": []}
+        for _ in range(9):
+            for k, v in half_at(grab()).items(): h_[k].append(v)
+            time.sleep(0.1)
+        ks = [np.median(h_[k]) / g for k, g in zip("LR", g_) if h_[k] and g > 0]
+        if ks and 0.4 < np.median(ks) < 1.2: k_ = float(np.median(ks)); wv = wv * k_ / KX; KX = k_  # L36 0.70/0.74, N12 0.75/0.74
+        print(f"KX {KX:.3f} (wall stage, sides {[round(float(k), 3) for k in ks]})")
 OPENLEAD = float(os.environ.get("OPENLEAD", "0"))  # extra lead in the first 1.5 s: the guide is often already moving when the card ends
 MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's moves exactly, no rule layers
 if MOVES:

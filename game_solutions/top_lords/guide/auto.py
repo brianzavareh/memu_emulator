@@ -15,7 +15,7 @@ GAME = os.path.dirname(HERE)
 VIDEOS = os.path.abspath(os.path.join(ROOT, "..", "videos"))  # downloads stay out of git
 sys.path.insert(0, HERE)
 from vworld import divider_x  # noqa: E402
-from road import road_center, road_span, wall_x, half_road  # noqa: E402
+from road import road_center, road_span, wall_x, half_at  # noqa: E402
 
 KX = 0.72  # guide-video world units -> MEmu world units (road walls 0.152-0.874 video vs 0.25-0.76 MEmu)
 
@@ -134,13 +134,12 @@ def hud_red(f):
     m = cv2.inRange(c, (0, 120, 120), (8, 255, 255)) | cv2.inRange(c, (172, 120, 120), (180, 255, 255)); return cv2.countNonZero(m) / m.size
 
 
-def wall_track(t, div, wall):
+def wall_track(t, wall):
     """Wall x per frame on wall stages. The camera pans with the troop, so the wall really moves (N12: 0.49 <-> 0.68 in
-    ~0.6 s; the old mode filter took that for misreads and froze a stale wall, world x off by 0.19). Keep reads where the
-    two detectors agree (white bits of units fool one of them), then interpolate the gaps in time."""
-    ok = np.abs(div - wall) < 0.02
-    if not ok.any(): return div
-    return np.interp(t, t[ok], ((div + wall) / 2)[ok])
+    ~0.6 s; the old mode filter took that for misreads and froze a stale wall, world x off by 0.19). wall_x needs road on
+    both sides of a narrow strip (divider_x also took the road-edge snow, live 0.81); gaps are interpolated in time."""
+    ok = ~np.isnan(wall)
+    return np.interp(t, t[ok], wall[ok]) if ok.any() else wall
 
 
 def battle_span(t, run, min_len=3.0):
@@ -162,12 +161,12 @@ def track(video, step=0.1):
     crop = game_crop(video); rows = []; last = np.nan
     for t, f in frames(video, step, crop):
         x = troop_group(f, last); last = x if not np.isnan(x) else last
-        a, b = road_span(f); rows.append((t, x, divider_x(f) or np.nan, hud_red(f), (a + b) / 2, b - a, wall_x(f), half_road(f)))
+        a, b = road_span(f); rows.append((t, x, divider_x(f) or np.nan, hud_red(f), (a + b) / 2, b - a, wall_x(f), *(half_at(f).get(k, np.nan) for k in "LR")))
     r = np.array(rows, float); bat = r[:, 3] > 0.01
     roadc = np.mean(~np.isnan(r[bat, 6])) < 0.25  # no white middle wall on this stage (L46): road centre between the snow edges
     if roadc: r[:, 2] = r[:, 4]  # (L47: wall seen in 51% of frames, the end-phase army covers it)
-    else: r[:, 2] = wall_track(r[:, 0], r[:, 2], r[:, 6])
-    roadw = float(np.nanmedian(r[bat, 5])); halfw = None if roadc else float(np.nanmedian(r[bat, 7]))  # wall stages: wall-to-edge width
+    else: r[:, 2] = wall_track(r[:, 0], r[:, 6])
+    roadw = float(np.nanmedian(r[bat, 5])); halfw = None if roadc else [float(np.nanmedian(r[bat, 7])), float(np.nanmedian(r[bat, 8]))]  # wall stages: wall-to-edge width per side at the troop depth
     nw = max(1, int(round(0.5 / np.median(np.diff(r[:, 0])))))
     run = np.convolve(r[:, 3] > 0.01, np.ones(nw), "same") >= nw  # 0.5 s of battle HUD in a row
     t0, end = battle_span(r[:, 0], run)
@@ -242,7 +241,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     if start != "tryagain": env["STARTTAP"] = start
     env.update(WALLGUIDE="1", DODGEGUIDE="1", CLAMP="1", CARDPRESS=os.environ.get("CARDPRESS", "0"), OPENLEAD=os.environ.get("OPENLEAD", "0.15"))  # a finger pressed during the card is never honoured (tested N8: troop frozen); first move on the guide's time  # follow the guide's side of the wall, no dodge from boxes the guide breaks, stay in its range
     if not meta.get("roadc"): env["DIVLOCK"] = "1"
-    if meta.get("halfw") and not meta.get("roadc"): env["GUIDE_HALF"] = f"{meta['halfw']:.4f}"
+    if isinstance(meta.get("halfw"), list) and not meta.get("roadc"): env["GUIDE_HALF"] = ",".join(f"{h:.4f}" for h in meta["halfw"])
     if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
     if meta.get("moves"): env["MOVES"] = meta["moves"]  # exact guide moves (moves.py): replaces the rule layers
     env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]

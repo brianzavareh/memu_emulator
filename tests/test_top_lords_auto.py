@@ -114,14 +114,16 @@ def test_wall_follows_camera_pan_and_ignores_white_prop():
     f[:, 236:252] = 235; f[300:322, 100:116] = 235  # one middle wall at 0.61, a small white prop at 0.27 in the upper band
     assert abs(wall_x(f) - 0.61) < 0.01 and abs(divider_x(f) - 0.61) < 0.02
     t = np.arange(0, 3, 0.1); true = np.where(t < 1, 0.49, np.minimum(0.68, 0.49 + (t - 1) * 0.3))  # N12: camera pans 0.49 -> 0.68
-    div = true.copy(); div[5] = 0.87; wall = true.copy(); wall[12] = np.nan  # one misread, one hidden frame
-    w = auto.wall_track(t, div, wall)
+    wall = true.copy(); wall[12] = np.nan  # one hidden frame
+    w = auto.wall_track(t, wall)
     assert np.abs(w - true).max() < 0.02  # the old mode filter froze 0.68 or 0.49 for half the battle
 
 
-def test_half_road_wall_to_edge():
+def test_half_at_extrapolates_per_side():
     import numpy as np
-    from road import half_road
-    f = np.full((640, 400, 3), 110, np.uint8); f[:, :60] = 235; f[:, 236:252] = 235  # left snow edge at 0.15, wall 0.59-0.63, right edge off screen
-    assert abs(half_road(f) - (236 - 60) / 400) < 0.01  # only the side whose snow edge is on screen counts
-    f[:, 380:] = 235; assert abs(half_road(f) - np.median([(236 - 60) / 400, (380 - 252) / 400])) < 0.01
+    from road import half_at
+    f = np.full((640, 400, 3), 110, np.uint8)
+    for y in range(640):  # straight road edges widening downwards, wall off-centre (N12 style), right edge off screen below
+        l, w = int(80 - 0.1 * y), int(220 + 0.05 * y); f[y, :max(l, 0)] = 235; f[y, w:w + 14] = 235; f[y, min(int(330 + 0.1 * y), 400):] = 235
+    h = half_at(f, 0.73); y = 0.73 * 640
+    assert abs(h["L"] - (220 + 0.05 * y - 80 + 0.1 * y) / 400) < 0.02 and abs(h["R"] - (330 + 0.1 * y - 234 - 0.05 * y) / 400) < 0.02
