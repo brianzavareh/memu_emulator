@@ -46,3 +46,12 @@ army size vs video (blue area ratio, ~0.65 = same army on our screen): equal to 
   falling from 15 s; at 18-19 s the video's army grows x5 through the middle gate, ours doesn't. early_barrels_video_vs_ours.jpg:
   the video breaks the left barrel by ~6 s, ours by ~7.5 s with the same army at the same x; in the video the barrel crossbowmen
   glow gold. Our arrows do less damage (upgrades / version?), so time-matched moves leave barrels unbroken.
+gold glow (Brian: stronger arrows, bigger explosion): already on every barrel crossbowman in the video's FIRST battle frame
+  (raw 3.2 s, right after the map tap and the splash); nothing in the battle gives it (no pickup, hero or gate before it).
+  Ours never has it. gold_glow_start_video_vs_ours.jpg. So it can't be earned by moves in this stage.
+game FPS (n13 try 1500, 9-14 s): 63 captures/s, 49 distinct frames/s (capture-limited): the game runs at ~50-60 fps, not low.
+first barrels, label reads every 0.2 s (video vs our best run 131201):
+  right "3/4" barrel row 1: video already 3 at 3.0 s, broken ~4.5 s; ours 4 at 3.1, 3 at 3.5, broken ~5.1 s (same ~2.6 hits/s, starts ~0.45 s later)
+  left "5" barrel: video first hit ~5.7 s, 5->1 in ~0.6 s, broken ~6.9 s; ours first hit 5.4 s, 5->1 in ~1.0 s, broken ~7.1 s
+  right "4" barrel row 2: video gone ~8.1 s; ours never hit (4 until it passed at ~10 s): our army held at x -0.24 (road-edge clip)
+    while the video went to -0.38 and turned right at 8.0 s.
