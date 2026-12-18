@@ -114,8 +114,9 @@ REC = DeviceRecorder(A, "127.0.0.1:21503", f"{out}/game.mp4").begin()  # the gam
 if not REC.proc: REC = Recorder(f"{out}/game.mp4", LAST_F).begin()  # no screenrecord: the grabbed frames at 30 fps
 c.tap(0, *(map(int, START.split(","))) if START else (270, 1100)); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:
-    f = grab(); sp = splash(f); seen |= sp
+    ga = time.perf_counter(); f = grab(); sp = splash(f); seen |= sp
     if seen and not sp: break
+    if sp: last_sp = ga
     if SKIPTAP and sp and not skipped: mk("tap 400 640"); skipped = True; print(f"tapped the card at {time.perf_counter() - tap_t:.2f}s")
     if CARDPRESS and sp:  # the guide is already moving when the card ends: press and drag during the card
         if not pressed and time.perf_counter() - tap_t > 0.3: mk("touch down 400 920"); pressed = True; fx = 400.0
@@ -123,7 +124,8 @@ while True:
     if time.perf_counter() - tap_t > (6 if not seen else 20) or os.path.exists(os.path.join("screens", "coach_stop")):
         print("splash not seen" if not seen else "splash never ended"); REC.end(); os._exit(1)
     time.sleep(0.01)
-t0 = time.perf_counter(); print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap")
+t0 = (last_sp + ga) / 2  # the card ended between the last card frame and this one (a grab takes ~33 ms): the middle halves the error
+print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap, +-{(ga - last_sp) / 2 * 1000:.0f} ms")
 from road import wall_x, half_at
 LIM = [-9.0, 9.0]  # reachable troop world x on this screen: targets beyond it only wind the closed loop up (N8: guide hugs the wall)
 def calibrate():  # off the start path (it cost ~0.1 s before the first move): wall check + road-width scale
@@ -156,7 +158,9 @@ if MOVES:
     MP_ = json.load(open(MOVES))
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
-    COACHED = bool(CD.get("keys"))  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
+    COACHED = bool(CD.get("keys"))
+    CLEAD = float(CD.get("lead", 0.18))  # s the finger goes ahead of Brian's line: the game's reaction (the army starts 0.12-0.20 s
+    # after the finger, median 0.17, + ~0.017 for the start-detection midpoint). Fixed, the same every try; "lead" in the coach file  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
     _kt, _kx = np.array(MP_["keys"]).T
@@ -203,6 +207,7 @@ def streamer():  # 60 Hz finger: at most STEP px per frame; re-grip at the scree
     while True:
         nxt += 1 / 60; time.sleep(max(0, nxt - time.perf_counter()))
         if VF["hold"]: continue
+        if VF.get("fn"): VF["want"] = VF["fn"](time.perf_counter())  # coached: the finger from Brian's line at every 60 Hz tick, not every ~65 ms loop step
         d = float(np.clip(VF["want"] - VF["cur"], -STEP, STEP))
         if abs(d) < 1: continue
         with MKL:
@@ -248,7 +253,7 @@ while True:
     if t > 63: break
     if os.path.exists(STOPF): print(f"stopped from the Coach page at {t:.1f}s"); break
     f = grab(); x, n = troop(f); dv = divider(f); act = ""
-    tgt = target(t + LEAD) if MOVES and COACHED else target(t + LEAD + (OPENLEAD if t < 1.5 else 0))  # coached: Brian's blue line is the finger, at the same moment (no lead)
+    tgt = target(t + LEAD + CLEAD) if MOVES and COACHED else target(t + LEAD + (OPENLEAD if t < 1.5 else 0))  # coached: the finger, ahead of Brian's line (where the army should be) by the game's reaction
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
     if CO and t - CO[0] >= 0.03:  # Coach page live pointer: battle clock (wall time of its start) and the army x, read-only
@@ -256,7 +261,8 @@ while True:
     if MOVES and COACHED:  # Brian: his path only. The finger is set by the path and the clock alone; the army reading is only logged
         missing = 0 if x is not None else missing + 1
         if missing > 40: print(f"troop gone at {t:.1f}s"); break
-        want = mv.coach_want(tgt, W0, RATIO, LIM); VF["hold"] = False; VF["want"] = want
+        if not VF.get("fn"): VF["fn"] = lambda now: mv.coach_want(target(now - t0 + LEAD + CLEAD), W0, RATIO, LIM)  # W0 read at each call
+        VF["hold"] = False; want = VF["want"]
         log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{float(np.clip(tgt, *LIM)):.3f},{'' if dv is None else round(dv, 3)},0.000,{want:.0f},{blue_area(f):.5f}\n"); log.flush()
         if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
         time.sleep(0.02); continue
@@ -357,6 +363,7 @@ while True:
     log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{tgt:.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{act}\n"); log.flush()
     if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
     time.sleep(0.02)
+VF["fn"] = None; VF["hold"] = True  # the streamer stops before the finger lifts
 mk("touch up")
 if AGENT and MOVES: LIVE.close(out)
 time.sleep(2); cv2.imwrite(f"{out}/end.jpg", grab()); time.sleep(1.5)  # the video shows the result screen too
