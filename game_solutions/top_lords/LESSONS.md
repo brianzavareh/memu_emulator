@@ -22,11 +22,12 @@ What every win so far (Hard 36/46/47/48, Nightmare 2/7/8) had in common, as rule
      front rows (our N12 run died at 31.5 s that way; tell: sword raised ~0.2 s before). Kill it before contact or keep out of its column when it arrives.
    - **Barbarian with mace / spiked beast** (Nightmare 14, "840 x5", "4,000 x3"): area hits on the army (red burst); not yet studied.
    The guard (`BOSSGUARD=1`, on by default) keeps the army out of a close boss's lane and off poison pools.
-10. **Spike fields** (dark brown floor tiles with grey cones at a road edge, N14/N15; often **two back to back**): the soldiers standing on
-    the first one lose health once; stepping onto the next one soon after kills them (Brian). Guides only graze a field with the army's
-    edge (about one soldier column) and never walk deeper. The guard lets the edge graze 0.04 screen of a field, and after the army has
-    been on one, keeps it fully off any field for 3 s (`agent/live.spike_threats`, `agent/perceive.spikes`; the simulator charges the
-    second field as deaths so the planner leaves the lane in time).
+10. **Spike fields** (dark brown floor tiles with grey cones at a road edge, N14/N15; often two back to back): standing on them is
+    sometimes needed (guides do). Standing still only wounds the soldiers on the field once; **moving left/right while a field is under
+    the army kills them** (Brian). So be in the guide's spot before the field arrives, keep still until it has passed, and never step
+    onto a field sideways. The guard holds the target while a field is under the army (`spike-hold`, unless a red gate, boss lane or
+    poison forces a move) and blocks entering one sideways (`agent/live.on_spikes`, `agent/perceive.spikes`); the simulator charges
+    sideways moves on a field as deaths, so the planner gets into place first.
 11. **Red gates can be shot past zero**: they then turn blue (N15: -69 -> +2 in ~0.7 s under a big army).
 12. **Fire throwers** are red soldiers with an orange flame swirl in hand and a red glow on the ground (N12, ~8-12 s).
 13. **Input**: hold one finger, stream <= 17 px per 16 ms frame (faster is ignored), ~0.12 s input lag, ~25 px slack after a direction change; the troop moves ~1.07x the finger.

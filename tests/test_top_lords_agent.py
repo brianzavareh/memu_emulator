@@ -107,23 +107,25 @@ def test_poison_rider_lane_is_avoided():
     assert any(z[2] == "poison" for z in live.boss_threats(f, 0.66))
 
 
-def test_second_spike_field_kills_first_only_wounds():
-    st = _stage([dict(kind="spike", x=-0.3, w=0.3, arrive=2.0), dict(kind="spike", x=-0.3, w=0.3, arrive=3.0)])
-    one, _ = sim.run(sim.Stage({"objects": [dict(kind="spike", x=-0.3, w=0.3, arrive=2.0)], "wall": None}), [(0.0, -0.3)], n0=20)
-    two, _ = sim.run(st, [(0.0, -0.3)], n0=20)
-    assert one.n > 15 and two.n < 2
+def test_spikes_hurt_only_when_moving_on_them():
+    st = _stage([dict(kind="spike", x=-0.3, w=0.3, arrive=2.0), dict(kind="spike", x=-0.3, w=0.3, arrive=2.8)])
+    still, _ = sim.run(st, [(0.0, -0.3)], n0=20)
+    moving, _ = sim.run(st, [(0.0, -0.3), (2.2, -0.15), (2.4, -0.3), (2.6, -0.15), (2.9, -0.3)], n0=20)
+    assert still.n > 15 and moving.n < still.n - 5  # standing where the guide stands is fine; shuffling on them kills
     path, s = plan.plan(st, x0=-0.3, n0=20)
-    assert s.n > 15  # the planner leaves the lane before the second field
+    assert s.n > 15
 
 
-def test_spike_guard_allows_a_graze_then_nothing():
+def _spike_frame():
     f = np.full((1280, 800, 3), (220, 220, 225), np.uint8); f[:, 140:620] = (90, 70, 60)
     f[820:960, 140:320] = (55, 70, 88)  # dark brown spike tiles on the left edge (BGR)
     f[830:950, 150:320:30] = (110, 105, 100); f[830:950:12, 150:320] = (110, 105, 100)  # grey steel cones
-    live.SPIKE["hit"] = -99.0
-    z = live.spike_threats(f, 0.6, 0.08, 0.66, now=100.0)
-    assert len(z) == 1 and abs(z[0][1] - (320 / 800 - live.SPIKE_ALLOW)) < 0.01  # edge may graze it
-    live.spike_threats(f, 0.38, 0.08, 0.66, now=101.0)  # army stood on the field
-    z = live.spike_threats(f, 0.6, 0.08, 0.66, now=102.0)
-    assert abs(z[0][1] - 320 / 800) < 0.01  # within 3 s: the next field must be fully clear
-    live.SPIKE["hit"] = -99.0
+    return f
+
+
+def test_spike_guard_holds_still_on_spikes_and_never_enters_sideways():
+    f = _spike_frame(); div = 0.475
+    tgt, note = live.guard(f, 0.1, 0.25, 0.06, div, (-0.3, 0.3), army_top=0.66)  # army on the field, plan wants to go right
+    assert note == "spike-hold " and abs(tgt - (0.25 - div)) < 1e-6
+    tgt, note = live.guard(f, 0.25 - div, 0.6, 0.06, div, (-0.3, 0.3), army_top=0.66)  # army beside it, plan wants onto it
+    assert "spike" in note and tgt + div - 0.06 >= 320 / 800
