@@ -82,7 +82,7 @@ def guard(f, tgt_world, troop_x, hw, div, lim, margin=0.02, army_top=0.66, bosse
     cands = sorted({l - hw - margin for l, _, _ in th} | {r + hw + margin for _, r, _ in th})
     ok = [c - div for c in cands if clear(c) and lim[0] <= c - div <= lim[1]]
     if clear(tx) and clear(troop_x): return tgt_world, ""
-    names = ",".join(z[2] for z in th)
+    names = "+".join(z[2] for z in th)  # no commas: the note goes into log.csv
     if not ok: return tgt_world, f"unavoidable({names}) "
     return min(ok, key=lambda c: abs(c - tgt_world)), f"guard({names}) "
 
