@@ -162,3 +162,10 @@ test: LIMPAD=0 (clamp at the road edge; the video's spot), 4 tries. Metric: cros
 tries 195-198 (LIMPAD=0 everywhere): 13.8, 30.9, 14.4, 24.6 s: worse (two 14 s deaths; the army hugged the edge at 4-11 s too). limpad0_check.jpg. Instead edit 27: "edgewin" [[11.5, 13.9]] (replay_held: road-edge clamp without the pad only in that window).
 tries 199-202 (edit 27): 31.1, 30.6, 31.1, 29.0 s; tgt stayed -0.217: the clamp was not what held us (the guide's -0.30 x KX 0.71 = -0.217; it is the road-width scaling). edit 28: edgewin + shift -0.12 guide 11.0-14.0 s (left soldiers on the road edge like the video).
 tries 203-206 (edit 28): 21.2, 14.2, 21.2, 21.6 s: much worse; the army still sat at x 0.28 (it can't go further left there, so the video's 0.16-0.19 is camera perspective, not a spot we miss). Removed edits 27/28 and the edgewin code; N13 back to the plain video plan.
+other guides (guides_compare.jpg: all 5 same version, middle gate turns blue ~16.8 s in all): end survivors 8SbNVO10MKI 42.0
+  (ours), cx-7tgfQbkc 64.4, 2IFjb_Ya4kQ 36.8, ROQYChFYK-I 26.5, E_CePmWE_vI 5.8. Trying cx-7tgfQbkc and 2IFjb_Ya4kQ (5 tries each).
+  | guide | end survivors | gate at 16.8 s (5 tries) | survived |
+  | 8SbNVO10MKI (ours) | 42.0 | -15 .. -18 (video +5) | typical 30-31 s, best 40.8 s |
+  | cx-7tgfQbkc | 64.4 | -14 .. -32 | 10.6, 30.8-30.9 s |
+  | 2IFjb_Ya4kQ | 36.8 | -12 .. -25 (2 tries -58/-66) | 18.3-30.9 s |
+  Same: every guide's plan dies at the last gate at ~31 s (alt_guides_tries.jpg). Staying on 8SbNVO10MKI.
