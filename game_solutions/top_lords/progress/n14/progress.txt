@@ -46,3 +46,15 @@ tries 84-93 (boss-bar shape undone): 6.9, 27.2, 27.3, 12.2, 27.9, 28.4, 27.6, 27
 tries 94-103 (edit 4): 27.9, 44.1, 27.6, 27.4, 26.2, 26.2, 27.8, 29.9, 27.7, 26.0 s.
 tries 104-113 (edit 4): 27.4, 27.2, 27.7, 29.4, 27.8, 37.3, 35.4, 27.2, 27.5, 28.1 s.
 tries 114-123 (edit 4): 37.4, 26.7, 25.7, 26.3, 28.1, 6.9, 38.6, 28.1, 25.9, 27.7 s.
+arrow tables (arrows_0/1.jpg 7.5-11 s, arrows_6-10s.jpg, arrows_gate_10-13s.jpg; video vs try 55 (56 s) and tries 701/702 (27 s)):
+  - the crossbow barrel above the -100 gate breaks at ~10.5 s in ALL our runs (pickup visible), same as the video: not late.
+  - gate at 10.5 s: video -84, try 55 -83, tries 701/702 -96/-92; at 12.9 s: video -5 (+6 at 13.2), 55: -22, 701: -52, 702: -23.
+    Rate 10.5-12.9 s: video 33/s, ours 25/s (55) and 18/s (701) = army size (video ~16, ours 14 / ~10).
+  - where the soldiers are lost: 6.0-8.0 s the video stands right under the stacked hero-barrel column (x ~0.40) and breaks
+    "2","1" by 6.8 s (2 heroes), another hero at 7.6 s. Ours stands at 0.47-0.50 (0.08 right of the column): the column
+    breaks ~0.4 s later and a "1" barrel rolls past unbroken (701: still "1" at 8.0 s, right "5" barrel at "3" at 8.8 s).
+edit 6: edit 4 + shift -0.1 guide 5.5-7.95 s (under the column).
+tries 124-127 (edit 6): 27.6, 27.7, 37.5, 27.6 s; gate at 10.5 s -93/-93/-96/-97, at 12.9 s -63/-41/-64/-58 (video -84 / -5):
+  no better (edit6_check.jpg). The stacked "2"/"1" column still reaches the army at 6.4 s (blood at 8.0 s). Undone.
+arrows_2-6s.jpg: 2-6 s matches the video (left heroes 2.4-2.8 s and 4.0-4.4 s, two heroes 5.6 s; the good try 55 is even
+  ahead at 6.0 s). Our gate damage/s per soldier is ~0.9x the video's and the army ~0.6-0.9x: no single late barrel.
