@@ -157,6 +157,7 @@ if MOVES:
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
     COACHLAG = float(os.environ.get("COACHLAG", "0.14"))  # s the army trails the finger (Brian's N13 tries: 0.12-0.18): fixed, the same every try
+    STEER = bool(CD.get("steer")); SH = []  # Coach page "steer onto my line" (off by default); SH: (t, army x) readings
     COACHED = bool(CD.get("keys"))  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
@@ -257,8 +258,12 @@ while True:
     if MOVES and COACHED:  # Brian: his path only. The finger is set by the path and the clock alone; the army reading is only logged
         missing = 0 if x is not None else missing + 1
         if missing > 40: print(f"troop gone at {t:.1f}s"); break
-        want = mv.coach_want(tgt, W0, RATIO, LIM); VF["hold"] = False; VF["want"] = want
-        log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{float(np.clip(tgt, *LIM)):.3f},{'' if dv is None else round(dv, 3)},0.000,{want:.0f},{blue_area(f):.5f}\n"); log.flush()
+        if STEER:  # Brian's checkbox: small offset onto his line while it stands still (moves.steer_nudge); off: pure playback
+            if x is not None: SH.append((t, x - lastdiv)); del SH[:-60]
+            bias = mv.steer_nudge(bias, lambda s: float(np.clip(target(s + LEAD), *LIM)), t, SH, min(t - LT[0], 0.1))
+        LT[0] = t
+        want = mv.coach_want(tgt + bias, W0, RATIO, LIM); VF["hold"] = False; VF["want"] = want
+        log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{float(np.clip(tgt, *LIM)):.3f},{'' if dv is None else round(dv, 3)},{bias:.3f},{want:.0f},{blue_area(f):.5f}\n"); log.flush()
         if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
         time.sleep(0.02); continue
     if x is None:

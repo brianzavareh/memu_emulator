@@ -140,3 +140,16 @@ def test_coached_finger_follows_only_the_path():
     t = np.arange(0, 20, 0.065); flat = (t > 9) & (t < 19.8)
     assert np.ptp(np.array(a)[flat]) == 0  # 9-20 s blue is flat: zero finger moves
     assert list(inspect.signature(moves.coach_want).parameters) == ["aim", "w0", "ratio", "lim"]  # no army reading goes in
+
+
+def test_steer_nudges_only_where_the_line_stands_still():
+    path = lambda s: float(np.interp(s, [0, 5, 5.5, 20], [0.0, 0.0, 0.2, 0.2]))
+    off = [(t, 0.17) for t in np.arange(9, 10.01, 0.065)]  # army 0.03 short of the line
+    b = moves.steer_nudge(0.0, path, 10.0, off, 0.065); assert 0 < b <= 0.06  # toward the line, small
+    assert moves.steer_nudge(0.0, path, 5.2, off, 0.065) == 0.0  # during his move: untouched
+    assert moves.steer_nudge(0.0, path, 4.85, [(t, -0.03) for t in np.arange(4, 4.9, 0.065)], 0.065) == 0.0  # just before it
+    assert moves.steer_nudge(0.0, path, 10.0, [(t, 0.05) for t in np.arange(9, 10.01, 0.065)], 0.065) == 0.0  # 0.15: a road edge or block
+    assert moves.steer_nudge(0.0, path, 10.0, [(t, 0.195) for t in np.arange(9, 10.01, 0.065)], 0.065) == 0.0  # wobble
+    b = 0.0
+    for _ in range(500): b = moves.steer_nudge(b, path, 10.0, off, 0.1)
+    assert b == 0.06  # bounded
