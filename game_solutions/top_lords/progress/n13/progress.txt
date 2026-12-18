@@ -151,3 +151,14 @@ last gate (30 s, -400/-500, from x ~0.3 to the right edge): the 40.8 s try was a
 tries 165-174 (edit 26): 31.5, 31.6, 31.6, 31.1, 29.2, 31.5, 31.7, 31.2, 32.8, 24.6 s. The target stops at LIM -0.241 (troop 0.25-0.32): the road-edge pad (LIMPAD 0.08) keeps it off the edge. Next: LIMPAD 0.0.
 tries 175-184 (edit 26, LIMPAD 0): 14.3, 25.3, 31.1, 31.2, 21.7, 28.8, 30.9, 31.1, 21.7, 31.2 s. The army now reaches x 0.18-0.19 but still dies at ~31.2 s; the guard's red-gate dodge pulls it right at 30.0-30.2 s (gate wider than the space left of it). Undone.
 tries 185-194 (base): 29.7, 31.1, 23.7, 25.3, 30.4, 28.1, 23.4, 19.6, 31.1, 30.1 s.
+arrow tables (arrows_5-9s.jpg, arrows_9-14s.jpg, arrows_14-18s.jpg; video vs tries 4609 (33.7 s) and 4602 (33.6 s)):
+  - 1st left crossbow pickup ~8.2-8.6 s in the video and ours: on time. Right hero barrels 9.4-9.9 s: same.
+  - 2nd left crossbow (left "25"/"13" barrels): video pickup 12.9 s, ours 13.4 s (0.5 s late). Cause: on the 10.6-14.2 s
+    spike field the video stands at x 0.16-0.19 screen (guide -0.30); ours stops at 0.28 (guide -0.217) because the
+    LIM road-edge clamp (LIMPAD 0.08) holds it 0.08 inside the edge, so its arrows hit the left barrels later.
+  - middle gate: video -42 (15.6) -20 (16.0) +5 (16.8) +39 (17.6); ours -58/-36/-18/+15 (4609), -51/-45/-15/+9 (4602):
+    the same ~0.6-0.8 s lag.
+test: LIMPAD=0 (clamp at the road edge; the video's spot), 4 tries. Metric: crossbow pickup time, gate at 16.8 s.
+tries 195-198 (LIMPAD=0 everywhere): 13.8, 30.9, 14.4, 24.6 s: worse (two 14 s deaths; the army hugged the edge at 4-11 s too). limpad0_check.jpg. Instead edit 27: "edgewin" [[11.5, 13.9]] (replay_held: road-edge clamp without the pad only in that window).
+tries 199-202 (edit 27): 31.1, 30.6, 31.1, 29.0 s; tgt stayed -0.217: the clamp was not what held us (the guide's -0.30 x KX 0.71 = -0.217; it is the road-width scaling). edit 28: edgewin + shift -0.12 guide 11.0-14.0 s (left soldiers on the road edge like the video).
+tries 203-206 (edit 28): 21.2, 14.2, 21.2, 21.6 s: much worse; the army still sat at x 0.28 (it can't go further left there, so the video's 0.16-0.19 is camera perspective, not a spot we miss). Removed edits 27/28 and the edgewin code; N13 back to the plain video plan.
