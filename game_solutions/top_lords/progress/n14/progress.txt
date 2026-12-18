@@ -20,3 +20,12 @@ Gate check 9.5-11.5 s (same -100 gate): video gate x 0.58-0.79 / army 0.62-0.91 
   0.52-0.77 (all under it), same soldier count (video army 0.29 wide in its zoomed view = ~0.21 ours, ours 0.25). Video -100 ->
   -5 in 4 s, ours -100 -> -90. Same spot, same army, ~4x less damage: the video's army glows (cyan aura 11-14 s, gold
   crossbowmen) and ours never does. That is the troops' strength, not our moves.
+hero barrels (hero_barrel_6-10s.jpg): the "10" barrel with the gold crossbow sits above the -100 gate; the video breaks it at
+  ~10.5 s (its army is 60% under the gate, its right part beside it), ours keeps it at 10 until 13.5 s (our army is fully under
+  the gate). edit 3: edit 2 + 7.9-10.6 s 0.06 guide right, OPENLEAD 0.5 (first move earlier, as on N12).
+tries 38-43 (edit 3): 6.5, 10.3, 10.4, 25.8, 26.3, 6.1 s: worse (early deaths). Next: shift only, OPENLEAD back to 0.15.
+tries 44-49 (shift only): 18.5, (no start), 25.9, 26.4, 26.4, 26.6 s. hero_barrel_edit3.jpg: the crossbow barrel now breaks
+  ~12 s (video 10.5), gate still -85 at 12.5 s. Earlier miss found: the video breaks the centre "4" barrel (blue hero on top)
+  at 7.5 s right before its move right; ours leaves at 7.56 s with it at "5" and it drifts down the left as "2", unbroken.
+edit 4: stay under that barrel until 7.95 s, then the video's 7.5-9.0 s moves 0.45 s late; edit 2 kept; no shift.
+tries 50-55 (edit 4): 28.1, 26.4, 48.2, 27.7, 26.9, 56.4 s.

@@ -34,3 +34,4 @@ edit 1: OPENLEAD 0.15 -> 0.5 s (first moves earlier) and 0-5.5 s shifted +0.05 g
 tries 7-12 (edit 1): 45.5, 50.0, 41.7, 41.6, 41.9, 51.9 s (was 12-15 s): the hero barrel fix works. end_edit1.jpg (try 12):
   at 49.5 s the boss has 439 x6 left (video 202 x3); at 51.5 s 214 x3 when its green poison lands on our army (the video's army
   stands left of the boss then). Mid-game we are still behind: gate -400 at 36 s (video -4), barrel 396 at 40 s (video 315).
+tries 13-18 (edit 1 again): 40.5, 44.5, 36.6, 40.4, 31.6, 45.1 s. death_40s.jpg: at 37.5-40 s the video breaks the right 180 barrel (heroes join at 39.3 s) and has the 450 barrel at 315; ours leaves 450 untouched, the red horde reaches our ~8 soldiers. Rotating to N14 (hero barrel).
