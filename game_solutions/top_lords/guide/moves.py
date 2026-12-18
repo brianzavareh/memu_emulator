@@ -74,7 +74,12 @@ def extract(t, x, tol=TOL, min_move=MIN_MOVE, eps=EPS):
 
 def holds_of(keys):
     """Flat stretches of the key path: [[t0, t1, x]...]."""
-    return [[a[0], b[0], a[1]] for a, b in zip(keys, keys[1:]) if a[1] == b[1] and b[0] > a[0]]
+    out = []
+    for a, b in zip(keys, keys[1:]):
+        if a[1] == b[1] and b[0] > a[0]:
+            if out and out[-1][1] == a[0] and out[-1][2] == a[1]: out[-1][1] = b[0]  # one hold, not two short ones (its fix window would vanish)
+            else: out.append([a[0], b[0], a[1]])
+    return out
 
 
 def adjust(plan, i, dt=0.0, dx=0.0, vmax=None):

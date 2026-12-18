@@ -23,3 +23,24 @@ Anchors (anchors.py, road widths, same for guide and live: labels of the same ba
   6.5-7.0 under the -1 gate  -0.01/+0.04      -0.10..-0.21                   -0.10..-0.20 left: overshoot + drift left while holding (right-side soldiers die / pushed)
   7.5 gate at troop          +6               +1/+2                          army 4 short -> crossbow barrel "5" not broken by 10.5 -> death 11 s
 Fix tried by measurement: leave the edge 0.15 s earlier (move 3 start 5.65): 11.0 s, troop still moved at 5.89 (wind-up), gate anchor still -0.15.
+Per-move timing (move_timing.py, troop x; runs 2222 2242 2243 2252 2253 2262):
+  move  plan t0-t1   x0->x1         video leave/arrive   our leave lag / arrive lag            shift
+  0     0.87-1.15   +0.04->-0.06    0.92 / 1.05          -0.05..+0.07 / -0.05..-0.15 (early)   none (first move: no slack)
+  1     2.53-2.70   -0.06->-0.29    2.60 / 2.68          +0.11..+0.15 / +0.15..+0.18           -0.12 s
+  2     3.37-3.68   -0.29->+0.37    3.40 / 3.68          +0.10..+0.14 / +0.13..+0.46           -0.12 s (+~0.07 s more is our top speed 1.9 vs 2.4/s)
+  3     5.80-6.68   +0.37->-0.02    5.85 / 6.23          +0.09..+0.15 / -0.13..+0.14           -0.12 s
+  Every reversal leaves 0.12 s late (finger slack + input lag); fix = all keys from 2.5 s on 0.12 s earlier (troop leaves on the video's time).
+Try 2272 (all reversals -0.12 s): 11.4 s. Leave lags now +0.03/+0.03/-0.02/+0.03 s (were +0.12). Left start barrel broke at 3.7 s, right at 5.0 s (= video).
+  First failed anchor: 6.2-6.9 s under the gate: ours -0.09..-0.16 vs video 0.00/-0.02 (video units). Finger stopped at the right spot (366 px)
+  but the troop slid 0.14 further left; the hold fix only fired at 6.86 s (hold starts at plan key 6.68). Gate at the troop: +1 vs +6.
+  Fix: make the hold start at the video's arrival (key 6.35 -> -0.021, hold 6.35-7.63), so the measured correction lands ~0.3 s earlier.
+Runs 2292/2302 (+ hold 6.23-7.51 merged, fix at 6.53): 11.5/11.3 s; move 3 still slides to -0.12..-0.17 (4 runs), 80 barrel chipped to 78. Fix: finger 0.14 less travel on move 3 (kick b:5.7:+0.14).
+Run 2312 (+kick): 12.0 s. Moves 0-3 leave within ±0.01 s, arrive +0.07 s. First failed anchor 6.5-7.5 s: troop 0.03-0.04 road left of the video under the gate (+1 vs +3 at 6.7 s, +4 vs +6 at 7.4 s).
+  Fix: hold 6.3-7.7 s +0.028 video (x:6.3:7.7:0.028).
+Run 2322: 29.9 s (boss reached). Next anchor 14.6 s: hold fix -0.062 read a blob merged with the blue gate (n x2.8): troop dragged -0.1..-0.18 road, gate +6 vs +44 at 16 s.
+  Fix (code): hold-fix samples only when blob area is 0.67-1.5x the last 10 frames. Run 2332: 29.6 s; 2362 (also rejects split blobs, 7.8 s): 29.7 s.
+Run 2342 (+kick b:10.6:+0.06 for the 10.5-12 s left drift): 11.3 s; 2352 (+kick b:7.7:-0.07): 12.0 s. Both kicks dropped (they don't help the crossbow barrel).
+  2362 14.7 s fix -0.109 came from a wrong road centre (0.499 vs 0.471) under the ENEMY AHEAD banner (13.1-14.5 s); its 13.26 fix +0.05 was wrong too.
+  Fix: DIVLOCK=1 (camera is fixed on N2; road centre locked after 2 s). Run 2372: 12.0 s (crossbow barrel).
+Crossbow barrel "5" (10.5 s) decides the try: breaks in 2322/2332/2362 (29.6-29.9 s), not in 2342/2352/2372 (11.3-12 s) at nearly the same spots
+  (8-10 s within ±0.05 road). In 2372 our arrows went to the right sign (-16 -> -11 at 9-10 s) instead of the barrel. Boss fight at 28-30 s: video army ~2x ours (gate +44 vs +6/+11 at 16 s).

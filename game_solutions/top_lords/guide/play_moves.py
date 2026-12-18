@@ -8,8 +8,10 @@ import auto, moves
 
 
 def shifted(plan, specs):
-    keys = [list(k) for k in plan["keys"]]
+    keys = [list(k) for k in plan["keys"]]; kicks = []
     for s in specs:
+        if s.startswith("b:"):  # b:t:dx shifts the finger dx (video units) from t on: cancels a measured slip of the troop
+            kicks.append(list(map(float, s[2:].split(":")))); continue
         if s.startswith("k:"):  # k:t:x adds a key (spot x at time t)
             t, x = map(float, s[2:].split(":")); keys = sorted(keys + [[t, x]]); continue
         if s.startswith("x:"):  # x:t0:t1:dx moves the spots of keys in [t0, t1] by dx (video units)
@@ -17,7 +19,8 @@ def shifted(plan, specs):
         a, b, dt = map(float, s.split(":"))
         keys = [[t + dt if a <= t <= b else t, x] for t, x in keys]
     assert all(q[0] > p[0] for p, q in zip(keys, keys[1:])), "shift reorders keys"
-    return dict(plan, keys=[[round(t, 3), x] for t, x in keys], holds=moves.holds_of(keys))
+    keys = [[round(t, 3), round(x, 4)] for t, x in keys]  # rounded: a float-noise step would split a hold
+    return dict(plan, keys=keys, holds=moves.holds_of(keys), kicks=kicks)
 
 
 def main():
