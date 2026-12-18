@@ -105,3 +105,9 @@ edit 20 (detour): 23.05 s from the video's x (-0.10 guide) right to +0.24 guide 
 tries 62-64 (edit 20 detour): try 1 not started (ADB dropped: touch server now reconnects before a try), 28.0, 31.6 s (best).
   The right barrel went 120 -> 91 -> 76 during/after the detour (was never hit before), but stays up: 76 at 28 s.
 tries 65-67 (edit 20): 29.1, 30.1, 29.7 s; 0 px on every spike hold; moves 13-30 s 5-8 vs video 9.
+last gate measured (last_gate_video_vs_ours.jpg, top video, bottom ours try 63): video -326 (26.6 s) -> -172 (27.6) -> -56 (28.4)
+  -> +42 (29.2): ~140 per s, ~100 soldiers. Ours -497 (28.4) -> -486 (29.2) -> -476 (30.0): ~12 per s, ~15 soldiers.
+  Ours still has the soldier barrels 220 / 100 / 76 unbroken beside the gate; the video broke them earlier (that is where its
+  army comes from). 10x less damage: no standing spot fixes that.
+edit 21: edit 20 + from 28.5 s stand at the gate's centre (x 0) to the end.
+tries 68-70 (edit 21, gate centre from 28.5 s): 11.2, 25.3, 28.0 s: worse; dropped (back to edit 20).
