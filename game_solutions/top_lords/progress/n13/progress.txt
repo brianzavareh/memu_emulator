@@ -84,3 +84,7 @@ edit 17 (Brian: same on the next pads): every spike field reaching the army is f
 all N13 guides found (all_guides_first_frame.jpg, first battle frame): cx-7tgfQbkc (2026-10-08, 33 s), ROQYChFYK-I (2026-11-02),
   2IFjb_Ya4kQ (2026-11-19, 34 s), E_CePmWE_vI (official, 2026-07-30), 8SbNVO10MKI (2026-11-25): ALL show the gold glow on the
   barrel crossbowmen from the first frame. Ours never does. The in-game gear is greyed out on the result screen (no popup).
+edit 18: side-barrel approaches at 7.9-10.2 s (middle "5" then right "4"/"7" barrels, which our army reached ~1 s late or never hit)
+  0.4 s earlier; all other moves at the video's time.
+tries 49-51 (edit 18): 31.1, 14.3, 15.5 s; finger 0 px on every spike hold. Army (blue area) at 26 s: 0.032 vs 0.020 in try 46
+  (+60%), but at 10 s smaller (0.0054 vs 0.0088): the earlier move leaves the left barrel's heroes behind. Two tries died at 14-15 s.
