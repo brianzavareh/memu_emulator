@@ -92,7 +92,8 @@ CARDPRESS = float(os.environ.get("CARDPRESS", "0")); pressed = False; fx = 400.0
 SKIPTAP = os.environ.get("SKIPTAP") == "1"; skipped = False  # try to skip the intro card
 def try_again_shown(f):  # yellow Try Again button at (270,1100) of 800x1280
     H, W = f.shape[:2]; b, g, r = f[int(.84*H):int(.875*H), int(.27*W):int(.40*W)].reshape(-1, 3).mean(0)
-    return r > 190 and g > 150 and r - b > 50  # measured on the defeat screen: r 211 g 190 b 134
+    b2, g2, r2 = f[int(.84*H):int(.875*H), int(.60*W):int(.73*W)].reshape(-1, 3).mean(0)  # and the cyan Return beside it (b 208 g 196 r 111):
+    return r > 190 and g > 150 and r - b > 50 and b2 > 170 and g2 > 160 and r2 < 150  # a yellow patch alone was the city screen: a blind tap sent a caravan
 w0 = time.perf_counter()
 START = os.environ.get("STARTTAP")  # "x,y": start from the stage map node instead of the Try Again button
 while not START and not try_again_shown(grab()):

@@ -2,3 +2,6 @@ N12 hands-on log (one edit per try, guard on)
 edit 1: wall stages whose camera pans (N12, N14, L36, L47) keep reading the wall live (no DIVLOCK).
   why: run 12962 froze the wall at 0.491 while the camera moved it to 0.62 at 6.4-11 s; the hold fixes then
   added -0.25 bias, so from 12 s we stayed left of the wall and missed the 199 blue barrel the guide takes at 13 s.
+tries 1-3 after edit 1: not real N12 plays. The game was on the city screen; a misread "Try Again" tap opened
+  Caravan Trade and sent one caravan (Trades 0/4 -> 1/4). Fixed: Try Again now also needs the cyan Return button.
+  Stopped until the game is back on the N12 stage.
