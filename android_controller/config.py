@@ -1,13 +1,16 @@
 """
-Configuration management for BlueStacks controller.
+Configuration management for the emulator controller.
 
-This module handles configuration settings, including paths to BlueStacks executables
-and default ADB port settings.
+Two emulators are supported, picked with the EMULATOR environment variable:
+"bluestacks" (default) or "ldplayer". This module finds each one's executables,
+instances and ADB ports.
 """
 
 import os
 import re
 import shutil
+import subprocess
+import time
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 from dataclasses import dataclass, field
@@ -24,6 +27,62 @@ _PLAYER_CANDIDATES = [
 # Lines look like: bst.instance.Pie64_1.status.adb_port="5565"
 _CONF_LINE = re.compile(r'^bst\.instance\.([^.]+)\.(display_name|status\.adb_port)="(.*)"\s*$')
 _conf_cache: Dict[str, Any] = {}
+# GUESS: default LDPlayer 9 install folder; override with LDPLAYER_DIR.
+_LDPLAYER_DIRS = ["C:/LDPlayer/LDPlayer9", "D:/LDPlayer/LDPlayer9"]
+_ld_cache: List[Any] = [0.0, []]
+
+
+def emulator_name() -> str:
+    """Which emulator to drive: 'bluestacks' (default) or 'ldplayer', from the EMULATOR env var."""
+    name = os.environ.get("EMULATOR", "bluestacks").strip().lower()
+    if name not in ("bluestacks", "ldplayer"):
+        raise ValueError(f"EMULATOR must be 'bluestacks' or 'ldplayer', not {name!r}")
+    return name
+
+
+def find_ldplayer_dir() -> Optional[str]:
+    """LDPlayer install folder (holds ldconsole.exe and adb.exe), or None."""
+    for d in [os.environ.get("LDPLAYER_DIR", "")] + _LDPLAYER_DIRS:
+        if d and (Path(d) / "ldconsole.exe").is_file():
+            return d
+    return None
+
+
+def parse_ldconsole_list2(text: str) -> List[Dict[str, Any]]:
+    """Parse `ldconsole list2` lines: index,title,top_hwnd,render_hwnd,running,pid,vbox_pid,w,h,dpi."""
+    instances = []
+    for line in text.splitlines():
+        f = line.strip().split(",")
+        if len(f) >= 5 and f[0].isdigit():
+            idx = int(f[0])
+            instances.append({"index": idx, "name": f[1], "display_name": f[1],
+                              "adb_port": 5555 + 2 * idx, "running": f[4] == "1",
+                              "window_class": "RenderWindow"})
+    return instances
+
+
+def read_ldplayer_instances() -> List[Dict[str, Any]]:
+    """LDPlayer instances from `ldconsole list2` (cached for 3 s: it is called on every screenshot)."""
+    if time.time() - _ld_cache[0] < 3:
+        return _ld_cache[1]
+    d = find_ldplayer_dir()
+    if not d:
+        return []
+    try:
+        out = subprocess.run([str(Path(d) / "ldconsole.exe"), "list2"], capture_output=True,
+                             text=True, timeout=10, errors="replace").stdout
+    except Exception as e:
+        print(f"Error running ldconsole list2: {e}")
+        return []
+    _ld_cache[:] = [time.time(), parse_ldconsole_list2(out)]
+    return _ld_cache[1]
+
+
+def read_instances() -> List[Dict[str, Any]]:
+    """Instances of the selected emulator: dicts with index, name, display_name, adb_port, window_class."""
+    if emulator_name() == "ldplayer":
+        return read_ldplayer_instances()
+    return [dict(i, window_class="BlueStacksApp") for i in read_bluestacks_instances()]
 
 
 def find_bluestacks_conf() -> Optional[str]:
@@ -82,7 +141,11 @@ def read_bluestacks_instances(conf_path: Optional[str] = None) -> List[Dict[str,
 
 
 def resolve_adb_port(vm_index: int, base_port: int = 5555) -> int:
-    """ADB port for an instance: from bluestacks.conf if available, else base_port + 10*index."""
+    """ADB port for an instance: from bluestacks.conf if available, else base_port + 10*index.
+
+    LDPlayer always uses base_port + 2*index (5555, 5557, ...)."""
+    if emulator_name() == "ldplayer":
+        return base_port + 2 * vm_index
     instances = read_bluestacks_instances()
     if 0 <= vm_index < len(instances) and instances[vm_index]["adb_port"]:
         return instances[vm_index]["adb_port"]
@@ -163,11 +226,12 @@ class BlueStacksConfig:
         """
         Auto-detect ADB executable path.
 
-        BlueStacks ships its own adb (HD-Adb.exe) and starts it in the background.
-        Two different adb versions keep killing each other's server, so BlueStacks'
-        own binary is preferred. Search order:
+        BlueStacks (HD-Adb.exe) and LDPlayer (adb.exe) ship their own adb and start it in the
+        background. Two different adb versions keep killing each other's server, so the
+        selected emulator's own binary is preferred. Search order:
         1. ADB_PATH environment variable
-        2. BlueStacks HD-Adb.exe (install dir from the registry, then default paths)
+        2. The emulator's adb: LDPlayer's adb.exe, or BlueStacks HD-Adb.exe (install dir
+           from the registry, then default paths)
         3. System PATH
         4. Local platform-tools folder (included in repository)
         5. Android SDK platform-tools directory
@@ -181,6 +245,10 @@ class BlueStacksConfig:
             return os.environ["ADB_PATH"]
 
         candidates = []
+        if emulator_name() == "ldplayer":
+            ld = find_ldplayer_dir()
+            if ld:
+                return str(Path(ld) / "adb.exe")
         try:
             import winreg
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\BlueStacks_nxt") as key:

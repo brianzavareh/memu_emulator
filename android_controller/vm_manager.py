@@ -1,15 +1,19 @@
 """
-BlueStacks instance management module.
+Emulator instance management (BlueStacks or LDPlayer, see config.emulator_name).
 
-Instances and their ADB ports are read from bluestacks.conf. Instances are
-started with HD-Player.exe --instance <name> and stopped by closing that process.
-Creating and deleting instances still has to be done in the BlueStacks Multi-Instance Manager.
+BlueStacks: instances and ADB ports come from bluestacks.conf; started with
+HD-Player.exe --instance <name> and stopped by closing that process.
+LDPlayer: instances come from `ldconsole list2`; started and stopped with
+`ldconsole launch/quit --index N`.
+Creating and deleting instances is still done in the emulator's multi-instance manager.
 """
 
 from typing import List, Optional, Dict, Any
 import subprocess
 import time
-from android_controller.config import read_bluestacks_instances, resolve_adb_port, find_hd_player
+from pathlib import Path
+from android_controller.config import (read_bluestacks_instances, read_instances, resolve_adb_port,
+                                       find_hd_player, find_ldplayer_dir, emulator_name)
 
 
 class VMManager:
@@ -51,7 +55,7 @@ class VMManager:
         """
         connected = self._adb_devices()
         instances = []
-        for inst in read_bluestacks_instances():
+        for inst in read_instances():
             port = resolve_adb_port(inst["index"])
             device_id = f"127.0.0.1:{port}"
             instances.append({
@@ -70,8 +74,8 @@ class VMManager:
         for idx, device_id in enumerate(local):
             instances.append({
                 "index": idx,
-                "name": f"BlueStacks_{idx}",
-                "display_name": f"BlueStacks_{idx}",
+                "name": f"{emulator_name()}_{idx}",
+                "display_name": f"{emulator_name()}_{idx}",
                 "port": device_id.split(":")[-1],
                 "device_id": device_id,
                 "running": True,
@@ -89,11 +93,24 @@ class VMManager:
         return [l.split()[0] for l in lines if l.strip().endswith("device")]
 
     def _instance_name(self, vm_index: int) -> Optional[str]:
-        instances = read_bluestacks_instances()
-        if 0 <= vm_index < len(instances):
-            return instances[vm_index]["name"]
-        print(f"BlueStacks instance {vm_index} not found in bluestacks.conf")
+        for inst in read_instances():
+            if inst["index"] == vm_index:
+                return inst["name"]
+        print(f"{emulator_name()} instance {vm_index} not found")
         return None
+
+    def _ldconsole(self, *args: str) -> str:
+        """Run LDPlayer's ldconsole.exe and return its output ('' on error)."""
+        d = find_ldplayer_dir()
+        if not d:
+            print("ldconsole.exe not found. Set LDPLAYER_DIR to the LDPlayer install folder.")
+            return ""
+        try:
+            return subprocess.run([str(Path(d) / "ldconsole.exe"), *args], capture_output=True,
+                                  text=True, timeout=60, errors="replace").stdout.strip()
+        except Exception as e:
+            print(f"Error running ldconsole {' '.join(args)}: {e}")
+            return ""
 
     def _player_pids(self, instance_name: str) -> List[int]:
         """PIDs of HD-Player.exe processes running the given instance."""
@@ -177,6 +194,10 @@ class VMManager:
         name = self._instance_name(vm_index)
         if name is None:
             return False
+        if emulator_name() == "ldplayer":
+            if self._ldconsole("isrunning", "--index", str(vm_index)) != "running":
+                self._ldconsole("launch", "--index", str(vm_index))
+            return True
         if self.is_vm_running(vm_index) or self._player_pids(name):
             return True
         player = find_hd_player()
@@ -212,6 +233,12 @@ class VMManager:
         name = self._instance_name(vm_index)
         if name is None:
             return False
+        if emulator_name() == "ldplayer":
+            self._ldconsole("quit", "--index", str(vm_index))
+            deadline = time.time() + timeout
+            while self._ldconsole("isrunning", "--index", str(vm_index)) == "running" and time.time() < deadline:
+                time.sleep(1)
+            return self._ldconsole("isrunning", "--index", str(vm_index)) != "running"
         pids = self._player_pids(name)
         for pid in pids:
             subprocess.run(["taskkill", "/PID", str(pid)], capture_output=True)

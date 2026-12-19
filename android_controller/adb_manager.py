@@ -1,7 +1,7 @@
 """
 ADB (Android Debug Bridge) management module.
 
-This module handles ADB connections and operations for BlueStacks instances.
+This module handles ADB connections and operations for BlueStacks and LDPlayer instances.
 """
 
 from typing import Optional, List, Tuple, Dict
@@ -367,13 +367,13 @@ class ADBManager:
             Screenshot as an RGBA PIL Image, or None if failed.
         """
         if self.window_capture:
-            from android_controller.config import read_bluestacks_instances
-            instances = read_bluestacks_instances()
-            if 0 <= vm_index < len(instances):
+            from android_controller.config import read_instances
+            inst = next((i for i in read_instances() if i["index"] == vm_index), None)
+            if inst:
                 if vm_index not in self._screen_sizes:
                     self._screen_sizes[vm_index] = self.get_screen_size(vm_index, base_port)
                 size = self._screen_sizes[vm_index]
-                img = size and capture_window(instances[vm_index]["display_name"], size)
+                img = size and capture_window(inst["display_name"], size, inst["window_class"])
                 if img:
                     return img
         data = self.take_screenshot_bytes(vm_index, base_port, refresh_display)

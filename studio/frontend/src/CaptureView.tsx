@@ -36,7 +36,7 @@ export default function CaptureView() {
   return (
     <div className="split">
       <aside className="side">
-        <button className="primary wide" onClick={capture} disabled={busy}>{busy ? 'Capturing…' : '📸 Capture from BlueStacks'}</button>
+        <button className="primary wide" onClick={capture} disabled={busy}>{busy ? 'Capturing…' : '📸 Capture from emulator'}</button>
         <label className="button wide">📂 Import image
           <input type="file" accept="image/*" hidden onChange={e => e.target.files?.[0] && importFile(e.target.files[0])} />
         </label>
@@ -47,7 +47,7 @@ export default function CaptureView() {
               <div className="shot-name">{s}<button className="icon" title="Delete" onClick={e => { e.stopPropagation(); remove(s) }}>🗑</button></div>
             </div>
           ))}
-          {!shots.length && <div className="muted">No screenshots yet. Capture one from BlueStacks or import an image.</div>}
+          {!shots.length && <div className="muted">No screenshots yet. Capture one from the emulator or import an image.</div>}
         </div>
       </aside>
       <section className="main">

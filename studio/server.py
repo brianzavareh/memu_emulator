@@ -35,7 +35,7 @@ def controller():
             from android_controller import BlueStacksController
             _controller = BlueStacksController()
         except Exception as e:  # adb missing, etc.
-            raise HTTPException(503, f"BlueStacks controller unavailable: {e}")
+            raise HTTPException(503, f"Emulator controller unavailable: {e}")
     return _controller
 
 
