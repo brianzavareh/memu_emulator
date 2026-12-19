@@ -283,6 +283,7 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
     if isinstance(meta.get("halfw"), list) and not meta.get("roadc"): env["GUIDE_HALF"] = ",".join(f"{h:.4f}" for h in meta["halfw"])
     if meta.get("roadc"): env["ROADC"] = "1"; env["GUIDE_ROADW"] = f"{meta['roadw']:.4f}"  # wall stages: the wall splits the road, keep KX 0.72
     if meta.get("moves"): env["MOVES"] = meta["moves"]  # exact guide moves (moves.py): replaces the rule layers
+    if meta.get("moves"): env["COACH"] = os.path.join(GAME, "timelines", f"coach_{stage}_{difficulty}.json")  # Coach page pins (studio/coach.py)
     env["TL"] = f"breakout_{stage}_{difficulty}"; os.makedirs(os.path.join(GAME, "timelines", "tries"), exist_ok=True); env["TL"] = "tries/" + env["TL"]
     py = sys.executable; end = f"{meta['battle_len'] + 1:.1f}"
     for k in range(1, tries + 1):
@@ -290,10 +291,13 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
         subprocess.run([py, "-u", os.path.join(HERE, "replay_held.py"), n, os.environ.get("LEAD", "0.1"), "0.05", "0", "-0.1", "60", "0.4", plan_csv, "0", end, "0.7", "3", "0"],
                        cwd=ROOT, env=env, stdin=subprocess.DEVNULL)
         env.pop("STARTTAP", None)  # later tries start from Try Again
+        if os.path.exists(os.path.join(ROOT, "screens", "coach_stop")): print(f"try {k}: stopped from the Coach page", flush=True); return None
         shot = os.path.join(ROOT, "screens", f"lvl36_run{n}", "end.jpg")
         won = is_victory(shot); print(f"try {k}: {'VICTORY' if won else 'defeat'}", flush=True)
         try: print(deviation_summary(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), plan_csv), flush=True)
         except Exception as e: print("deviation summary failed:", e)
+        try: import cleanup; cleanup.trim_videos(stage, difficulty, int(os.environ.get("KEEPVIDEOS", "10")))
+        except Exception as e: print("video trim failed:", e, flush=True)
         if won:
             dst = os.path.join(GAME, "timelines", f"breakout_{stage}_{difficulty}.json")
             json.dump({"stage": stage, "difficulty": difficulty, "plan": os.path.basename(plan_csv), "run": n, "env": {k2: env[k2] for k2 in
@@ -301,6 +305,9 @@ def play_stage(stage, plan_csv, meta, tries, start="tryagain", difficulty="hard"
             shutil.copy(os.path.join(ROOT, "screens", f"lvl36_run{n}", "log.csv"), dst.replace(".json", ".win_log.csv"))
             shutil.copy(plan_csv, dst.replace(".json", ".guide.csv"))
             if meta.get("moves"): shutil.copy(meta["moves"], dst.replace(".json", ".moves.json"))
+            if os.environ.get("CLEANUP", "1") == "1":  # stage passed: drop its other runs, tries and guide downloads (cleanup.py)
+                try: import cleanup; cleanup.after_win(stage, difficulty)
+                except Exception as e: print("cleanup failed:", e, flush=True)
             return k
     return None
 
@@ -349,6 +356,11 @@ def play_once(stage, plan_csv, start, d):
 
 def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=False):
     """Guide search -> plan -> replay until VICTORY. Returns the winning try number, None, or "no-guide"."""
+    if video and os.environ.get("QUICK") == "1":  # Coach: reuse the guide analysis of the last run (it takes a minute or more)
+        vid = re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", video).split("&")[0]; dd = os.path.join(VIDEOS, f"lvl{stage}{d[0]}_{vid}")
+        if os.path.exists(os.path.join(dd, "meta.json")):
+            meta = json.load(open(os.path.join(dd, "meta.json"))); print("quick start: cached guide analysis", flush=True)
+            return play_stage(stage, os.path.join(dd, "plan_world.csv"), meta, tries, start, d)
     if video: cands = [{"id": re.sub(r".*(?:v=|shorts/|youtu\.be/)", "", video).split("&")[0], "views": 0, "title": video}]
     else: cands = find_guides(stage, d)[:candidates]
     if not cands: print(f"no guide video found for {d} stage {stage}", flush=True); return "no-guide"
@@ -378,6 +390,7 @@ def solve(stage, d, tries=30, video=None, candidates=4, start="tryagain", tune=F
                 mv_["holds"] = [[h_[0], h_[1], h_[2] + dx_] if t0_ + 0.3 <= h_[0] and h_[1] <= t1_ - 0.3 else h_ for h_ in mv_["holds"]]
             json.dump(mv_, open(meta["moves"], "w")); print("moves edits:", ed, flush=True)
     print("guide:", g["id"], "meta:", meta, flush=True)
+    json.dump(meta, open(os.path.join(os.path.dirname(plan), "meta.json"), "w"))  # QUICK=1 replays start from this
     if tune and meta.get("moves"):
         import tune as tn
         return 1 if tn.run(stage, d, meta, g["path"], play_once(stage, plan, start, d), tries) else None

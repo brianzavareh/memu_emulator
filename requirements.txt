@@ -8,3 +8,4 @@ fastapi>=0.110
 uvicorn>=0.29
 pytesseract>=0.3.10
 windows-capture>=2.0; sys_platform == "win32"  # fast MEmu screenshots (Windows Graphics Capture)
+imageio-ffmpeg>=0.5  # ffmpeg for the Coach game video (game_solutions/top_lords/guide/recorder.py)

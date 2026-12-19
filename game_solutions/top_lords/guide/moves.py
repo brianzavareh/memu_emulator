@@ -106,6 +106,75 @@ def feasible(kt, kx, vmax):
     return kt, kx
 
 
+RULES = ("spikeholds", "spikefields", "waits", "boxdodge", "kicks")  # the automatic layers a move list can carry
+
+
+def coach_plan(plan, keys):
+    """Brian's Coach path, played as is for the whole stage (Brian: no automatic rules on a coached path). Only his keys
+    and their flat stretches stay; the video's spike holds/fields, barrel waits, box dodges and kicks are dropped."""
+    keys = [[float(t), float(x)] for t, x in keys]
+    return dict({k: v for k, v in plan.items() if k not in RULES}, keys=keys, holds=holds_of(keys), **{k: [] for k in RULES})
+
+
+def too_fast(keys, vmax):
+    """Segments faster than the game follows: [(t0, t1, needed speed / vmax)]. Logged, never changed."""
+    return [(a[0], b[0], abs(b[1] - a[1]) / max(b[0] - a[0], 1e-3) / vmax) for a, b in zip(keys, keys[1:])
+            if abs(b[1] - a[1]) > vmax * (b[0] - a[0]) + 1e-3]
+
+
+def red_wall_low(f, y=0.60):
+    """A red gate bar in the right half whose bottom reached screen row y (BGR frame): the N14 key wall about to touch the army."""
+    h, w = f.shape[:2]; b = f[int(h * (y - 0.02)):int(h * (y + 0.04)), w // 2:int(w * 0.95)].astype(int)
+    red = (b[..., 2] > 150) & (b[..., 1] < 90) & (b[..., 0] < 100) & (b[..., 2] - b[..., 1] > 90)
+    return bool((red.mean(1) > 0.22).any())  # wall bar ~0.28 of the half; an enemy health bar beside the army ~0.16
+
+
+def red_banner(f):
+    """The red "ENEMY AHEAD!" banner across the middle of the screen (BGR frame): a fixed game event, used to re-sync the battle clock once."""
+    h = f.shape[0]; b = f[int(h * 0.33):int(h * 0.43):4, ::4].astype(int)  # N14 runs: banner 0.20-0.33, any other frame <= 0.08
+    return bool((((b[..., 2] > 150) & (b[..., 1] < 70) & (b[..., 0] < 80))).mean() > 0.15)
+
+
+def coach_want(aim, w0, ratio, lim):
+    """Coached finger x (px) for the army spot aim: set by Brian's path and the clock alone (his blue line is the finger: no lead, fixed scale). Nothing
+    read off the screen moves it: corrections and re-anchors that followed the army reading moved the army on a flat path
+    (N13 18:19: a 0.09 misread of a wide army fired a "road edge" re-anchor 5 times, the finger walked 80 px left each)."""
+    return 400 + (float(np.clip(aim, *lim)) - w0) * 800 / ratio
+
+
+def pick_troop(cx, cnt, last, last_n, near=0.25):
+    """Which blue blob is the army: cx = blob x (0..1), cnt = its blue pixels. The nearest one to the last army x, but
+    never a speck (an arrow: N13 17:47/17:49 a 2-px blob next to the army took the tracker, which then stayed there
+    while the army moved on, so the bot steered blind). Nothing near: the biggest blob if it is army-sized (half the
+    last army or more), so the tracker finds the army again after a fast move. None: not seen."""
+    ok = [i for i in range(len(cx)) if cnt[i] > 30]
+    if not ok: return None
+    i = min(ok, key=lambda i: abs(cx[i] - last))
+    if abs(cx[i] - last) <= near: return i
+    j = max(ok, key=lambda i: cnt[i])
+    return j if last_n and cnt[j] >= 0.5 * last_n else None
+
+
+COACH_V = 1.5  # guide units/s the army travels to a coach pin (live top speed ~1.5)
+
+
+def apply_pins(plan, pins):
+    """Coach pins [{"t0", "t1", "x"}] (guide clock and units): stand at x from t0 to t1. The army leaves the plan just in
+    time to arrive at t0 (|dx| / COACH_V, at least 0.15 s) and goes back to the plan the same way after t1.
+    Same formula as the Coach page preview (studio/frontend/src/coach.ts)."""
+    kt, kx = [k[0] for k in plan["keys"]], [k[1] for k in plan["keys"]]
+    for p in sorted(pins, key=lambda p: p["t0"]):
+        t0, t1, x = float(p["t0"]), max(float(p["t1"]), float(p["t0"])), float(p["x"])
+        a = t0 - max(0.15, abs(x - float(np.interp(t0, kt, kx))) / COACH_V)
+        b = t1 + max(0.15, abs(x - float(np.interp(t1, kt, kx))) / COACH_V)
+        xa, xb = float(np.interp(a, kt, kx)), float(np.interp(b, kt, kx))
+        mt, mx = ([a, t0, t1, b], [xa, x, x, xb]) if t1 > t0 else ([a, t0, b], [xa, x, xb])
+        kx = [v for t, v in zip(kt, kx) if t < a] + mx + [v for t, v in zip(kt, kx) if t > b]
+        kt = [t for t in kt if t < a] + mt + [t for t in kt if t > b]
+    keys = [[round(a, 4), round(b, 4)] for a, b in zip(kt, kx)]
+    return dict(plan, keys=keys, holds=holds_of(keys))
+
+
 def hold_at(holds, t):
     """The hold [t0, t1, x] that contains guide time t, or None while moving."""
     return next((h for h in holds if h[0] <= t <= h[1]), None)

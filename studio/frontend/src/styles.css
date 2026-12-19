@@ -176,3 +176,72 @@ h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: v
 .bot-list { flex: 1; overflow: auto; padding: 16px; display: grid; gap: 10px; align-content: start; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .bot-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .bot-view .log-panel { height: 260px; }
+
+/* Coach (Top Lords) */
+.coach .col { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.stage-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 12px; }
+.stage-grid button.active, .run-list button.active { border-color: var(--accent); background: var(--accent2); }
+.stage-grid button.won { color: var(--muted); }
+.run-list { display: flex; flex-direction: column; gap: 3px; max-height: 220px; overflow: auto; margin-bottom: 12px; }
+.run-list button { text-align: left; font-size: 12px; padding: 3px 6px; }
+.pin-row { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+.pin-row:hover { background: var(--panel2); }
+.coach-main { padding: 10px 14px; overflow: auto; gap: 8px; }
+.coach-panels { display: flex; gap: 12px; }
+.coach-frame, .coach-strip { position: relative; flex-shrink: 0; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #000; }
+.coach-strip { background: var(--panel); }
+.coach-frame img { position: absolute; inset: 0; user-select: none; }
+.coach-frame svg, .coach-strip svg { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.frame-time { position: absolute; left: 6px; top: 6px; background: #000a; padding: 2px 8px; border-radius: 99px; font-size: 12px; pointer-events: none; }
+.coach svg text { font-size: 11px; paint-order: stroke; stroke: #000; stroke-width: 3px; fill: #fff; }
+.coach g > line { stroke-width: 2; }
+.m-plan circle, .m-plan line { stroke: #4f8cff; fill: none; stroke-width: 3; }
+.m-pin circle, .m-pin line { stroke: #ffd400; fill: #ffd40055; stroke-width: 3; }
+.m-actual circle, .m-actual line { stroke: #ff8a3d; fill: none; stroke-width: 2; stroke-dasharray: 4 3; }
+.m-played circle, .m-played line { stroke: #9aa3b5; fill: none; stroke-width: 1.5; stroke-dasharray: 2 3; }
+.tick line { stroke: var(--line); } .tick text { fill: var(--muted); stroke: none; }
+polyline { fill: none; stroke-width: 2.5; }
+.p-plan { stroke: #4f8cff; } .p-actual { stroke: #ff8a3d; } .p-played { stroke: #9aa3b5; stroke-dasharray: 4 4; stroke-width: 1.5; }
+.pin rect, .pin circle { fill: #ffd400; stroke: #000; cursor: grab; }
+.now { stroke: #fff; stroke-width: 1.5; stroke-dasharray: 6 4; }
+.legend { position: absolute; right: 6px; top: 6px; display: flex; gap: 8px; font-size: 11px; background: #000a; padding: 2px 8px; border-radius: 6px; pointer-events: none; }
+.l-plan { color: #4f8cff; } .l-actual { color: #ff8a3d; } .l-played { color: #9aa3b5; } .l-pin { color: #ffd400; }
+.coach-scrub { display: flex; align-items: center; gap: 8px; width: calc(3 * 375px + 12px); }
+.coach-scrub .time { font-variant-numeric: tabular-nums; color: var(--muted); }
+.coach-help { max-width: 1137px; }
+.coach-banner { background: #3a2f00; border: 1px solid #ffd400; border-radius: 6px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; max-width: 738px; }
+.coach-banner .err { color: var(--danger); }
+.coach-log { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px; max-width: 738px; white-space: pre-wrap; margin: 0; }
+.seg line { stroke: #4f8cff; stroke-width: 2.5; }
+.seg.fast line { stroke: #ef4444; }
+.seg line.grab { stroke: transparent; stroke-width: 12; cursor: move; }
+.pt { fill: #4f8cff; stroke: #fff; stroke-width: 1.5; cursor: grab; }
+.pt.stop { fill: #ffd400; }
+.pt.sel { stroke: #ffd400; stroke-width: 3; }
+.pt.locked { fill: #3d8b5a; cursor: not-allowed; }
+.pt-label { font-size: 12px !important; }
+.accepted rect { fill: #22c55e14; } .accepted line { stroke: #22c55e; stroke-width: 2; } .accepted text { fill: #22c55e; stroke: none; }
+.chart-tools { position: absolute; left: 6px; bottom: 6px; display: flex; gap: 4px; align-items: center; background: #000a; padding: 3px 6px; border-radius: 6px; }
+.chart-tools button { padding: 2px 8px; }
+.l-fast { color: #ef4444; }
+.p-live { stroke: #ff8a3d; stroke-width: 3; }
+.now.live { stroke: #22c55e; stroke-width: 2.5; stroke-dasharray: none; }
+.live-dot circle { fill: #ff8a3d; stroke: #fff; stroke-width: 2; } .live-dot text { fill: #22c55e; }
+.coach-status { color: #22c55e; font-weight: 600; margin: 4px 0; }
+.side .coach-log { max-height: 160px; overflow: auto; font-size: 10px; }
+.p-raw { fill: none; stroke: #c084fc; stroke-width: 1.5; stroke-dasharray: 5 4; pointer-events: none; }
+.l-raw { color: #c084fc; }
+.acc-grab { stroke: transparent; stroke-width: 16; cursor: ns-resize; }
+.accepted.movable > line:not(.acc-grab) { stroke-dasharray: 8 4; }
+.accepted.dragging rect { fill: #22c55e26; }
+.coach-frame video { position: absolute; inset: 0; object-fit: fill; background: #000; }
+.coach-frame .trail { fill: none; stroke-width: 3; opacity: .8; stroke-linecap: round; }
+.coach-frame .trail.m-rawv, .coach-frame .m-rawv line { stroke: #c084fc; stroke-dasharray: 5 4; }
+.coach-frame .m-rawv circle { fill: none; stroke: #c084fc; stroke-width: 2; }
+.coach-frame .m-rawv text { fill: #c084fc; }
+.trail.m-plan { stroke: #4f8cff; } .trail.m-actual { stroke: #ff8a3d; } .trail.m-played { stroke: #9aa3b5; stroke-width: 2; stroke-dasharray: 2 3; }
+.coach-frame.big { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 50; width: auto !important; height: 100vh !important; aspect-ratio: 800 / 1280; background: #000; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .85); }
+.coach-frame.big:fullscreen { transform: none; left: auto; margin: 0 auto; box-shadow: none; }
+.coach-frame.big video, .coach-frame.big img, .coach-frame.big svg { width: 100%; height: 100%; }
+.coach-frame .frame-full { position: absolute; top: 6px; right: 6px; z-index: 3; padding: 2px 8px; opacity: .8; }
+.p-ghost { fill: none; stroke: #ff8a3d; stroke-width: 1.5; opacity: .35; }

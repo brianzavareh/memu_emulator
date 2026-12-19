@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from studio import matcher, puzzle, segment
+from studio import coach, matcher, puzzle, segment
 from studio.macro_runner import MacroRunner, StopMacro
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -437,6 +437,8 @@ def status(since: int = 0):
         lines = [l for l in Run.log if l["n"] > since]
     return {"running": bool(Run.thread and Run.thread.is_alive()), "macro": Run.macro, "step": Run.step, "log": lines}
 
+
+app.include_router(coach.router)
 
 if DIST.is_dir():
     app.mount("/", StaticFiles(directory=DIST, html=True), name="ui")

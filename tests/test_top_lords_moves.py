@@ -94,3 +94,69 @@ def test_enemy_frontier_pins_missed_kills():
     lt = gt.copy(); le = ge.copy(); le[lt >= 6] += 15; le[3] = np.nan  # from 6 s we are 15 enemies behind
     assert tune.enemy_frontier(lt, le, gt, ge)[0] == 6.0
     assert tune.enemy_frontier(gt, ge, gt, ge) is None
+
+
+def test_coach_pin_overrides_the_path_and_makes_a_hold():
+    plan = {"keys": [[0, 0.0], [2.0, 0.0], [2.5, 0.2], [5.0, 0.2], [9, 0.2]], "holds": []}
+    p = moves.apply_pins(plan, [{"t0": 3.0, "t1": 4.0, "x": -0.1}])
+    kt, kx = np.array(p["keys"]).T
+    assert abs(np.interp(3.0, kt, kx) + 0.1) < 1e-6 and abs(np.interp(4.0, kt, kx) + 0.1) < 1e-6
+    assert abs(np.interp(2.5, kt, kx) - 0.2) < 1e-6 and abs(np.interp(4.5, kt, kx) - 0.2) < 1e-6  # leaves 0.2 s early, back 0.2 s after
+    assert [3.0, 4.0, -0.1] in p["holds"] and all(b > a for a, b in zip(kt, kt[1:]))
+    one = moves.apply_pins(plan, [{"t0": 7.0, "t1": 7.0, "x": 0.2}])  # a pin on the path changes nothing there
+    assert abs(np.interp(7.0, *np.array(one["keys"]).T) - 0.2) < 1e-6
+
+
+def test_coach_plan_is_brians_path_only():
+    video = {"keys": [[0, 0], [5, 0.3]], "moves": [1], "spikeholds": [[13, 14, -0.3]], "spikefields": [[12, 15]], "waits": [[3, 1]],
+             "boxdodge": [[6, 8]], "kicks": [[6.1, -0.14]]}
+    keys = [[0, 0], [2, 0.3], [9, 0.3], [9.1, -0.3], [40, -0.3]]  # 9.0-9.1 s is far too fast: kept as is, only reported
+    p = moves.coach_plan(video, keys)
+    assert p["keys"] == [[float(t), float(x)] for t, x in keys] and p["holds"] == [[2, 9, 0.3], [9.1, 40, -0.3]]
+    assert all(p[k] == [] for k in moves.RULES) and p["moves"] == [1]
+    t = np.arange(0, 40, 0.05); kt, kx = np.array(p["keys"]).T  # what replay_held aims at, before and after any accepted line
+    assert np.allclose(np.interp(t, kt, kx), np.interp(t, [k[0] for k in keys], [k[1] for k in keys]))
+    assert [(a, b) for a, b, _ in moves.too_fast(keys, 1.5)] == [(9, 9.1)]
+
+
+def test_pick_troop_ignores_specks_and_finds_the_army_again():
+    # N13 17:49: a 2-px arrow next to the army's old spot, the army already moved 0.3 left
+    assert moves.pick_troop([0.76, 0.45], [2, 880], 0.745, 930) == 1
+    assert moves.pick_troop([0.70, 0.45], [120, 880], 0.745, 930) == 0  # a real blob near: the nearest still wins
+    assert moves.pick_troop([0.40], [100], 0.745, 930) is None  # far and small (a barrel icon): not the army
+    assert moves.pick_troop([0.76], [2], 0.745, 930) is None
+
+
+
+
+def test_coached_finger_follows_only_the_path():
+    """Coached: the finger is set by the path and the clock. A flat path never moves it, whatever the army reading does;
+    the same path gives the same finger commands every try."""
+    import inspect
+    lim = (-0.241, 0.241); keys = [(0, 0), (2, 0), (2.5, 0.2), (8, 0.2), (8.5, 0.013), (20, 0.013)]
+    def fingers(lead=0.0):  # blue is the finger: no lead
+        return [moves.coach_want(np.interp(t + lead, *zip(*keys)), 0.0, 1.07, lim) for t in np.arange(0, 20, 0.065)]
+    a = fingers(); assert a == fingers()  # deterministic
+    t = np.arange(0, 20, 0.065); flat = (t > 9) & (t < 19.8)
+    assert np.ptp(np.array(a)[flat]) == 0  # 9-20 s blue is flat: zero finger moves
+    assert np.allclose(a, [400 + np.interp(t_, *zip(*keys)) * 800 / 1.07 for t_ in np.arange(0, 20, 0.065)])  # finger = blue at the same moment
+    assert list(inspect.signature(moves.coach_want).parameters) == ["aim", "w0", "ratio", "lim"]  # no army reading goes in
+
+
+def test_red_banner_only_on_the_banner():
+    import numpy as np
+    f = np.full((1280, 800, 3), (200, 180, 170), np.uint8)  # snowy road
+    assert not moves.red_banner(f)
+    f[440:540] = (30, 20, 210)  # red band across the middle (BGR)
+    assert moves.red_banner(f)
+
+
+def test_red_wall_low_needs_a_wide_bar_at_the_army():
+    import numpy as np
+    f = np.full((1280, 800, 3), (200, 180, 170), np.uint8)
+    f[760:775, 450:500] = (30, 20, 210)  # an enemy health bar beside the army: too narrow
+    assert not moves.red_wall_low(f)
+    f[300:330, 460:620] = (30, 20, 210)  # the wall still far up the road
+    assert not moves.red_wall_low(f)
+    f[755:785, 460:620] = (30, 20, 210)  # the wall's bar down at row 0.60
+    assert moves.red_wall_low(f)
