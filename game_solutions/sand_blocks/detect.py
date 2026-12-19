@@ -1,6 +1,6 @@
 """Read a Sand Blocks screen: the pit grid, the pits (colour + cells) and the sand colour that
 sits lowest in the glass above each column."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
@@ -23,9 +23,14 @@ class Grid:
     ch: float   # row pitch (px)
     rows: int
     cols: int
+    glass: frozenset = frozenset()  # cells the glass reaches down into (stepped glasses): no pit goes there
 
     def center(self, r: float, c: float) -> Tuple[float, float]:
         return self.x0 + (c + 0.5) * self.cw, self.y0 + (r + 0.5) * self.ch
+
+    def top(self, c: int) -> int:
+        """First pit row of column c: right under the glass."""
+        return 1 + max((r for r, cc in self.glass if cc == c), default=-1)
 
 
 @dataclass(frozen=True)
@@ -179,7 +184,7 @@ def read_pits(a: np.ndarray, grid: Grid) -> List[Pit]:
         for cc in range(grid.cols):
             x, y = map(int, grid.center(rr, cc))
             p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
-            if np.abs(CHECKER - p).sum(1).min() < 30:
+            if (rr, cc) in grid.glass or np.abs(CHECKER - p).sum(1).min() < 30:
                 continue
             y = int(y - raise_)
             p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
@@ -226,30 +231,50 @@ def read_pits(a: np.ndarray, grid: Grid) -> List[Pit]:
 
 
 def read_sand(a: np.ndarray, grid: Grid) -> Tuple[List[Optional[str]], Dict[str, int]]:
-    """Scan up from the glass's bottom for the first sand grains above each column."""
-    y_hi = int(grid.y0) - 45  # above the glass's lower lip and the pits' raised tops
-    y_lo = max(0, y_hi - 320)
-    names = names_of(a[y_lo:y_hi, int(grid.x0) + 10:int(grid.x0 + grid.cols * grid.cw) - 10])
-    v, n = np.unique(names[names != ""], return_counts=True)
-    counts = {str(k): int(c) for k, c in zip(v, n)}
+    """Scan up from the glass's bottom (per column: a stepped glass reaches into the grid) for the
+    first sand grains above each column."""
+    counts: Dict[str, int] = {}
     sand = []
     for c in range(grid.cols):
-        x0 = int(c * grid.cw + grid.cw * 0.3)
-        x1 = int((c + 1) * grid.cw - grid.cw * 0.3) - 10
+        y_hi = int(grid.y0 + grid.top(c) * grid.ch) - 45  # above the glass's lower lip and the pits' raised tops
+        y_lo = max(0, int(grid.y0) - 365)
+        x0 = int(grid.x0 + c * grid.cw + grid.cw * 0.3)
+        x1 = int(grid.x0 + (c + 1) * grid.cw - grid.cw * 0.3)
+        names = names_of(a[y_lo:y_hi, x0:x1])
+        for k, n in zip(*np.unique(names[names != ""], return_counts=True)):
+            counts[str(k)] = counts.get(str(k), 0) + int(n)
         found = None
         for y in range(names.shape[0] - 1, -1, -1):
-            found = _majority(names[y, x0:x1], 3)
+            found = _majority(names[y], 3)
             if found:
                 break
         sand.append(found)
     return sand, counts
 
 
+def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
+    """Cells under the top line that are full of sand at the level's start (pits start empty):
+    the glass stepping down into the grid.
+    shortcut: read mid-level, a filling pit in the top row looks like glass; start the bot on a
+    level's first screen (or a popup) until this checks for pit borders."""
+    out = set()
+    for c in range(grid.cols):
+        for r in range(grid.rows):
+            x, y = grid.center(r, c)
+            w = 0.3 * min(grid.cw, grid.ch)
+            if (names_of(a[int(y - w):int(y + w), int(x - w):int(x + w)]) != "").mean() < 0.6:
+                break
+            out.add((r, c))
+    return frozenset(out)
+
+
 def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
     """grid: the one read at the start of the level (pits along the top row can hide its edge)."""
-    grid = grid or find_grid(a)
     if grid is None:
-        return None
+        grid = find_grid(a)
+        if grid is None:
+            return None
+        grid = replace(grid, glass=find_glass(a, grid))
     if empty_cells(a, grid) < max(2, 0.08 * grid.rows * grid.cols):
         return None  # a popup (or a dimmed board under one): no clean empty cells
     pits = read_pits(a, grid)

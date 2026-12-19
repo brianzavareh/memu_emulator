@@ -142,6 +142,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
     pit drags and the popup's close X (which, when out of time, costs a life, never coins).
     use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
+    last_move, same = None, 0
     while not levels or won < levels:
         if time.time() - idle > 90:
             Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")
@@ -168,6 +169,12 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                 time.sleep(0.5)
                 continue
             i, path = mv
+            same = same + 1 if (board.pits[i], path[-1]) == last_move else 0
+            last_move = (board.pits[i], path[-1])
+            if same >= 4:  # the drag doesn't take: misread board or a new kind of object
+                Image.fromarray(img.astype(np.uint8)).save(TRACE / f"repeat_{time.strftime('%H%M%S')}.png")
+                print("Stuck: the same move keeps failing (screen saved in traces/).")
+                return 1
             print(f"  move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
             drag_pit(finger, board, i, path)
             pause(DELAY)

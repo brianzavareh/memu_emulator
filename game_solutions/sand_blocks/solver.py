@@ -8,8 +8,10 @@ from .detect import Board, Pit
 Move = Tuple[int, List[Tuple[int, int]]]  # (pit index, offsets from its spot, one cell per step)
 
 
-def _score(cells, color, sand) -> int:
-    return sum(1 for r, c in cells if r == 0 and sand[c] == color)
+def _score(cells, color, board) -> int:
+    """Pit cells right under sand of their own colour."""
+    g = board.grid
+    return sum(1 for r, c in cells if r == g.top(c) and board.sand[c] == color)
 
 
 def reachable(board: Board, i: int):
@@ -25,7 +27,8 @@ def reachable(board: Board, i: int):
             if o in seen:
                 continue
             cells = [(r + o[0], c + o[1]) for r, c in pit.cells]
-            if all(0 <= r < g.rows and 0 <= c < g.cols and (r, c) not in taken for r, c in cells):
+            if all(0 <= r < g.rows and 0 <= c < g.cols and (r, c) not in taken and (r, c) not in g.glass
+                   for r, c in cells):
                 seen[o] = seen[(dr, dc)] + [o]
                 q.append(o)
     return seen
@@ -34,9 +37,9 @@ def reachable(board: Board, i: int):
 def best_move(board: Board) -> Optional[Move]:
     best, key = None, None
     for i, pit in enumerate(board.pits):
-        now = _score(pit.cells, pit.color, board.sand)
+        now = _score(pit.cells, pit.color, board)
         for o, path in reachable(board, i).items():
-            s = _score([(r + o[0], c + o[1]) for r, c in pit.cells], pit.color, board.sand)
+            s = _score([(r + o[0], c + o[1]) for r, c in pit.cells], pit.color, board)
             k = (s - now, s, -len(path))
             if s > now and (key is None or k > key):
                 best, key = (i, path), k
@@ -51,7 +54,7 @@ def _moved(board: Board, i: int, o) -> Board:
 
 
 def _total(board: Board) -> int:
-    return sum(_score(p.cells, p.color, board.sand) for p in board.pits)
+    return sum(_score(p.cells, p.color, board) for p in board.pits)
 
 
 def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
