@@ -28,7 +28,7 @@ def _shape(p: Pit):
 
 def _sig(b: Board):
     """What a plan depends on: pit spots, blocked cells and the sand over each column."""
-    return frozenset(b.pits), b.blocked, tuple(b.sand)
+    return frozenset(b.pits), b.blocked, tuple(b.sand), tuple(b.grains)
 
 
 class Planner:

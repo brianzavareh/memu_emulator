@@ -9,10 +9,13 @@ from .detect import Board, Pit
 Move = Tuple[int, List[Tuple[int, int]]]  # (pit index, offsets from its spot, one cell per step)
 
 
-def _score(cells, color, board) -> int:
-    """Pit cells right under sand of their own colour."""
+def _score(cells, color, board, started: bool = False) -> int:
+    """Pit cells right under sand of their own colour. A pit already filling also counts stray
+    grains of its colour (they finish it); an empty pit would only stall on them."""
     g = board.grid
-    return sum(1 for r, c in cells if r == g.top(c) and board.sand[c] == color)
+    grains = board.grains if started and board.grains else None
+    return sum(1 for r, c in cells if r == g.top(c) and
+               (board.sand[c] == color or (grains is not None and color in grains[c])))
 
 
 def reachable(board: Board, i: int):
@@ -62,7 +65,7 @@ def _moved(board: Board, i: int, o) -> Board:
     pits = list(board.pits)
     p = pits[i]
     pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
-    return Board(board.grid, pits, board.sand, board.colors_left, board.blocked)
+    return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started)
 
 
 def _total(board: Board) -> int:
@@ -72,16 +75,22 @@ def _total(board: Board) -> int:
 def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.8) -> List[Move]:
     """Whole-level drag sequence on the live board: breadth-first over whole-board states, so the
     first plan found for a result has the fewest drags. A pit placed under sand of its colour
-    stays put while it fills (an obstacle for later drags); pits already filling never move.
+    stays put while it fills (an obstacle for later drags); a pit already filling moves only when
+    that lets more pits fill.
     Best result: most pits placed, then most cells under their sand, then fewest drags.
     shortcut: only the lowest sand colour per column is known; sand under it shows up later,
     so the caller solves again on the live board after each drag."""
+    begun = {i for i, p in enumerate(board.pits) if p.cells in board.started}
+
     def score(b):
-        return [_score(p.cells, p.color, b) for p in b.pits]
+        return [_score(p.cells, p.color, b, i in begun) for i, p in enumerate(b.pits)]
 
     start = score(board)
-    fixed0 = frozenset(i for i, s in enumerate(start) if s > 0)
-    want = sum(1 for i, p in enumerate(board.pits) if i not in fixed0 and p.color in board.sand)
+    placed0 = sum(1 for s in start if s > 0)
+    stray = set().union(*board.grains) if board.grains else set()
+    want = sum(1 for i, p in enumerate(board.pits)
+               if start[i] > 0 or p.color in board.sand or (i in begun and p.color in stray)) - placed0
+    fixed0 = frozenset()  # a filling pit may move once if that clears the way (it keeps its sand)
     key = lambda b: tuple(p.cells for p in b.pits)
     seen = {key(board)}
     best_k, cands = (0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
@@ -115,7 +124,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.8) -> Li
                     sc = score(nb)
                     nf = fixed | {i} if sc[i] > 0 else fixed
                     nm = moves + [(i, path)]
-                    rk = (len(nf) - len(fixed0), sum(sc) - sum(start), -len(nm))
+                    rk = (sum(1 for v in sc if v > 0) - placed0, sum(sc) - sum(start), -len(nm))
                     if rk[:2] > best_k[:2]:
                         best_k, cands = rk, [(nm, nb, nf)]
                     elif rk == best_k:
