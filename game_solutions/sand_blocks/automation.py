@@ -1,7 +1,7 @@
 """Play Sand Blocks levels: read the board, follow the planner's queue of drags (player.py: each
 drag checked on screen before the next), tap Continue between levels.
 
-    python -m game_solutions.sand_blocks.automation [levels] [--vm N] [--guide]   (EMULATOR=memu for MEmu)
+    python -m game_solutions.sand_blocks.automation [levels] [--vm N] [--guide] [--retry]   (EMULATOR=memu for MEmu)
 
 --guide: copy each level's YouTube walkthrough (guide.py) before solving it alone.
 """
@@ -141,13 +141,16 @@ def guide_move(board, script: List[Dict]) -> Optional[Tuple[int, list]]:
     return None
 
 
-def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
+def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) -> int:
     """Play until `levels` levels are won (0: forever). Only ever taps whitelisted buttons,
     pit drags and the popup's close X (which, when out of time, costs a life, never coins).
-    use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
+    use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found.
+    retry: after running out of time, take the lost life and try again; by default stop (exit 2)
+    on the out-of-time popup so the failed try gets studied first. A run started on a fail popup
+    goes on to retry: that is the fixed bot's next try."""
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
-    planner, t0 = Planner(), time.time()
+    planner, t0, played = Planner(), time.time(), 0
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -187,6 +190,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
             print(f"  {time.time() - t0:6.1f}s move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
             planner.started(board, i, path)
             ok, at = mover.execute(board, i, path)
+            played += 1
             closes = 0
             if not ok:
                 print(f"  stopped at {sorted(at.cells) if at else '?'}: planning again from there")
@@ -200,12 +204,18 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                     print(f"level won ({won})")
                 print(f"  tap '{text}'")
                 planner.reset()
-                closes, grid = 0, None  # a new level (or a retry) comes next: read its grid afresh
+                closes, grid, played = 0, None, 0  # a new level (or a retry) comes next: read its grid afresh
                 c.tap(vm, xy[0] + random.randint(-15, 15), xy[1] + random.randint(-6, 6))
                 idle = time.time()
                 break
         else:
             x = red_close(img)
+            if x and btns and played and not retry:
+                # out of time on a level this run played: stop on the popup (the board stays behind
+                # it) so the failure gets looked at before another try costs a life
+                Image.fromarray(img.astype(np.uint8)).save(TRACE / f"failed_{time.strftime('%H%M%S')}.png")
+                print(f"Level failed after {played} drags (screen saved in traces/); not retrying.")
+                return 2
             if x and btns:  # a popup offering a paid way out (out of time): decline it
                 closes += 1
                 if closes > 4:  # the X keeps bringing a popup back: stop before it costs more lives
@@ -229,7 +239,7 @@ def main(argv=None) -> int:
         print(f"Error: cannot connect to instance {vm} over ADB.")
         return 1
     TRACE.mkdir(exist_ok=True)
-    return run(c, vm, levels, "--guide" in args)
+    return run(c, vm, levels, "--guide" in args, "--retry" in args)
 
 
 if __name__ == "__main__":
