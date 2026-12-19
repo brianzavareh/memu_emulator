@@ -159,8 +159,8 @@ if MOVES:
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
     COACHED = bool(CD.get("keys"))
-    CLEAD = float(CD.get("lead", 0.18))  # s the finger goes ahead of Brian's line: the game's reaction (the army starts 0.12-0.20 s
-    # after the finger, median 0.17, + ~0.017 for the start-detection midpoint). Fixed, the same every try; "lead" in the coach file  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
+    CLEAD = float(CD.get("lead", 0.06))  # s the finger goes ahead of Brian's line: the game's reaction, 0.06 s on one clock (the bot's
+    # log, N13 18:58). The older 0.13-0.17 s readings included ~0.05-0.1 s of our own loop delay. Fixed every try; "lead" in the coach file  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
     if PINS: MP_ = mv.apply_pins(MP_, PINS); print(f"coach: {len(PINS)} pins")
     _kt, _kx = np.array(MP_["keys"]).T
@@ -262,7 +262,7 @@ while True:
         missing = 0 if x is not None else missing + 1
         if missing > 40: print(f"troop gone at {t:.1f}s"); break
         if not VF.get("fn"): VF["fn"] = lambda now: mv.coach_want(target(now - t0 + LEAD + CLEAD), W0, RATIO, LIM)  # W0 read at each call
-        VF["hold"] = False; want = VF["want"]
+        VF["hold"] = False; want = mv.coach_want(tgt, W0, RATIO, LIM)  # logged: the finger the 60 Hz thread aims at, at exactly t
         log.write(f"{t:.2f},{'' if x is None else round(x, 3)},{n},{float(np.clip(tgt, *LIM)):.3f},{'' if dv is None else round(dv, 3)},0.000,{want:.0f},{blue_area(f):.5f}\n"); log.flush()
         if t - last_img >= 0.2: last_img = t; cv2.imwrite(f"{out}/t{t:05.1f}.jpg", cv2.resize(f, (400, 640)), [cv2.IMWRITE_JPEG_QUALITY, 80])
         time.sleep(0.02); continue
