@@ -414,7 +414,12 @@ def run_bot(game: str, body: RunReq):
         raise HTTPException(404, f"{game} has no automation.py bot")
     import contextlib
     import importlib
-    module = importlib.import_module(f"game_solutions.{safe(game)}.automation")
+    import sys
+    # drop the game's cached modules so edits to its bot take effect without restarting the studio
+    pkg = f"game_solutions.{safe(game)}"
+    for name in [m for m in sys.modules if m == pkg or m.startswith(pkg + ".")]:
+        del sys.modules[name]
+    module = importlib.import_module(f"{pkg}.automation")
 
     def once():
         with contextlib.redirect_stdout(LogWriter()):
