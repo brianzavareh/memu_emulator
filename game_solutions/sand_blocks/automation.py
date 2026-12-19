@@ -150,7 +150,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
     goes on to retry: that is the fixed bot's next try."""
     finger, won, idle, grids, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
-    planners, t0, played, turn = {}, time.time(), 0, 0  # one planner per board
+    planners, t0, played, turn, taps = {}, time.time(), 0, 0, 0  # one planner per board
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -216,6 +216,11 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                 if "continue" in text:
                     won += 1
                     print(f"level won ({won})")
+                taps = taps + 1 if not played else 0
+                if taps > 4:  # buttons keep leading to popups, never to a board: out of lives most likely
+                    Image.fromarray(img.astype(np.uint8)).save(TRACE / f"loop_{time.strftime('%H%M%S')}.png")
+                    print("Stuck: tapping buttons doesn't start a level (out of lives?); screen saved in traces/.")
+                    return 1
                 print(f"  tap '{text}'")
                 for p in planners.values():
                     p.reset()
