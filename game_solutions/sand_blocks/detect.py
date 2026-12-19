@@ -369,8 +369,7 @@ def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
     out = set()
     for p in pits:
         r, c = min(p.cells)
-        x0, y0 = grid.x0 + c * grid.cw, grid.y0 + (r - 0.2) * grid.ch
-        reg = white[int(y0 + 0.05 * grid.ch):int(y0 + 0.3 * grid.ch), int(x0 + 0.05 * grid.cw):int(x0 + 0.6 * grid.cw)]
+        reg = white[_label_rows(grid, r), int(grid.x0 + (c + 0.05) * grid.cw):int(grid.x0 + (c + 0.6) * grid.cw)]
         cols = np.where(reg.any(0))[0]
         if len(cols) and cols.max() - cols.min() + 1 > 0.31 * grid.cw:  # 0%: ~24 px of a 94 px cell, 37%: ~34
             out.add(p.cells)
@@ -379,9 +378,14 @@ def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
 
 def has_label(white: np.ndarray, grid: Grid, rc) -> bool:
     """Each pit shows its fill ("0%") at its first cell's top-left corner. white: a.min(-1) > 200."""
-    x0, y0 = grid.x0 + rc[1] * grid.cw, grid.y0 + (rc[0] - 0.2) * grid.ch
-    return white[int(y0 + 0.05 * grid.ch):int(y0 + 0.3 * grid.ch),
-                 int(x0 + 0.05 * grid.cw):int(x0 + 0.5 * grid.cw)].mean() > 0.05
+    return white[_label_rows(grid, rc[0]),
+                 int(grid.x0 + (rc[1] + 0.05) * grid.cw):int(grid.x0 + (rc[1] + 0.5) * grid.cw)].mean() > 0.05
+
+
+def _label_rows(grid: Grid, r: int) -> slice:
+    """Fill labels sit just above the pit's cell top (pits are drawn raised): ~23 to 2 px over it."""
+    top = grid.y0 + r * grid.ch
+    return slice(int(top - 0.3 * grid.ch), int(top))
 
 
 def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
@@ -418,5 +422,10 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         return None  # a popup (or a dimmed board under one): no clean empty cells
     blocked = find_blocked(a, grid)
     pits = read_pits(a, grid, blocked)
+    white = a.min(-1) > 200
+    ice = [p for p in pits if p.color == "cyan" and not has_label(white, grid, min(p.cells))]
+    if ice:  # cracked ice (its number changing) reads light blue: pits always show a fill label
+        blocked = blocked | {rc for p in ice for rc in p.cells}
+        pits = [p for p in pits if p not in ice]
     sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits))
     return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts)
