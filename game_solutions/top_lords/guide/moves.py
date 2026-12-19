@@ -122,6 +122,12 @@ def too_fast(keys, vmax):
             if abs(b[1] - a[1]) > vmax * (b[0] - a[0]) + 1e-3]
 
 
+def red_banner(f):
+    """The red "ENEMY AHEAD!" banner across the middle of the screen (BGR frame): a fixed game event, used to re-sync the battle clock once."""
+    h = f.shape[0]; b = f[int(h * 0.33):int(h * 0.43):4, ::4].astype(int)  # N14 runs: banner 0.20-0.33, any other frame <= 0.08
+    return bool((((b[..., 2] > 150) & (b[..., 1] < 70) & (b[..., 0] < 80))).mean() > 0.15)
+
+
 def coach_want(aim, w0, ratio, lim):
     """Coached finger x (px) for the army spot aim: set by Brian's path and the clock alone (his blue line is the finger: no lead, fixed scale). Nothing
     read off the screen moves it: corrections and re-anchors that followed the army reading moved the army on a flat path

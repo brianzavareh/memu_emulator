@@ -152,6 +152,7 @@ def calibrate():  # off the start path (it cost ~0.1 s before the first move): w
         print(f"KX {KX:.3f} (wall stage, sides {[round(float(k), 3) for k in ks]})")
 OPENLEAD = float(os.environ.get("OPENLEAD", "0"))  # extra lead in the first 1.5 s: the guide is often already moving when the card ends
 MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's moves exactly, no rule layers
+SYNC = None
 if MOVES:
     import moves as mv
     from auto import blue_area
@@ -159,6 +160,8 @@ if MOVES:
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
     COACHED = bool(CD.get("keys"))
+    SYNC = CD.get("sync")  # [banner time on Brian's line, window s, start offset s]: optional, per stage
+    if SYNC and len(SYNC) > 2: t0 -= SYNC[2]; print(f"clock: start offset {SYNC[2]:+.2f}s (the banner sync measured it)")  # N14: -0.40..-0.49 s every try: the moves before the banner ran that late
     CLEAD = float(CD.get("lead", 0.06))  # s the finger goes ahead of Brian's line: the game's reaction, 0.06 s on one clock (the bot's
     # log, N13 18:58). The older 0.13-0.17 s readings included ~0.05-0.1 s of our own loop delay. Fixed every try; "lead" in the coach file  # Brian's path, the whole stage: no spike holds/fields, barrel waits, box dodges, kicks, threat guard
     if COACHED: MP_ = mv.coach_plan(MP_, CD["keys"]); PINS = []; print(f"coach: Brian's path exactly, {len(CD['keys'])} points, no automatic rules")
@@ -253,6 +256,8 @@ while True:
     if t > 63: break
     if os.path.exists(STOPF): print(f"stopped from the Coach page at {t:.1f}s"); break
     f = grab(); x, n = troop(f); dv = divider(f); act = ""
+    if SYNC and abs(t - SYNC[0]) < SYNC[1] and mv.red_banner(f):  # the game's own clock: start detection drifts +-0.3 s (N14 banner 9.4-9.8 s), once only
+        t0 += t - SYNC[0]; print(f"clock synced on the ENEMY AHEAD banner: {t - SYNC[0]:+.2f}s"); SYNC = None; t = time.perf_counter() - t0
     tgt = target(t + LEAD + CLEAD) if MOVES and COACHED else target(t + LEAD + (OPENLEAD if t < 1.5 else 0))  # coached: the finger, ahead of Brian's line (where the army should be) by the game's reaction
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly

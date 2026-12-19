@@ -141,3 +141,11 @@ def test_coached_finger_follows_only_the_path():
     assert np.ptp(np.array(a)[flat]) == 0  # 9-20 s blue is flat: zero finger moves
     assert np.allclose(a, [400 + np.interp(t_, *zip(*keys)) * 800 / 1.07 for t_ in np.arange(0, 20, 0.065)])  # finger = blue at the same moment
     assert list(inspect.signature(moves.coach_want).parameters) == ["aim", "w0", "ratio", "lim"]  # no army reading goes in
+
+
+def test_red_banner_only_on_the_banner():
+    import numpy as np
+    f = np.full((1280, 800, 3), (200, 180, 170), np.uint8)  # snowy road
+    assert not moves.red_banner(f)
+    f[440:540] = (30, 20, 210)  # red band across the middle (BGR)
+    assert moves.red_banner(f)

@@ -1,0 +1,18 @@
+﻿try,time,change,max_size,size_10s,size_20s,key_wall,died_s,outcome
+lvl36_run142616,03:57,guide fJzhMOKL49M holds as the line (flat where it stands still),1.99,1.41,0.95,?,28.5,defeat (army smaller than the guide's from 7.5 s: missed the left "3" cage)
+lvl36_run142617,04:05,stay left under the "3" cage until 7.6 s,3.12,1.49,2.90,passed beside it (army left of the wall),50.8,defeat (much better: lived to 50.8 s)
+lvl36_run142618,04:12,hold right under the key wall 9.4-14 s,2.34,1.50,1.20,-22 (went through it negative),28.5,defeat (reverted: our army is too small to turn that wall positive)
+lvl36_run142619,04:19,back to try 2617 (but the 13.6-14.2 s guide points were lost in the revert),1.58,1.28,-,-61 (beside),16.6,defeat (left move too early: walked into the "28"/"60" boxes at 14 s)
+lvl36_run142620,04:27,exactly try 2617's line again,2.32,1.51,1.25,-16 (went through it),38.5,defeat (army a bit further right at 13.5 s so it touched the wall; then hit a box at 15 s)
+lvl36_run142621,04:34,hold -0.08 at 12.6-14.2 s (clear the wall's left side),1.37,1.18,-,-86 (beside),17.7,defeat (walked into the centre "26/22" box at 14-15 s; reverted)
+lvl36_run142622,04:49,try 2617's line + clock re-sync on the ENEMY AHEAD banner (moved -0.47 s),1.87,1.25,1.06,beside,32.6,defeat
+lvl36_run142623,04:56,same line + sync (moved -0.40 s),3.01,1.32,2.55,beside,50.8,defeat (equal best)
+lvl36_run142624,05:03,synced; stay under the key wall until 13.2 s,3.05,1.44,2.54,-76 to -10 then left it beside us,40.1,defeat (wall nearly 0: left it too soon)
+lvl36_run142625,05:10,stay under the wall 0.35 s longer (to 13.55 s),3.00,1.44,2.50,turned +1 at 13.9 s but we stepped left beside it,42.9,defeat
+lvl36_run142626,05:17,stay under the wall to 14.4 s and cross it (no left dip),3.32,1.42,2.82,about -10 when crossed,38.8,defeat
+lvl36_run142627,05:24,same line (cross the wall),3.55,1.44,3.11,about 0 when crossed,38.8,defeat (boss 1 still alive at 30 s with 650)
+lvl36_run142628,05:31,cross the wall then the left dip 0.5 s later,3.60,1.43,2.89,about 0,41.1,defeat (reverted to the 2623 line)
+lvl36_run142629,05:38,the 2623 line again (synced),3.05,1.18,2.17,beside,53.1,defeat (new best)
+lvl36_run142630,05:45,the 2623 line again,1.97,0.99,1.24,beside,33.4,defeat (smaller from 10 s: the moves before the banner run ~0.45 s late)
+lvl36_run142631,05:52,2623 line + start offset 0.45 s (moves before the banner on the guide's clock),1.24,1.01,-,-,17.8,defeat (worse; offset removed again)
+lvl36_run142632,05:59,dodge boss 2's landing 1.4 s earlier (33.6-36.4 s),3.35,1.41,2.83,beside,39.9,defeat (army already collapsed at 26-30 s under boss 1; reverted)
