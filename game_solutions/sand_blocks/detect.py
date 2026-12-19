@@ -295,28 +295,33 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
     return pits
 
 
-def read_sand(a: np.ndarray, grid: Grid):
+def read_sand(a: np.ndarray, grid: Grid, white: bool = True):
     """Scan up from the glass's bottom (per column: a stepped glass reaches into the grid) for the
     first sand grains above each column; also every colour with a few grains in the column's lowest
     band (stray dots left after a colour drained: a nearly full pit needs exactly those)."""
     counts: Dict[str, int] = {}
     sand, grains, amounts = [], [], []
     for c in range(grid.cols):
-        y_hi = int(grid.y0 + grid.top(c) * grid.ch) - 45  # above the glass's lower lip and the pits' raised tops
+        y_hi = int(grid.y0 + grid.top(c) * grid.ch) - 33  # down to the glass floor (its lip starts ~32 px above the cells), above the pits' raised tops
         y_lo = max(0, int(grid.y0) - 365)
         x0 = int(grid.x0 + c * grid.cw + grid.cw * 0.3)
         x1 = int(grid.x0 + (c + 1) * grid.cw - grid.cw * 0.3)
         names = names_of(a[y_lo:y_hi, x0:x1])
+        if not white:
+            names[names == "white"] = ""
         for k, n in zip(*np.unique(names[names != ""], return_counts=True)):
             counts[str(k)] = counts.get(str(k), 0) + int(n)
         found = None
         for y in range(names.shape[0] - 1, -1, -1):
             found = _majority(names[y], 3)
-            if found:
+            if found:  # the lowest grains, by the majority of a short band (the floor's shade shifts hues a little)
+                found = _majority(names[max(0, y - 12):y + 1].ravel(), 3)
                 break
         sand.append(found)
         # the band just above the lowest grains (whole cell width: dots sit anywhere)
         wide = names_of(a[y_lo:y_hi, int(grid.x0 + c * grid.cw) + 4:int(grid.x0 + (c + 1) * grid.cw) - 4])
+        if not white:
+            wide[wide == "white"] = ""
         rows = np.where((wide != "").sum(1) > 0)[0]
         band = wide[max(0, rows[-1] - 8):rows[-1] + 1] if len(rows) else wide[:0]  # grains touching the bottom: only those can pour
         v, n = np.unique(band[band != ""], return_counts=True)
@@ -381,5 +386,5 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         return None  # a popup (or a dimmed board under one): no clean empty cells
     blocked = find_blocked(a, grid)
     pits = read_pits(a, grid, blocked)
-    sand, counts, grains, amounts = read_sand(a, grid)
+    sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits))
     return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts)
