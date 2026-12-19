@@ -86,9 +86,12 @@ def red_close(img: np.ndarray) -> Optional[Tuple[int, int]]:
     r, g, b = img[..., 0], img[..., 1], img[..., 2]
     m = ((r > 200) & (g < 90) & (b < 90)).astype(np.uint8)
     m[700:] = 0
+    m[:170] = 0  # the lives heart in the top bar is red and round too
     n, _, stats, cen = cv2.connectedComponentsWithStats(m)
     for (x, y, w, h, area), (cx, cy) in zip(stats[1:], cen[1:]):
-        if 30 < w < 90 and 0.75 < w / h < 1.33 and area > 0.4 * w * h and cx > 500:
+        mid = img[int(cy) - 5:int(cy) + 6, int(cx) - 5:int(cx) + 6]
+        if 30 < w < 90 and 0.75 < w / h < 1.33 and area > 0.4 * w * h and cx > 500 \
+                and (mid.min(-1) > 200).mean() > 0.2:  # the white cross
             return int(cx), int(cy)
     return None
 
