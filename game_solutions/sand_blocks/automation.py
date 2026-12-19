@@ -142,7 +142,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
     pit drags and the popup's close X (which, when out of time, costs a life, never coins).
     use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
-    last_move, same, queue = None, 0, []
+    last_move, same, queue, closes = None, 0, [], 0
     while not levels or won < levels:
         if time.time() - idle > 90:
             Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")
@@ -187,6 +187,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                 return 1
             print(f"  move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
             drag_pit(finger, board, i, path)
+            closes = 0
             if queue:  # the next drag's pit was planned from the board after this one
                 o = path[-1]
                 p = board.pits[i]
@@ -201,14 +202,21 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                     won += 1
                     print(f"level won ({won})")
                 print(f"  tap '{text}'")
+                closes = 0
                 c.tap(vm, xy[0] + random.randint(-15, 15), xy[1] + random.randint(-6, 6))
                 idle = time.time()
                 break
         else:
             x = red_close(img)
             if x and btns:  # a popup offering a paid way out (out of time): decline it
+                closes += 1
+                if closes > 4:  # the X keeps bringing a popup back: stop before it costs more lives
+                    Image.fromarray(img.astype(np.uint8)).save(TRACE / f"popup_{time.strftime('%H%M%S')}.png")
+                    print("Stuck: a popup won't close (screen saved in traces/).")
+                    return 1
                 print("  close popup (out of time?)")
                 c.tap(vm, *x)
+                time.sleep(1.5)  # let it animate away before looking again
                 idle = time.time()
         time.sleep(random.uniform(1.0, 1.6))
     return 0
