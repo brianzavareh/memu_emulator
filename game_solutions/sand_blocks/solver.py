@@ -109,7 +109,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 1.2) -> Li
     fixed0 = frozenset()  # a filling pit may move once if that clears the way (it keeps its sand)
     key = lambda b: tuple(p.cells for p in b.pits)
     seen = {key(board)}
-    best_k, cands = (0, 0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
+    best_k, cands = (0, 0, 0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
     frontier = [(board, fixed0, [])]
     extra = 0
     t_end = time.time() + max_seconds  # the level clock runs: a good plan now beats a perfect one late
@@ -141,8 +141,11 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 1.2) -> Li
                     sc = score(nb)
                     nf = fixed | {i} if sc[i] > 0 else fixed
                     nm = moves + [(i, path)]
-                    rk = (sum(1 for v in sc if v > 0) - placed0, supply(nb, sc) - supply0, sum(sc) - sum(start), -len(nm))
-                    if rk[:3] > best_k[:3]:
+                    # moving a pit that is already filling only pays if it lets more pits fill
+                    churn = len({j for j, _ in nm if start[j] > 0})
+                    rk = (sum(1 for v in sc if v > 0) - placed0, -churn, supply(nb, sc) - supply0,
+                          sum(sc) - sum(start), -len(nm))
+                    if rk[:4] > best_k[:4]:
                         best_k, cands = rk, [(nm, nb, nf)]
                     elif rk == best_k:
                         cands.append((nm, nb, nf))
