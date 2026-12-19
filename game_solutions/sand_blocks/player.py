@@ -1,0 +1,121 @@
+"""Plan and move, side by side.
+
+Planner keeps the queue of drags for the live board: it checks the next queued drag still fits
+the board, and solves again (on a background thread, while a drag is running) when it doesn't.
+Mover follows one queued path exactly, then watches the target cells and returns as soon as the
+pit is there, or tells where it stopped so the planner can take over from that spot.
+"""
+import threading
+import time
+from collections import deque
+from typing import Callable, Optional, Tuple
+
+import numpy as np
+
+from .detect import Board, Pit, cell_color, read_board
+from .solver import Move, _moved, reachable, solve
+
+
+def shifted(p: Pit, o) -> Pit:
+    return Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
+
+
+def _shape(p: Pit):
+    r0 = min(r for r, _ in p.cells)
+    c0 = min(c for _, c in p.cells)
+    return frozenset((r - r0, c - c0) for r, c in p.cells)
+
+
+def _sig(b: Board):
+    """What a plan depends on: pit spots, blocked cells and the sand over each column."""
+    return frozenset(b.pits), b.blocked, tuple(b.sand)
+
+
+class Planner:
+    def __init__(self, solver: Callable[[Board], list] = solve):
+        self.solver = solver
+        self.queue = deque()           # (pit as it stands before its drag, path of offsets)
+        self._ahead = None             # (signature of a predicted board, its plan)
+        self._thread = None
+
+    def next(self, board: Board) -> Optional[Move]:
+        """The next drag for this board: the queued one if it still fits, else a fresh plan."""
+        if self.queue:
+            pit, path = self.queue[0]
+            if pit in board.pits:
+                i = board.pits.index(pit)
+                free_path = reachable(board, i).get(path[-1])
+                if free_path is not None:
+                    return i, free_path  # same target, by a path that is free now
+        self.wait()
+        if self._ahead and self._ahead[0] == _sig(board):
+            plan = self._ahead[1]      # solved during the last drag, for exactly this board
+        else:
+            plan = self.solver(board)
+            if plan:
+                print("  board:\n    " + "\n    ".join(board.matrix()) + f"\n  plan: {len(plan)} drags")
+        self._ahead = None
+        self.queue = deque((board.pits[i], path) for i, path in plan)
+        if not self.queue:
+            return None
+        return board.pits.index(self.queue[0][0]), self.queue[0][1]
+
+    def started(self, board: Board, i: int, path) -> None:
+        """A drag began: pop it, and if the queue runs dry after it, plan the board it should
+        leave behind while the finger moves (the drag waits on adb, so this thread gets the CPU)."""
+        if self.queue and self.queue[0][0] == board.pits[i]:
+            self.queue.popleft()
+        else:
+            self.queue.clear()
+        if self.queue:
+            return
+        after = _moved(board, i, path[-1])
+
+        def work():
+            self._ahead = (_sig(after), self.solver(after))
+        self._thread = threading.Thread(target=work, daemon=True)
+        self._thread.start()
+
+    def wait(self) -> None:
+        if self._thread is not None:
+            self._thread.join()
+            self._thread = None
+
+    def reset(self) -> None:
+        self.wait()
+        self.queue.clear()
+        self._ahead = None
+
+
+class Mover:
+    def __init__(self, grab: Callable[[], np.ndarray], drag: Callable[[Board, int, list], None]):
+        self.grab, self.drag = grab, drag
+
+    def execute(self, board: Board, i: int, path, timeout: float = 0.8) -> Tuple[bool, Optional[Pit]]:
+        """Drag pit i along path; (True, pit at its target) once the screen shows it there (or it
+        filled up and vanished), else (False, where it stopped / None if it can't be found)."""
+        pit = board.pits[i]
+        target = shifted(pit, path[-1])
+        left = pit.cells - target.cells
+        g = board.grid
+        self.drag(board, i, path)
+        end = time.time() + timeout
+        a = None
+        while time.time() < end:
+            a = self.grab()
+            if all(cell_color(a, g, rc) == pit.color for rc in target.cells) and \
+                    sum(cell_color(a, g, rc) is None for rc in left) * 2 >= len(left):
+                return True, target
+        now = read_board(a, g) if a is not None else None
+        if now is None:
+            return False, None
+        same = [p for p in now.pits if p.color == pit.color and _shape(p) == _shape(pit)
+                and p not in board.pits]
+        if not same and pit not in now.pits and target not in now.pits:
+            return True, None          # it filled and vanished on the way
+        if target in now.pits:
+            return True, target
+        if pit in now.pits:
+            return False, pit          # didn't move at all
+        tr, tc = min(target.cells)
+        return False, min(same, key=lambda p: abs(min(p.cells)[0] - tr) + abs(min(p.cells)[1] - tc)) if same else None

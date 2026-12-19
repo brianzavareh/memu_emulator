@@ -61,3 +61,39 @@ def test_solve_plans_the_whole_level():
     placed = {b.pits[i].color: path[-1] for i, path in moves}
     assert placed == {"red": (-3, 1), "blue": (-3, -2)}
     assert b.matrix() == ["brr", "...", "...", "...", "r.b"]
+
+
+def test_planner_follows_its_queue_and_replans_when_the_board_differs():
+    from game_solutions.sand_blocks.player import Planner, shifted
+    calls = []
+
+    def solver(b):
+        calls.append(b)
+        return plan_all(b)
+    from game_solutions.sand_blocks.solver import solve as plan_all
+    b = board([("red", [(3, 0)]), ("blue", [(3, 2)])], ["blue", "red", "red"])
+    p = Planner(solver)
+    i, path = p.next(b)
+    p.started(b, i, path)
+    p.wait()
+    b2 = Board(G, [shifted(q, path[-1]) if k == i else q for k, q in enumerate(b.pits)], b.sand)
+    j, path2 = p.next(b2)  # the queued second drag, no new solve
+    assert len(calls) == 1 and j != i
+    # the board moved on in a way the plan didn't expect: solve again
+    b3 = Board(G, [Pit("blue", frozenset({(2, 2)})), b2.pits[i]], b.sand)
+    p.next(b3)
+    assert len(calls) == 2
+
+
+def test_mover_reports_where_a_drag_stopped(monkeypatch):
+    from game_solutions.sand_blocks import player
+    b = board([("red", [(3, 0)])], ["blue", "red", "red"])
+    stopped = Board(G, [Pit("red", frozenset({(2, 0)}))], b.sand)
+    monkeypatch.setattr(player, "cell_color", lambda a, g, rc: None)
+    monkeypatch.setattr(player, "read_board", lambda a, g: stopped)
+    m = player.Mover(lambda: np.zeros((4, 4, 3), int), lambda *a: None)
+    ok, at = m.execute(b, 0, [(0, 0), (-1, 0), (-2, 0), (-3, 0), (-3, 1)], timeout=0.05)
+    assert not ok and at == stopped.pits[0]
+    monkeypatch.setattr(player, "cell_color", lambda a, g, rc: "red" if rc == (0, 1) else None)
+    ok, at = m.execute(b, 0, [(0, 0), (-1, 0), (-2, 0), (-3, 0), (-3, 1)])
+    assert ok and at.cells == frozenset({(0, 1)})

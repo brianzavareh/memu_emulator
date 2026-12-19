@@ -1,5 +1,5 @@
-"""Play Sand Blocks levels: read the board, slide the best pit under its sand, wait for the pour,
-repeat; tap Continue between levels.
+"""Play Sand Blocks levels: read the board, follow the planner's queue of drags (player.py: each
+drag checked on screen before the next), tap Continue between levels.
 
     python -m game_solutions.sand_blocks.automation [levels] [--vm N] [--guide]   (EMULATOR=memu for MEmu)
 
@@ -20,10 +20,11 @@ from game_solutions.common.touch import Finger, pause
 
 from .detect import read_board
 from . import guide
-from .solver import solve, reachable
+from .player import Mover, Planner
+from .solver import reachable
 
 TRACE = Path(__file__).parent / "traces"
-DELAY = {"min": 0.1, "max": 0.25}   # pause between moves (s): the level clock is tight
+DELAY = {"min": 0.05, "max": 0.15}   # pause after a drag (s): the level clock is tight
 
 
 def grab(c, vm) -> np.ndarray:
@@ -145,7 +146,9 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
     pit drags and the popup's close X (which, when out of time, costs a life, never coins).
     use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
-    last_move, same, queue, closes, checked = None, 0, [], 0, 0.0
+    last_move, same, closes, checked = None, 0, 0, 0.0
+    planner = Planner()
+    mover = Mover(lambda: grab(c, vm), lambda b, i, path: (drag_pit(finger, b, i, path), pause(DELAY)))
     while not levels or won < levels:
         if time.time() - idle > 90:
             Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")
@@ -169,18 +172,10 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
         if board is not None and board.pits:
             mv = guide_move(board, script) if script else None
             if mv is None:
-                # follow the plan while the live board is what it predicted, else solve again
-                if not queue or queue[0][0] not in board.pits:
-                    queue = []
-                    for i, path in solve(board):
-                        queue.append((board.pits[i], path))
-                    if queue:
-                        print("  board:\n    " + "\n    ".join(board.matrix()) + f"\n  plan: {len(queue)} drags")
-                if not queue:
-                    time.sleep(0.5)
-                    continue
-                pit, path = queue.pop(0)
-                mv = (board.pits.index(pit), path)
+                mv = planner.next(board)  # the queued drag if it still fits the board, else a new plan
+            if mv is None:
+                time.sleep(0.3)
+                continue
             i, path = mv
             same = same + 1 if (board.pits[i], path[-1]) == last_move else 0
             last_move = (board.pits[i], path[-1])
@@ -189,14 +184,12 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                 print("Stuck: the same move keeps failing (screen saved in traces/).")
                 return 1
             print(f"  move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
-            drag_pit(finger, board, i, path)
+            planner.started(board, i, path)
+            ok, at = mover.execute(board, i, path)
             closes = 0
-            if queue:  # the next drag's pit was planned from the board after this one
-                o = path[-1]
-                p = board.pits[i]
-                moved = type(p)(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
-                queue = [(moved if q == p else q, qp) for q, qp in queue]
-            pause(DELAY)  # sand pours while we go on: the next read shows the board as it is now
+            if not ok:
+                print(f"  stopped at {sorted(at.cells) if at else '?'}: planning again from there")
+                planner.reset()
             idle = time.time()
             continue
         for text, xy in btns:
@@ -205,7 +198,8 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                     won += 1
                     print(f"level won ({won})")
                 print(f"  tap '{text}'")
-                closes, grid, queue = 0, None, []  # a new level (or a retry) comes next: read its grid afresh
+                planner.reset()
+                closes, grid = 0, None  # a new level (or a retry) comes next: read its grid afresh
                 c.tap(vm, xy[0] + random.randint(-15, 15), xy[1] + random.randint(-6, 6))
                 idle = time.time()
                 break

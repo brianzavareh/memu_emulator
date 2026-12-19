@@ -190,6 +190,19 @@ def empty_cells(a: np.ndarray, grid: Grid) -> int:
     return n
 
 
+def cell_color(a: np.ndarray, grid: Grid, rc) -> Optional[str]:
+    """One cell, quickly: None when empty, else the colour of what's on it (as read_pits names
+    cells: by the raised pit face). For checking a drag landed, not for reading a board."""
+    q = int(min(grid.cw, grid.ch) * 0.3)
+    x, y = map(int, grid.center(*rc))
+    p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
+    if np.abs(CHECKER - p).sum(1).min() < 30:
+        return None
+    y = int(y - 0.2 * grid.ch)
+    hx, hy = int(grid.cw * 0.42), int(grid.ch * 0.42)
+    return _majority(names_of(a[y - hy:y + int(hy * 0.6), x - hx:x + hx]).ravel(), 40)
+
+
 def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
     """Lane walls (from level 10: cells mostly covered by the frame's light lip colour) and ice
     blocks (a big white number on light blue, counting down one per finished pit; gone at 0)."""
