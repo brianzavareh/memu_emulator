@@ -65,19 +65,21 @@ def _moved(board: Board, i: int, o) -> Board:
     pits = list(board.pits)
     p = pits[i]
     pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
-    return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started)
+    return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started,
+                 board.amounts)
 
 
 def _total(board: Board) -> int:
     return sum(_score(p.cells, p.color, board) for p in board.pits)
 
 
-def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.8) -> List[Move]:
+def solve(board: Board, max_states: int = 30000, max_seconds: float = 1.2) -> List[Move]:
     """Whole-level drag sequence on the live board: breadth-first over whole-board states, so the
     first plan found for a result has the fewest drags. A pit placed under sand of its colour
     stays put while it fills (an obstacle for later drags); a pit already filling moves only when
     that lets more pits fill.
-    Best result: most pits placed, then most cells under their sand, then fewest drags.
+    Best result: most pits placed, then the most sand of their colours above them, then most
+    cells under their sand, then fewest drags.
     shortcut: only the lowest sand colour per column is known; sand under it shows up later,
     so the caller solves again on the live board after each drag."""
     begun = {i for i, p in enumerate(board.pits) if p.cells in board.started}
@@ -87,14 +89,29 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.8) -> Li
 
     start = score(board)
     placed0 = sum(1 for s in start if s > 0)
+
+    def supply(b, sc):
+        """Sand of its colour above each placed pit, in steps of about a tenth of a column: a pit
+        under a big heap of its colour drains it (and uncovers what's below) faster than one
+        under a few stray grains."""
+        if not b.amounts:
+            return 0
+        tot = 0
+        for p, v in zip(b.pits, sc):
+            if v > 0:
+                tot += sum(b.amounts[c].get(p.color, 0) for c in {c for _, c in p.cells}) // 2500
+        return tot
+
+    supply0 = supply(board, start)
     stray = set().union(*board.grains) if board.grains else set()
     want = sum(1 for i, p in enumerate(board.pits)
                if start[i] > 0 or p.color in board.sand or (i in begun and p.color in stray)) - placed0
     fixed0 = frozenset()  # a filling pit may move once if that clears the way (it keeps its sand)
     key = lambda b: tuple(p.cells for p in b.pits)
     seen = {key(board)}
-    best_k, cands = (0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
+    best_k, cands = (0, 0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
     frontier = [(board, fixed0, [])]
+    extra = 0
     t_end = time.time() + max_seconds  # the level clock runs: a good plan now beats a perfect one late
 
     def pick():
@@ -124,14 +141,16 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.8) -> Li
                     sc = score(nb)
                     nf = fixed | {i} if sc[i] > 0 else fixed
                     nm = moves + [(i, path)]
-                    rk = (sum(1 for v in sc if v > 0) - placed0, sum(sc) - sum(start), -len(nm))
-                    if rk[:2] > best_k[:2]:
+                    rk = (sum(1 for v in sc if v > 0) - placed0, supply(nb, sc) - supply0, sum(sc) - sum(start), -len(nm))
+                    if rk[:3] > best_k[:3]:
                         best_k, cands = rk, [(nm, nb, nf)]
                     elif rk == best_k:
                         cands.append((nm, nb, nf))
                     nxt.append((nb, nf, nm))
         if cands and best_k[0] == want:
-            return pick()  # every pit that has sand above the board is placed, in the fewest drags
+            extra += 1  # every pit that can is placed: a couple more drags may still buy a bigger heap
+            if extra > 5:
+                return pick()
         frontier = nxt
     return pick()
 

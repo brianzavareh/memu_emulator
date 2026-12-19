@@ -52,6 +52,7 @@ class Board:
     blocked: frozenset = frozenset()   # cells no pit can enter: lane walls, numbered ice blocks
     grains: List[frozenset] = field(default_factory=list)  # per column: colours of any grains at the bottom (stray dots too)
     started: frozenset = frozenset()   # cell sets of the pits that have begun filling (label past 0%)
+    amounts: List[Dict[str, int]] = field(default_factory=list)  # per column: sand pixels of each colour above it
 
     def matrix(self) -> List[str]:
         """The board as rows of text: '#' glass, 'X' wall or ice, '.' empty, else the pit's colour initial
@@ -294,12 +295,12 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
     return pits
 
 
-def read_sand(a: np.ndarray, grid: Grid) -> Tuple[List[Optional[str]], Dict[str, int], List[frozenset]]:
+def read_sand(a: np.ndarray, grid: Grid):
     """Scan up from the glass's bottom (per column: a stepped glass reaches into the grid) for the
     first sand grains above each column; also every colour with a few grains in the column's lowest
     band (stray dots left after a colour drained: a nearly full pit needs exactly those)."""
     counts: Dict[str, int] = {}
-    sand, grains = [], []
+    sand, grains, amounts = [], [], []
     for c in range(grid.cols):
         y_hi = int(grid.y0 + grid.top(c) * grid.ch) - 45  # above the glass's lower lip and the pits' raised tops
         y_lo = max(0, int(grid.y0) - 365)
@@ -317,10 +318,12 @@ def read_sand(a: np.ndarray, grid: Grid) -> Tuple[List[Optional[str]], Dict[str,
         # the band just above the lowest grains (whole cell width: dots sit anywhere)
         wide = names_of(a[y_lo:y_hi, int(grid.x0 + c * grid.cw) + 4:int(grid.x0 + (c + 1) * grid.cw) - 4])
         rows = np.where((wide != "").sum(1) > 0)[0]
-        band = wide[max(0, rows[-1] - 30):rows[-1] + 1] if len(rows) else wide[:0]
+        band = wide[max(0, rows[-1] - 8):rows[-1] + 1] if len(rows) else wide[:0]  # grains touching the bottom: only those can pour
         v, n = np.unique(band[band != ""], return_counts=True)
-        grains.append(frozenset(str(k) for k, m in zip(v, n) if m >= 6))  # fewer: blended edges between colours
-    return sand, counts, grains
+        grains.append(frozenset(str(k) for k, m in zip(v, n) if m >= 4))  # fewer: blended edges between colours
+        v, n = np.unique(wide[wide != ""], return_counts=True)
+        amounts.append({str(k): int(m) for k, m in zip(v, n)})
+    return sand, counts, grains, amounts
 
 
 def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
@@ -378,5 +381,5 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         return None  # a popup (or a dimmed board under one): no clean empty cells
     blocked = find_blocked(a, grid)
     pits = read_pits(a, grid, blocked)
-    sand, counts, grains = read_sand(a, grid)
-    return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits))
+    sand, counts, grains, amounts = read_sand(a, grid)
+    return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts)
