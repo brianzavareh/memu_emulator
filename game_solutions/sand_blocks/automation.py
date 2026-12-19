@@ -20,7 +20,7 @@ from game_solutions.common.touch import Finger, pause
 
 from .detect import read_board
 from . import guide
-from .solver import plan, reachable
+from .solver import solve, reachable
 
 TRACE = Path(__file__).parent / "traces"
 DELAY = {"min": 0.25, "max": 0.6}   # pause between moves (s)
@@ -142,7 +142,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
     pit drags and the popup's close X (which, when out of time, costs a life, never coins).
     use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
-    last_move, same = None, 0
+    last_move, same, queue = None, 0, []
     while not levels or won < levels:
         if time.time() - idle > 90:
             Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")
@@ -164,10 +164,20 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                 script = list(g["moves"]) if g and (g["rows"], g["cols"]) == (grid.rows, grid.cols) else []
                 print(f"level {level}: {len(script)} guide moves")
         if board is not None and board.pits:
-            mv = guide_move(board, script) or plan(board)
+            mv = guide_move(board, script) if script else None
             if mv is None:
-                time.sleep(0.5)
-                continue
+                # follow the plan while the live board is what it predicted, else solve again
+                if not queue or queue[0][0] not in board.pits:
+                    queue = []
+                    for i, path in solve(board):
+                        queue.append((board.pits[i], path))
+                    if queue:
+                        print("  board:\n    " + "\n    ".join(board.matrix()) + f"\n  plan: {len(queue)} drags")
+                if not queue:
+                    time.sleep(0.5)
+                    continue
+                pit, path = queue.pop(0)
+                mv = (board.pits.index(pit), path)
             i, path = mv
             same = same + 1 if (board.pits[i], path[-1]) == last_move else 0
             last_move = (board.pits[i], path[-1])
@@ -177,8 +187,12 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                 return 1
             print(f"  move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
             drag_pit(finger, board, i, path)
-            pause(DELAY)
-            wait_still(c, vm, 150)
+            if queue:  # the next drag's pit was planned from the board after this one
+                o = path[-1]
+                p = board.pits[i]
+                moved = type(p)(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
+                queue = [(moved if q == p else q, qp) for q, qp in queue]
+            pause(DELAY)  # sand pours while we go on: the next read shows the board as it is now
             idle = time.time()
             continue
         for text, xy in btns:

@@ -1,5 +1,6 @@
 """Pick the next pit move: slide a pit (whole-cell steps, around the other pits) so that as many of
 its top cells as possible sit under sand of its own colour."""
+import time
 from collections import deque
 from typing import List, Optional, Tuple
 
@@ -57,18 +58,32 @@ def _total(board: Board) -> int:
     return sum(_score(p.cells, p.color, board) for p in board.pits)
 
 
-def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
-    """First drag of the shortest drag sequence that puts more pit cells under their own sand
-    (breadth-first over whole-board states: making room takes several drags on packed boards).
-    Among plans of one length the biggest gain wins."""
-    start = _total(board)
-    key = lambda b: tuple(sorted((p.color, p.cells) for p in b.pits))
+def solve(board: Board, max_states: int = 30000, max_seconds: float = 2.0) -> List[Move]:
+    """Whole-level drag sequence on the live board: breadth-first over whole-board states, so the
+    first plan found for a result has the fewest drags. A pit placed under sand of its colour
+    stays put while it fills (an obstacle for later drags); pits already filling never move.
+    Best result: most pits placed, then most cells under their sand, then fewest drags.
+    shortcut: only the lowest sand colour per column is known; sand under it shows up later,
+    so the caller solves again on the live board after each drag."""
+    def score(b):
+        return [_score(p.cells, p.color, b) for p in b.pits]
+
+    start = score(board)
+    fixed0 = frozenset(i for i, s in enumerate(start) if s > 0)
+    want = sum(1 for i, p in enumerate(board.pits) if i not in fixed0 and p.color in board.sand)
+    key = lambda b: tuple(p.cells for p in b.pits)
     seen = {key(board)}
-    frontier = [(board, None)]
-    while frontier and len(seen) < max_states:
-        best, nxt = None, []
-        for b, first in frontier:
+    best, best_k = [], (0, 0, 0)
+    frontier = [(board, fixed0, [])]
+    t_end = time.time() + max_seconds  # the level clock runs: a good plan now beats a perfect one late
+    while frontier and len(seen) < max_states and time.time() < t_end:
+        nxt = []
+        for b, fixed, moves in frontier:
+            if time.time() > t_end:
+                break
             for i in range(len(b.pits)):
+                if i in fixed:
+                    continue
                 for o, path in reachable(b, i).items():
                     if o == (0, 0):
                         continue
@@ -77,13 +92,20 @@ def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
                     if k in seen:
                         continue
                     seen.add(k)
-                    f = first or (i, path)
-                    gain = _total(nb) - start
-                    if gain > 0 and (best is None or gain > best[0] or
-                                     (gain == best[0] and len(f[1]) < len(best[1][1]))):
-                        best = (gain, f)
-                    nxt.append((nb, f))
-        if best:
-            return best[1]
+                    sc = score(nb)
+                    nf = fixed | {i} if sc[i] > 0 else fixed
+                    nm = moves + [(i, path)]
+                    rk = (len(nf) - len(fixed0), sum(sc) - sum(start), -len(nm))
+                    if rk[:2] > best_k[:2]:
+                        best, best_k = nm, rk
+                        if rk[0] == want:
+                            return best  # every pit that has sand above the board is placed
+                    nxt.append((nb, nf, nm))
         frontier = nxt
-    return None
+    return best
+
+
+def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
+    """First drag of solve()."""
+    moves = solve(board, max_states)
+    return moves[0] if moves else None

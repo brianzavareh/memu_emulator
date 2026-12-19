@@ -50,3 +50,12 @@ def test_stepped_glass_pits_fill_from_lower_row():
     b = Board(Grid(**{**b.grid.__dict__, "glass": frozenset({(0, 0)})}), b.pits, b.sand, b.colors_left)
     i, path = plan(b)
     assert path[-1] == (-2, 0)
+
+
+def test_solve_plans_the_whole_level():
+    from game_solutions.sand_blocks.solver import solve
+    b = board([("red", [(3, 0)]), ("blue", [(3, 2)])], ["blue", "red", "red"])
+    moves = solve(b)
+    placed = {b.pits[i].color: path[-1] for i, path in moves}
+    assert placed == {"red": (-3, 1), "blue": (-3, -2)}
+    assert b.matrix() == ["brr", "...", "...", "...", "r.b"]

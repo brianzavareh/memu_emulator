@@ -46,6 +46,17 @@ class Board:
     sand: List[Optional[str]]          # lowest sand colour above each column (None: no sand)
     colors_left: Dict[str, int] = field(default_factory=dict)  # sand pixels per colour in the glass
 
+    def matrix(self) -> List[str]:
+        """The board as rows of text: '#' glass, '.' empty, else the pit's colour initial
+        (capital while it sits under its own sand and fills). Sand colours on top."""
+        g = self.grid
+        rows = [["#" if (r, c) in g.glass else "." for c in range(g.cols)] for r in range(g.rows)]
+        for p in self.pits:
+            filling = any(r == g.top(c) and self.sand[c] == p.color for r, c in p.cells)
+            for r, c in p.cells:
+                rows[r][c] = p.color[0].upper() if filling else p.color[0]
+        return ["".join((s or " ")[0] for s in self.sand)] + ["".join(r) for r in rows]
+
 
 def names_of(px: np.ndarray) -> np.ndarray:
     """Colour name of each RGB pixel (..., 3), '' where it isn't a bright, saturated colour
@@ -62,7 +73,9 @@ def names_of(px: np.ndarray) -> np.ndarray:
     out = np.array(_NAMES)[idx]
     # the purple backdrop is a duller purple than purple sand (s ~1) or a purple pit border (v 1)
     ok &= ~((out == "purple") & (s < 0.9) & (mx < 0.95))
-    return np.where(ok, out, "")
+    # white/grey sand and pits (from level 9): light and colourless; the frame's light lip is lavender (s > 0.27)
+    white = (mx >= 0.6) & (s < 0.18)
+    return np.where(white, "white", np.where(ok, out, ""))
 
 
 def color_name(rgb) -> Optional[str]:
