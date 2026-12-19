@@ -18,7 +18,7 @@ from PIL import Image
 from android_controller import BlueStacksController
 from game_solutions.common.touch import Finger, pause
 
-from .detect import read_board
+from .detect import find_grids, read_board
 from . import guide
 from .player import Mover, Planner, Speed
 from .solver import reachable
@@ -148,9 +148,9 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
     retry: after running out of time, take the lost life and try again; by default stop (exit 2)
     on the out-of-time popup so the failed try gets studied first. A run started on a fail popup
     goes on to retry: that is the fixed bot's next try."""
-    finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
+    finger, won, idle, grids, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
-    planner, t0, played = Planner(), time.time(), 0
+    planners, t0, played, turn = {}, time.time(), 0, 0  # one planner per board
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -165,21 +165,33 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             checked = time.time()
         img = grab(c, vm)
         btns = buttons(img)
-        board = None if btns else read_board(img, grid)  # a button means a popup is up
-        if board is not None and grid is None:
-            grid = board.grid
-            if use_guide:
+        if not btns and grids is None:
+            grids = find_grids(img) or None
+            if grids and len(grids) > 1:
+                print(f"  {len(grids)} boards")
+            grid = grids[0] if grids and len(grids) == 1 else None
+            if grid and use_guide:
                 level = level_number(img)
                 g = guide.guide(level) if level else None
                 script = list(g["moves"]) if g and (g["rows"], g["cols"]) == (grid.rows, grid.cols) else []
                 print(f"level {level}: {len(script)} guide moves")
-        if board is not None and board.pits:
+        # a button means a popup is up; boards take turns so both fill while the timer runs
+        boards = [] if btns or not grids else [(k, read_board(img, g)) for k, g in enumerate(grids)]
+        boards = [(k, b) for k, b in boards if b is not None and b.pits]
+        boards = boards[turn % len(boards):] + boards[:turn % len(boards)] if boards else []
+        mv = None
+        for k, board in boards:
+            planner = planners.setdefault(k, Planner())
             mv = guide_move(board, script) if script else None
             if mv is None:
                 mv = planner.next(board)  # the queued drag if it still fits the board, else a new plan
-            if mv is None:
-                time.sleep(0.3)
-                continue
+            if mv is not None:
+                break
+        if boards and mv is None:
+            time.sleep(0.3)
+            continue
+        if mv is not None:
+            turn = k + 1
             i, path = mv
             same = same + 1 if (board.pits[i], path[-1]) == last_move else 0
             last_move = (board.pits[i], path[-1])
@@ -205,8 +217,10 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                     won += 1
                     print(f"level won ({won})")
                 print(f"  tap '{text}'")
-                planner.reset()
-                closes, grid, played = 0, None, 0  # a new level (or a retry) comes next: read its grid afresh
+                for p in planners.values():
+                    p.reset()
+                planners.clear()
+                closes, grids, played = 0, None, 0  # a new level (or a retry) comes next: read its grids afresh
                 c.tap(vm, xy[0] + random.randint(-15, 15), xy[1] + random.randint(-6, 6))
                 idle = time.time()
                 break

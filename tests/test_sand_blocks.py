@@ -108,3 +108,20 @@ def test_drag_speed_learns_within_limits():
     for _ in range(20):
         s.missed()
     assert s.now == {k: SAFE[k] for k in s.now}
+
+
+def test_two_stacked_boards_and_wide_ice():
+    from game_solutions.sand_blocks.detect import _board_boxes, find_blocked
+    a = np.zeros((1280, 800, 3), int) + (60, 40, 120)
+    lip = (130, 130, 240)
+    for top in (100, 600):  # frame top, glass lip, side walls, thick bottom
+        a[top:top + 20, 100:700] = lip
+        a[top + 150:top + 160, 100:700] = lip
+        a[top:top + 420, 100:130] = lip
+        a[top:top + 420, 670:700] = lip
+        a[top + 400:top + 425, 100:700] = lip
+    boxes = _board_boxes(a)
+    assert [(t, b) for _, t, _, b in boxes] == [(287, 500), (787, 1000)]  # cells start 28 px under the glass lip
+    g = Grid(130, 287, 90, 70, 3, 6)
+    a[287 + 70:287 + 140, 130:310] = (85, 200, 245)  # a 2-wide ice block, its number between cells
+    assert find_blocked(a, g) == {(1, 0), (1, 1)}

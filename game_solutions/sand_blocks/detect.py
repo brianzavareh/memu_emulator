@@ -125,34 +125,61 @@ def _pitch(lines: List[float], lo: float = 60) -> Optional[float]:
     return sum(d) / sum(k)
 
 
-def _board_box(a: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
-    """(left, top, right, bottom) of the cell area, from the light frame: the thick lip under the
-    grid, the glass's lower lip above it (cells start ~28 px below that) and the side walls."""
+def _board_boxes(a: np.ndarray) -> List[Tuple[int, int, int, int]]:
+    """(left, top, right, bottom) of each board's cell area, from the light frames (some levels
+    stack two boards, each with its own glass): the thick lip under a grid, the glass's lower lip
+    above it (cells start ~28 px below that) and the side walls."""
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     lip = (r > 95) & (g > 95) & (b > 185) & (b - r > 50)
-    bands = _spans(np.where(lip[:, 150:650].mean(1) > 0.5)[0], 3)
-    thick = [sp for sp in bands if sp[1] - sp[0] >= 15 and sp[0] > 300]
-    if not thick:
-        return None
-    bottom = thick[-1][0]
-    # the glass lip spans the board (as wide as the top band); lane walls' tops inside the grid don't
     m = lip[:, 150:650].mean(1)
-    above = [sp for sp in bands if sp[1] < bottom - 60 and m[sp[0]:sp[1] + 1].max() > 0.9 * m[bands[0][0]:bands[0][1] + 1].max()]
-    if not above:
-        return None
-    top = above[-1][1] + 28
-    walls = []
-    for y in range(top + 10, bottom - 10, 7):
-        sp = [w for w in _spans(np.where(lip[y])[0], 2) if w[1] - w[0] >= 4]
-        if len(sp) >= 2:
-            walls.append((sp[0][1] + 1, sp[-1][0]))
-    if not walls:
-        return None
-    return int(np.median([w[0] for w in walls])), top, int(np.median([w[1] for w in walls])), bottom
+    bands = _spans(np.where(m > 0.5)[0], 3)
+    if not bands:
+        return []
+    full = 0.9 * m[bands[0][0]:bands[0][1] + 1].max()
+    boxes, prev = [], 0
+    for bottom, end in [sp for sp in bands if sp[1] - sp[0] >= 15 and sp[0] > 300
+                        and m[sp[0]:sp[1] + 1].max() > 0.8 * full]:  # lane walls' tops are half as wide
+        # the glass lip spans the board (as wide as the top band); lane walls' tops inside the grid don't
+        above = [sp for sp in bands if prev < sp[0] and sp[1] < bottom - 60 and m[sp[0]:sp[1] + 1].max() > full]
+        if not above:
+            continue  # the top edge of the next board's frame, not a bottom
+        top = above[-1][1] + 28
+        walls = []
+        for y in range(top + 10, bottom - 10, 7):
+            sp = [w for w in _spans(np.where(lip[y])[0], 2) if w[1] - w[0] >= 4]
+            if len(sp) >= 2:
+                walls.append((sp[0][1] + 1, sp[-1][0]))
+        if walls:
+            boxes.append((int(np.median([w[0] for w in walls])), top, int(np.median([w[1] for w in walls])), bottom))
+        prev = end
+    return boxes
 
 
-def find_grid(a: np.ndarray) -> Optional[Grid]:
-    box = _board_box(a)
+def _board_box(a: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
+    boxes = _board_boxes(a)
+    return boxes[-1] if boxes else None
+
+
+def _empty_cell_pitch(a: np.ndarray, box) -> Optional[float]:
+    """Column pitch from the empty cells' widths (they sit ~6 px apart): for boards with too few
+    empty cells in a row to show groove lines, where big blocks (2-wide ice) fool edge counting."""
+    import cv2
+    left, top, right, bottom = box
+    reg = a[top - 40:bottom, left:right]
+    m = (np.min([np.abs(reg - c).sum(-1) for c in CHECKER], 0) < 30).astype(np.uint8)
+    _, _, st, _ = cv2.connectedComponentsWithStats(m)
+    w = [cw for _, _, cw, ch, ar in st[1:] if ar > 800 and 0.6 < cw / ch < 1.6]
+    return float(np.median(w)) + 6 if w else None
+
+
+def find_grids(a: np.ndarray) -> List[Grid]:
+    """Every board on screen, top first (from level 11 some levels have two), glass cells read."""
+    grids = [g for g in (find_grid(a, box) for box in _board_boxes(a)) if g is not None]
+    return [replace(g, glass=find_glass(a, g) - find_blocked(a, g)) for g in grids]  # bright ice isn't glass
+
+
+def find_grid(a: np.ndarray, box=None) -> Optional[Grid]:
+    box = box or _board_box(a)
     if box is None:
         return None
     left, top, right, bottom = box
@@ -161,6 +188,8 @@ def find_grid(a: np.ndarray) -> Optional[Grid]:
     # lines are 3+ px wide; big pits can hide most of a line, so a low bar plus the width test
     spans = [sp for sp in _spans(np.where(groove[top:bottom].sum(0) > 50)[0]) if sp[1] - sp[0] >= 2]
     cw = _pitch([(x0 + x1) / 2 for x0, x1 in spans]) if len(spans) >= 2 else None
+    if not cw:
+        cw = _empty_cell_pitch(a, box)
     if cw:
         cols = round((right - left) / cw)
     else:
@@ -223,7 +252,10 @@ def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
             y -= 0.2 * grid.ch  # drawn raised like pits
             w = int(grid.cw * 0.25)
             # shortcut: a white pit full of white sand may read as ice; check pit borders if that bites
-            if white[int(y - w):int(y + w), int(x - w):int(x + w)].mean() > 0.12:
+            win = a[int(y - w):int(y + w), int(x - w):int(x + w)]
+            # ice: a number on it (white), or (wide ice, number between cells) its plain sky blue
+            if white[int(y - w):int(y + w), int(x - w):int(x + w)].mean() > 0.12 or \
+                    np.abs(win.reshape(-1, 3).mean(0) - (90, 198, 240)).max() < 35:
                 out.add((rr, cc))
     return frozenset(out)
 
