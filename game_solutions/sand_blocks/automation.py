@@ -23,7 +23,7 @@ from . import guide
 from .solver import solve, reachable
 
 TRACE = Path(__file__).parent / "traces"
-DELAY = {"min": 0.25, "max": 0.6}   # pause between moves (s)
+DELAY = {"min": 0.1, "max": 0.25}   # pause between moves (s): the level clock is tight
 
 
 def grab(c, vm) -> np.ndarray:
@@ -142,15 +142,17 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
     pit drags and the popup's close X (which, when out of time, costs a life, never coins).
     use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
-    last_move, same, queue, closes = None, 0, [], 0
+    last_move, same, queue, closes, checked = None, 0, [], 0, 0.0
     while not levels or won < levels:
         if time.time() - idle > 90:
             Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")
             print("Stuck: nothing to do for 90 s (screen saved in traces/).")
             return 1
-        if not in_game(c, vm):
-            time.sleep(1.5)
-            continue
+        if time.time() - checked > 5:  # an adb round trip: not every frame
+            if not in_game(c, vm):
+                time.sleep(1.5)
+                continue
+            checked = time.time()
         img = grab(c, vm)
         btns = buttons(img)
         if btns:
