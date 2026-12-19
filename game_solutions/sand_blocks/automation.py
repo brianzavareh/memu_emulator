@@ -167,6 +167,11 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
         btns = buttons(img)
         if not btns and grids is None:
             grids = find_grids(img) or None
+            shape = lambda gs: [(round(g.x0), round(g.y0), g.rows, g.cols) for g in gs or []]
+            if grids and shape(grids) != shape(find_grids(grab(c, vm))):
+                grids = None  # still sliding in: the boards' frames aren't where they settle yet
+                time.sleep(0.3)
+                continue
             if grids and len(grids) > 1:
                 print(f"  {len(grids)} boards")
             grid = grids[0] if grids and len(grids) == 1 else None
