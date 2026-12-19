@@ -30,3 +30,12 @@ lvl36_run142643,08:06,whole line 0.9 s later after 13 s,2.47,1.53,1.07,crossed a
 lvl36_run142644,08:15,2637 line + right lane 0.3 s earlier + clock re-sync on the key wall,1.59,1.21,-,-,18.3,defeat (the wall detector fired 0.85 s early on an enemy health bar; fixed)
 lvl36_run142645,08:24,same + fixed wall detector (synced +0.07 s),2.61,0.97,1.25,crossed,36.0,defeat (army small from 3 s on: bad opening, retest)
 lvl36_run142646,08:31,same (2 syncs),1.36,1.18,-,-83 at contact (army shot the right-lane "10" crossbow barrel instead of the wall),16.5,defeat
+lvl36_run142647,08:47,army centred under the key wall (0.19 from 7.7 s),1.86,0.89,1.06,-79 at contact,37.2,defeat. Table check: the 7.3 s right move (2641/2644-2647) gives size@10 0.9-1.5 vs 1.51-1.56 with the 7.6 s move (2637-2643): reverted
+lvl36_run142648,08:55,7.6 s move back + centred under the wall after the banner (0.19 from 9.5 s) + 2 syncs,4.47,1.51,3.72,crossed,61.9,defeat (best army so far: 4.3 at 20-22 s; then loses soldiers to boss 2 from 36 s)
+lvl36_run142649,09:05,boss 2: left holds 0.12 further left from 37 s,5.00,1.51,4.31,crossed,70.3,defeat on time (01:10) with boss 2 at 1428 x2 and the army alive: first try to reach the time limit
+lvl36_run142650,09:15,boss-2 dodges start 0.25 s sooner (keys from 30 s),4.82,1.50,4.08,crossed,70.0,defeat on time; army kept 3.6-3.9 until 50 s (2649: 2.6-3.5); boss 2 at ~1400 left
+lvl36_run142651,09:24,same as 2650,1.51,1.25,-,-,16.6,defeat. Cause found in the logs: in bad openings (2645 2651) the army holds at x 0.28-0.31 at 1.7-4.5 s instead of the road edge 0.245 (finger drift) and misses the left barrels
+lvl36_run142652,09:31,aim past the left road edge at 1.5-4.9 s,1.36,0.48,-,-,13.9,defeat: the army stops at the edge but the finger goes on, so every later position is shifted left (0.66 instead of 0.75 at 9-11 s): reverted
+lvl36_run142653,09:39,the 2650 line again,3.32,1.54,2.91,crossed (92% of the army under it),62.9,defeat (smaller gain at the wall this time)
+lvl36_run142654,09:48,also further left at 29.5-37 s,3.06,1.54,2.59,small gain,70.0,defeat (army died at the end; boss 2 at 1926; reverted). Lag check vs the video: with the 0.25 s shift we are 0.1-0.25 s early at 26-46 s and 0.4 s late at 46-50 s
+lvl36_run142655,09:56,boss-2 dodges timed from the measured lag (-0.1 s to 55 s; -0.45 s after),5.28,1.48,4.59,crossed,64.7,VICTORY (x9 survivors)
