@@ -198,7 +198,9 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             idle = time.time()
             continue
         for text, xy in btns:
-            if any(w in text for w in SAFE_WORDS) and not any(ch.isdigit() for ch in text):
+            # no digits (a price or coin cost), except the home screen's "LEVEL 11" play button
+            if (any(w in text for w in SAFE_WORDS) and not any(ch.isdigit() for ch in text)) or \
+                    re.fullmatch(r"\W*level\s*\d+\W*", text):
                 if "continue" in text:
                     won += 1
                     print(f"level won ({won})")
