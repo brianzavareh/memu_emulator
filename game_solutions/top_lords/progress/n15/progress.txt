@@ -1,0 +1,51 @@
+N15 (guide d0ZuXQoLSEs, t0 1.31), MEmu DirectX. Entered from the Breakout map (node 15), title read "Breakout: Nightmare Stage 15".
+tries 1-3 (video moves, spike locks): 13.4, 31.7, 37.6 s. review_*.jpg = video vs try 3.
+  Army about the same as the video's until ~24 s; the video breaks the left soldier barrels (280 -> 31 by 29 s), ours keep
+  them (291 / 268 / 247 at 30-32 s). At 30 s the video has ~150 soldiers, ours ~40; the rider boss (2000 x8) reaches our army
+  at ~31 s and its green poison kills it (boss still 1,810 at 37.5 s; the video kills it by 36 s).
+tries 4-6 (boss/rider/poison dodge even in the video's lane): 32.1, 26.0, 33.0 s: worse, undone (the boss follows the army).
+tries 7-12 (video plan as tries 1-3): 32.6, 33.5, 32.5, 28.2, 33.4, 32.1 s (37.6 was an outlier).
+edit 1: stay left (x -0.177 guide) 20.6-22.2 s under the left soldier barrel (214 -> 55 in tries 1-12, never broken), then the video's 21 s right move 1.4 s late.
+tries 13-15 (edit 1, stay left 20.6-22.2 s): 34.0, 31.9, 27.4 s: no gain, undone.
+move_timing (tries 3, 8, 11): our troop leaves ~0.18 s after the video (moves 2, 3, 8, 10, 17) and arrives ~0.2-0.27 s late on
+  the 4.4 s move; end spots within +-0.2 guide units. Next: LEAD 0.1 -> 0.3 s (all targets 0.2 s earlier).
+tries 16-18 (LEAD 0.3): 33.3, 33.3, 31.8 s (same as LEAD 0.1). lead03_*.jpg = video vs try 17.
+  Numbers: gate -139/-78/-12 at 10/11/12 s in the video, ours -143/-87/-24; barrels 50/60 at 13 s: video 35/33, ours 50/60
+  (ours breaks them ~1.5 s later). First divergence 5-6 s: the video zigzags 0.46 -> 0.80 -> 0.46 -> 0.80 (video x) in 0.3 s
+  steps; our targets reach 0.204 world (= the video's peak x KX 0.706) but the troop turns back at ~0.16 (0.66 screen): it
+  can't follow 0.3 s zigzags, so it never stands under the right barrels as long as the video does.
+edit 2: hold the video's right peak (0.29 guide) 5.0-6.3 s instead of its 0.3 s zigzag.
+tries 19-21 (edit 2, LEAD 0.3): 37.6, 33.3, 12.5 s (12.5: army ran into unbroken barrels at 9-11 s). Edit 2 kept. Rotating to N14.
+hero barrels (hero_barrels_2-11s.jpg, 3-7s.jpg, video vs try 19): left "14" barrel heroes at 3.0 s in both; the gold crossbow
+  from the left "6" barrel: video 5.0 s, ours 5.5 s; right heroes 6.0 s both. At 9-11 s the video's army is ~13 vs our ~8, gate
+  -139 -> -78 in 1 s (ours -189 -> -182). edit 3: edit 2 with the move right (4.3-5.0 s) 0.4 s later, to break the crossbow
+  barrel before leaving the left column.
+tries 22-27 (edit 3): 31.5, 32.3, 26.1, 22.5, 26.1, 28.7 s: worse; back to edit 2. edit 4: edit 2 + 0.04 right 0.5-4.3 s (crossbow spread on the '6' barrel).
+tries 28-33 (edit 4): 30.9, 33.4, 34.0, 32.1, 33.2, 32.6 s (same as edit 2).
+overview_edit4.jpg: the video's army walks through the 9-13 s gate once it is blue (ring of +1s at 13 s) and has ~60 soldiers
+  at 17 s (ours ~30). barrels_6-10s.jpg: our arrows are still on the centre barrels in front of that gate at 9-10 s ("80",
+  "14"); the video broke them by 9.5 s and the gate is -139 at 10 s, -78 at 11 s. We are ~0.7 s behind on the centre column.
+tries 34-43 (edit 4, OPENLEAD 0.5): 12.9, 24.9, 28.3, 33.4, 26.0, 26.0, 31.9, 28.3, 31.8, 32.1 s: worse than OPENLEAD 0.15.
+tries 44-53 (edit 4): 33.1, 33.3, 23.5, 33.4, 33.3, 33.7, 34.2, 32.3, 32.1, 32.5 s. end_28-35s.jpg: at 28 s the video has ~3x our army (~70 vs ~20) and shreds the 2,000 x8 rider; ours barely dents it (1,874 x8 at 33.5 s) and dies to its poison. Not an end-game fix: the 13 s gate ring is the gap.
+arrow table (arrows_4-8s.jpg, arrows_8-12s.jpg; video vs tries 007 (34.2 s) and 003):
+  - crossbow pickup ~5.2 s in the video and in both tries: on time.
+  - centre barrel in front of the gate: video 100 -> 91 (8.0) -> 83 (8.4) -> 37 (8.8) -> 13 (9.2) -> gone 9.4 s;
+    007: ~100 (8.0) -> 93 (8.8) -> 58 (9.2) -> 43 (9.6) -> 7 (10.0) -> gone 10.2 s; 003: 88 (9.6) .. 22 (10.8), gone ~11.2 s.
+  - gate: video -139 (10.0) -88 (10.8) -39 (11.6) -12 (12.0); 007 -143 (10.4) -84 (11.2) -38 (12.0): same rate (~65/s),
+    0.4 s later = the centre barrel soaking arrows until 10.2 s. 003: -53 at 12.0 s.
+  - why: lower centre barrels (17/6/23 at 7.6-8.4 s) the video had broken by 7.6 s; our army is right of centre at 7.4-7.8 s
+    (troop 0.72 -> 0.54) because it follows the video's short right trip (7.19-7.6 s) late, so it starts on the centre ~0.5 s late.
+edit 5: edit 4 without the 7.19-7.88 s right trip (stay centre). Metric: centre barrel gone time, gate at 12.0 s.
+tries 54-57 (edit 5): 12.6, 34.1, 31.9, 31.7 s. edit5_check.jpg: centre barrel gone ~9.8 / 9.9 / 9.4 s (was 10.2-11.2, video
+  9.4); gate at 12.0 s -31 / -47 / -40 (was -38 / -53, video -12). Kept. New lag: the right hero barrel (video "27" broken
+  8.4 s, 2 heroes) now breaks ~9.2-10.0 s since we skip the right trip. edit 6: edit 5 + stand between centre and right
+  (0.17 guide) 7.2-7.85 s so the spread covers both.
+tries 58-61 (edit 6): 32.7, 31.7, 32.2, 32.0 s. edit6_check.jpg: centre barrel gone ~10.0-10.4 s (edit 5: 9.4-9.9), gate at 12.0 s -27/-35/-38/-40 (edit 5: -31/-47/-40). Not better: back to edit 5.
+tries 62-71 (edit 5): 13.0, 31.1, 28.7, 33.5, 31.8, 33.5, 32.1, 33.4, 42.7, 32.5 s. New best 42.7 s (try 70): reached the final boss (2000 x8) with ~8 soldiers, dodged its poison and got it to 1643 x7. The video arrives with a full ring (~60) and wins at 37 s (end_best43.jpg). Still an army-size gap from the gates.
+other guides (guides_compare.jpg: same game version, signs 97/95 + 100/50/60; both win in their videos):
+  | guide | end survivors | gate at 12.0 s (5 tries) | survived |
+  | d0ZuXQoLSEs (ours, edit 5) | 79.9 | -27 .. -47 | 13-42.7 s, typical 32-33 |
+  | ATZ41gPm0yc "Alternative" | 41.8 | -48 .. -55 | 23.0-26.1 s |
+  | jw-kYSsFq0A | 25.1 | -42 .. -62 | 18.7-24.6 s |
+  Both alternatives: smaller army at 12 s and earlier deaths (alt_guides_tries.jpg): staying on d0ZuXQoLSEs.
+  (auto.py: TITLE_CHECKED=<id> accepts a guide whose title OCR can't read, after checking it by eye: these are 1920x1080 landscape.)

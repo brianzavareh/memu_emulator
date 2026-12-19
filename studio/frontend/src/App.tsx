@@ -6,6 +6,7 @@ import TemplatesView from './TemplatesView'
 import MacrosView from './MacrosView'
 import PuzzleView from './PuzzleView'
 import BotView from './BotView'
+import CoachView from './CoachView'
 
 type Ctx = {
   game: string
@@ -18,7 +19,7 @@ type Ctx = {
 const StudioContext = createContext<Ctx>(null!)
 export const useStudio = () => useContext(StudioContext)
 
-const TABS = { run: 'Run bot', capture: 'Capture', templates: 'Templates', macros: 'Macros', puzzle: 'Puzzle' } as const
+const TABS = { run: 'Run bot', capture: 'Capture', templates: 'Templates', macros: 'Macros', puzzle: 'Puzzle', coach: 'Coach' } as const
 type Tab = keyof typeof TABS
 
 export default function App() {
@@ -80,7 +81,7 @@ export default function App() {
             </select>
           </label>
           <button onClick={newGame} title="Create a new game folder">＋</button>
-          <label className="inline" title="Emulator instance index (BlueStacks or LDPlayer)">Instance
+          <label className="inline" title="Emulator instance index (BlueStacks, LDPlayer or MEmu)">Instance
             <input type="number" min={0} value={vm} onChange={e => setVm(Number(e.target.value))} style={{ width: 56 }} />
           </label>
         </header>
@@ -92,6 +93,7 @@ export default function App() {
               {tab === 'templates' && <TemplatesView key={game} />}
               {tab === 'macros' && <MacrosView key={game} />}
               {tab === 'puzzle' && <PuzzleView key={game} />}
+              {tab === 'coach' && <CoachView />}
             </>
           )}
         </main>

@@ -1,0 +1,52 @@
+Nightmare 2 - guide n_ZY6Nxzeek (60 survivors, no wall), our runs 2112 (30 s, other session), 2214 / 2215 (11-12 s)
+Move sheet: replay keys match the video 0-12 s; only tracker slip = road-centre misread at 10.5 s (one sample, filtered).
+2.35-2.62 s guide dash right->far left at ~2.4 screen/s; ours tops at ~1.5/s: ~0.2 s late ("off-guide 2.6 s"). Start barrels 1/1 still break 2.8/3.5 s like the video.
+2.4 s  centre red "-1" gate: we hit it (turns +0) in 2214/2215, the video leaves it until 6.2 s   -> gate_hit_02s.jpg
+7.5 s  gate at the troop: video +5, ours +2 (2112) / +5 (2215)                                  -> gate_07s.jpg
+6.5 s+ wasted arrows: our spread chips the right "-20" sign (-19, -18) and the left "80" barrel (78); video never does
+10.5 s centre crossbow barrel "5": video breaks it at 10.5 s; 2214 lets it reach the troop at "2" and dies at 11 s -> crossbow_barrel_10s.jpg
+11.5 s enemy column in the centre: video ~12 soldiers kill it, 2215 (~6) is wiped by 12.2 s     -> column_12s.jpg
+Pictures: video | run A | run B at the same battle second.
+
+== Guide UJQfvcZH0Gg (Brian, 2026-11-04, 58 survivors) = our game version (top sign -20, plain heroes; n_ZY6Nxzeek is older: -40 sign, gold heroes)
+Tries on n_ZY6Nxzeek (22): baseline 11.3; dash +0.05s 11.2/11.3; 6-10.7s spot -0.03 11.3/11.2; 10-10.85s +0.12 11.2/11.2;
+  3.8-6s spot -0.05 12.3/11.1; 10-11.3s +0.20 dodge 16.3/16.2 (troop dead by 13 s anyway); 5-6s +0.04 11.7/11.3;
+  9.7-10.75s +0.05 11.3/11.3, +0.07 11.1/11.2; 10-11.3s -0.13 13.5/13.6. None follows the video; dropped.
+Tries on UJQfvcZH0Gg (17, tuner + hand): all 10.9-12.6 s.
+Code: LIMPAD 0.04 (troop reaches +0.46 road like the guide, was capped at +0.36); backlash offset only after the first
+  reversal + direction ignores KX-calibration jitter (start moved the troop +0.02 then a -0.019 fix).
+Anchors (anchors.py, road widths, same for guide and live: labels of the same barrels line up within 0.01):
+  anchor                     guide            ours (2252/2253/2262)          measured error
+  3.5 s dash to right edge   +0.05 (moving)   -0.35 (not started)            starts ~0.15 s late (reversal slack), arrives on time at 4.0
+  5.0-5.5 right edge         +0.46/+0.44      +0.41/+0.42                    -0.04 (pinned short of the edge)
+  6.0 leave edge to gate     +0.14            +0.23..+0.27                   ~0.17 s late: finger wound past the pinned troop (troop moved 0.17 s after the target)
+  6.5-7.0 under the -1 gate  -0.01/+0.04      -0.10..-0.21                   -0.10..-0.20 left: overshoot + drift left while holding (right-side soldiers die / pushed)
+  7.5 gate at troop          +6               +1/+2                          army 4 short -> crossbow barrel "5" not broken by 10.5 -> death 11 s
+Fix tried by measurement: leave the edge 0.15 s earlier (move 3 start 5.65): 11.0 s, troop still moved at 5.89 (wind-up), gate anchor still -0.15.
+Per-move timing (move_timing.py, troop x; runs 2222 2242 2243 2252 2253 2262):
+  move  plan t0-t1   x0->x1         video leave/arrive   our leave lag / arrive lag            shift
+  0     0.87-1.15   +0.04->-0.06    0.92 / 1.05          -0.05..+0.07 / -0.05..-0.15 (early)   none (first move: no slack)
+  1     2.53-2.70   -0.06->-0.29    2.60 / 2.68          +0.11..+0.15 / +0.15..+0.18           -0.12 s
+  2     3.37-3.68   -0.29->+0.37    3.40 / 3.68          +0.10..+0.14 / +0.13..+0.46           -0.12 s (+~0.07 s more is our top speed 1.9 vs 2.4/s)
+  3     5.80-6.68   +0.37->-0.02    5.85 / 6.23          +0.09..+0.15 / -0.13..+0.14           -0.12 s
+  Every reversal leaves 0.12 s late (finger slack + input lag); fix = all keys from 2.5 s on 0.12 s earlier (troop leaves on the video's time).
+Try 2272 (all reversals -0.12 s): 11.4 s. Leave lags now +0.03/+0.03/-0.02/+0.03 s (were +0.12). Left start barrel broke at 3.7 s, right at 5.0 s (= video).
+  First failed anchor: 6.2-6.9 s under the gate: ours -0.09..-0.16 vs video 0.00/-0.02 (video units). Finger stopped at the right spot (366 px)
+  but the troop slid 0.14 further left; the hold fix only fired at 6.86 s (hold starts at plan key 6.68). Gate at the troop: +1 vs +6.
+  Fix: make the hold start at the video's arrival (key 6.35 -> -0.021, hold 6.35-7.63), so the measured correction lands ~0.3 s earlier.
+Runs 2292/2302 (+ hold 6.23-7.51 merged, fix at 6.53): 11.5/11.3 s; move 3 still slides to -0.12..-0.17 (4 runs), 80 barrel chipped to 78. Fix: finger 0.14 less travel on move 3 (kick b:5.7:+0.14).
+Run 2312 (+kick): 12.0 s. Moves 0-3 leave within ±0.01 s, arrive +0.07 s. First failed anchor 6.5-7.5 s: troop 0.03-0.04 road left of the video under the gate (+1 vs +3 at 6.7 s, +4 vs +6 at 7.4 s).
+  Fix: hold 6.3-7.7 s +0.028 video (x:6.3:7.7:0.028).
+Run 2322: 29.9 s (boss reached). Next anchor 14.6 s: hold fix -0.062 read a blob merged with the blue gate (n x2.8): troop dragged -0.1..-0.18 road, gate +6 vs +44 at 16 s.
+  Fix (code): hold-fix samples only when blob area is 0.67-1.5x the last 10 frames. Run 2332: 29.6 s; 2362 (also rejects split blobs, 7.8 s): 29.7 s.
+Run 2342 (+kick b:10.6:+0.06 for the 10.5-12 s left drift): 11.3 s; 2352 (+kick b:7.7:-0.07): 12.0 s. Both kicks dropped (they don't help the crossbow barrel).
+  2362 14.7 s fix -0.109 came from a wrong road centre (0.499 vs 0.471) under the ENEMY AHEAD banner (13.1-14.5 s); its 13.26 fix +0.05 was wrong too.
+  Fix: DIVLOCK=1 (camera is fixed on N2; road centre locked after 2 s). Run 2372: 12.0 s (crossbow barrel).
+Crossbow barrel "5" (10.5 s) decides the try: breaks in 2322/2332/2362 (29.6-29.9 s), not in 2342/2352/2372 (11.3-12 s) at nearly the same spots
+  (8-10 s within ±0.05 road). In 2372 our arrows went to the right sign (-16 -> -11 at 9-10 s) instead of the barrel. Boss fight at 28-30 s: video army ~2x ours (gate +44 vs +6/+11 at 16 s).
+Table, 25 runs since the gate fix: crossbow barrel (10.5 s) = coin flip, ~25% survive. Army area at 8.5 s: winners 9.8-10.9, losers 5.8-10.9 (overlap);
+  spot at 8.0 s >= +0.10 road in all winners but also in 7 losers; at 10.5-11 s losers that drift right (+0.06..+0.31) always die. No single deciding variable.
+  Kicks at 8.15 s (-0.069) / hold 7.8-8.35 +0.05: no better (1/7). Hold 11.6-11.9 +0.06 video: 16 s gate +30 (was +6..+15, video +44), left 180 barrel no longer chipped.
+Survivors 2322/2332/2362/2382/2423 at 17-18 s: -0.09 road left of the video (guide -0.05/0.00/-0.04, ours -0.14/-0.12/-0.10). Fix: hold 16.9-18.2 s +0.07 video.
+Run 2442: VICTORY (x54) at 33.4 s -> victory.jpg. Winning moves: timelines/breakout_2_nightmare.moves.json (env BACKLASH 25, LIMPAD 0.04, DIVLOCK 1); specs
+  x:6.34:6.36:-0.0145 x:6.3:7.7:0.028 x:11.6:11.9:0.06 x:16.9:18.2:0.07 2.5:40:-0.12 b:5.7:0.14

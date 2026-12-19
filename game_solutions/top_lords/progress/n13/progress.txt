@@ -1,0 +1,171 @@
+N13 hands-on log (guide 8SbNVO10MKI; same barrels 5/5/10/10/50 at the start)
+tries 1-3 (plain plan): 14.3, 30.3, 23.5 s; tune tries: 21.2, 21.3 s.
+middle red gate (middle_gate_video_vs_ours.jpg): video -48 (14.8 s) -> -20 (16.0) -> +28 (17.2), walked through blue -> army x3.
+  ours: ~-60 -> -45 (16.0) -> -17 (17.2), still red at contact. Our red 8-arrow volley rose at x 0.52-0.57 (right half of
+  the army), the video's at 0.43-0.50; the gate sits at 0.48.
+edit 1: timelines/edits_13_nightmare.json shift [[14.1, 17.9, -0.1]]: army 0.07 screen further left under the gate.
+tries 4-6 (edit 1): 25.4, 30.5, 11.2 s. In the 30.5 s try the gate went -42 (16.0) -> -19 (17.2) -> +9 (18.0): we went through it blue,
+  but only +9. The army still sat at x 0.56-0.58 from 14.6 to 16.5 s, while the plan asked for 0.47: it stays ~0.1 right of
+  the target there. The official video's army sits at 0.47-0.48 from 14.4 s and its gate reached +51.
+edit 2: shift -0.22 (army ~0.16 screen further left at 14.1-17.9 s) so its centre lands on the gate (0.47-0.48).
+tries 7-9 (edit 2, shift -0.22): 30.5, 24.5, 21.7 s. Movement on the 30.5 s try: 27 direction changes vs the video's 17.
+  Extra turns: 15.1 s hold fix (+0.092, fighting the shift), 16.3-16.9 s guard dodging the middle gate we were shooting up,
+  18.3 s guard (red-6), 26.5 s guard (red, no number), 27.8 s hold fix (+0.133), plus tracker jitter at 19-20 s and 24-25.5 s.
+edit 3 (generic, replaces the shift): guard skips a gate that rose by 8+ (being shot up); spike second-pad guard;
+  hold fix only for errors > 0.03; per-try movement check in the try summary.
+tries 10-12 (edit 3): 14.3, 24.6, 22.8 s; direction changes 6/17/14 vs video 6/13/10.
+spikes: pad B (lower) passes the army at 12-13.5 s, pad A (under the middle gate) at 14.4-17 s. The video's army stays at
+  x 0.19 (clear of B) and stands on A. Ours stood at 0.29: its edge grazed B at 12.4 s, so A became the killing second pad.
+edit 4: merged the other thread's spike guard (perceive.spikes); rule: only the pad the plan stands on first is allowed,
+  no grazing of other pads, every pad after it within 3 s must be fully clear.
+tries 13-15 (edit 4): 14.4, 21.3, 30.4 s. Best try: middle gate +18 at contact (was +9), but 12.7-14.1 s the guard found no
+  spot clear of both pads ('unavoidable(spike+spike)'): our army is at x 0.26-0.35 where the video's is at 0.19.
+  Try 1 (14.4 s) lost the early barrels: at 12.5 s the crossbowmen barrels "4" and "1" the video breaks by ~10 s were still up.
+edit 5: shift -0.1 (guide units) at 11-14 s so our army's edge stays clear of pad B like the video's (0.19).
+tries 16-18 (edit 5): 21.2, 21.6, 22.1 s, more moves (16-18 vs 8-9): reverted.
+x mapping check (guide/landmarks.py, least squares on spike pads + barrels seen in both at the same battle time):
+  N13 KX 0.705 offset -0.007 (52 pairs), N12 KX 0.753 offset +0.003 (20 pairs). The road-width KX (0.713 / 0.737)
+  was right, so the x mapping is not why we graze pad B.
+edit 6 (Brian's spike-hold rule): the video stands on spikes at 15.2-16.8 s (x +0.043) and 25.2-28.0 s (x -0.110); the plan had
+  5 small moves inside the second window. Now the target is frozen there from 0.4 s before: no fixes, kicks or guard nudges.
+tries 19-21 (edit 6, shared spike freeze from e4albe merged): 11.7, 18.4, 18.6 s. The freeze fired from 11 s on a pad already
+  behind the army (y0 0.8), and it set the target to the troop reading each frame, so the army drifted with the reading's noise
+  (0.40 -> 0.29 -> 0.45 -> 0.28 on the pad).
+edit 7: freeze only for a field at the army (y0 < army top + 0.14); while frozen the finger stays where it was when the freeze began.
+tries 22-24 (edit 7): 22.6, 21.4, 18.4 s. No win; N13 parked at 24 hands-on tries, best 30.4 s (edit 4). Next: N15.
+edit 8 (Brian: too many moves): plan and guard spike freezes merged into one; the finger stays where the freeze began.
+  tries 25-27: 23.6, 21.3, 11.6 s. Picture padA_video_vs_ours.jpg: the video steps RIGHT onto pad A at 14.0 s (under the gate);
+  ours was held left by the guard ("never enter a field sideways" + freeze for the pad behind) and only grazed pad A.
+edit 9: a planned spike hold (from the video) starts 1.2 s early at the video's x; inside it the guard ignores spike fields.
+  tries 28-30: 24.3, 19.3, 21.7 s. The finger now stays at the video's x on pad A for 14-16.8 s and the gate turns blue at 18.5 s
+  (ours_padA_edit9.jpg), but the army is smaller than the video's from ~15 s and dies to the horde at 21-24 s.
+edit 10: after a planned hold, still on the pad: stay at the plan's spot (no +0.18 guard step). tries 31-33: 18.4, 11.6, 15.1 s.
+  The 11.6 s try had a pink-tinted lead soldier from 0.5 s and only ~4 soldiers by 7 s (not our moves): early losses vary by try.
+N13 parked at 33 hands-on tries, best 30.4 s.
+army size vs video (blue area ratio, ~0.65 = same army on our screen): equal to 5 s, then 0.23-0.37 at 8-10 s, 0.5-0.75 at 11-14 s,
+  falling from 15 s; at 18-19 s the video's army grows x5 through the middle gate, ours doesn't. early_barrels_video_vs_ours.jpg:
+  the video breaks the left barrel by ~6 s, ours by ~7.5 s with the same army at the same x; in the video the barrel crossbowmen
+  glow gold. Our arrows do less damage (upgrades / version?), so time-matched moves leave barrels unbroken.
+gold glow (Brian: stronger arrows, bigger explosion): already on every barrel crossbowman in the video's FIRST battle frame
+  (raw 3.2 s, right after the map tap and the splash); nothing in the battle gives it (no pickup, hero or gate before it).
+  Ours never has it. gold_glow_start_video_vs_ours.jpg. So it can't be earned by moves in this stage.
+game FPS (n13 try 1500, 9-14 s): 63 captures/s, 49 distinct frames/s (capture-limited): the game runs at ~50-60 fps, not low.
+first barrels, label reads every 0.2 s (video vs our best run 131201):
+  right "3/4" barrel row 1: video already 3 at 3.0 s, broken ~4.5 s; ours 4 at 3.1, 3 at 3.5, broken ~5.1 s (same ~2.6 hits/s, starts ~0.45 s later)
+  left "5" barrel: video first hit ~5.7 s, 5->1 in ~0.6 s, broken ~6.9 s; ours first hit 5.4 s, 5->1 in ~1.0 s, broken ~7.1 s
+  right "4" barrel row 2: video gone ~8.1 s; ours never hit (4 until it passed at ~10 s): our army held at x -0.24 (road-edge clip)
+    while the video went to -0.38 and turned right at 8.0 s.
+edit 11: first-barrel moves (2.3-3.5 s) 0.45 s earlier (the measured deficit), LIMPAD 0.03 so the army reaches the road edge like
+  the video (-0.38 at 7.7 s). Every later move unchanged.
+tries 34-36 (edit 11): 11.4, 11.3, 11.2 s: worse, reverted. Only ~1 soldier left at 5 s (edit11_try2.jpg), and at 11.1 s the army
+  was still under the middle spike pad the video had already left (it moves left at 11.0 s); the guard froze it there.
+edit 12: guard freezes only once a field reaches the army (y0 <= army top + 0.04, was + 0.14): tries 37-39: 12.1, 21.4, 21.0 s.
+  The 11-12 s deaths (unbroken_barrel_11s.jpg): the barrel on the middle pad ("3" -> "1") the video breaks by 10 s is still up when
+  it reaches our army; touching it kills.
+edit 13: an unbroken barrel within 0.10 above the army top is a guard threat ("box"), dodged like a red gate (not while on spikes).
+  tries 40-42: 18.8, 16.2, 18.4 s. padA_losses_16s.jpg: on pad A (14-16.8 s, the video's spot) most of our smaller army dies;
+  the rest meets the -66 gate. The video loses soldiers there too (blood at 14.6 s) but starts with ~2x more.
+edit 14 (Brian: too many moves on spikes): spike hold windows from the video: no guard from 1.2 s before, finger px locked from
+  the plan's arrival until the video's next move: (14.0, 14.58-17.8, x +0.04) and (24.0, 24.95-28.15, x -0.11). Each try prints
+  the finger span inside holds ("FINGER MOVED ON SPIKES" if > 1 px) and the 13-30 s move count. tries 43-45: 18.7, 15.0, 23.5 s,
+  finger span 0 px in every hold. Still extra: 13.0-13.7 s the guard's spike freeze snapped the finger 418 <-> 155 px four times
+  (to the troop reading) before the hold, and 20.6-21.9 s the box dodge nudged 7 times.
+edit 15: with a video, spike and box positioning come from the video only (guard keeps red gates and boss strikes); no guard
+  spike freeze. Not played yet (Brian: offline check first).
+edit 16: with a video, no guard dodge of a threat in the lane the video itself stands in (it survives it there).
+  tries 46-48: 31.2 (new best), 25.0, 30.2 s. Finger span 0 px in every spike hold. Moves 13-30 s (troop track): 13 vs video 9,
+  8 vs 7, 17 vs 9; the finger follows the plan, the rest is troop-reading jitter and the army lagging behind the finger.
+  spikes_fix_video_vs_ours.jpg (26-31 s): the video arrives at the last -428 gate with ~100+ soldiers and its barrels (49, 13)
+  broken; ours has ~20 and its barrels (100, 94, 25) unbroken, so the gate stays red (-397 at 31 s) and kills us.
+edit 17 (Brian: same on the next pads): every spike field reaching the army is found in the video (landmarks.spike_fields, saved
+  as spikefields.json per stage; N13: 10.6-14.2 beside, 15.2-16.8 on, 18.8-23.0 on, 25.2-28.0 on; N15: 15.0-21.6, 25.0-28.2).
+  From 1.2 s before each field until it passed: plan moves only (no guard, fix, kick). Try 46's log had 2 fixes in those windows
+  (11.83 s, 21.71 s) and 25 px backlash flips from 0.001 plan jitter (19.5, 19.7, 20.6, 22.1 s): backlash now needs a 0.008 change.
+all N13 guides found (all_guides_first_frame.jpg, first battle frame): cx-7tgfQbkc (2026-10-08, 33 s), ROQYChFYK-I (2026-11-02),
+  2IFjb_Ya4kQ (2026-11-19, 34 s), E_CePmWE_vI (official, 2026-07-30), 8SbNVO10MKI (2026-11-25): ALL show the gold glow on the
+  barrel crossbowmen from the first frame. Ours never does. The in-game gear is greyed out on the result screen (no popup).
+edit 18: side-barrel approaches at 7.9-10.2 s (middle "5" then right "4"/"7" barrels, which our army reached ~1 s late or never hit)
+  0.4 s earlier; all other moves at the video's time.
+tries 49-51 (edit 18): 31.1, 14.3, 15.5 s; finger 0 px on every spike hold. Army (blue area) at 26 s: 0.032 vs 0.020 in try 46
+  (+60%), but at 10 s smaller (0.0054 vs 0.0088): the earlier move leaves the left barrel's heroes behind. Two tries died at 14-15 s.
+edit 19: left barrel and the 8.0 s move at the video's time; only the right-barrel approach (9.3-10.2 s) 0.4 s earlier.
+tries 52-53 (edit 19): 23.8, 18.6 s (finger 0 px on spikes); try 3 not played (ADB went offline). Paused for Brian's graphics check.
+DirectX (Brian switched MEmu's render mode): screen capture works (Windows Graphics Capture, correct game area). No gold glow on
+  the barrel crossbowmen and no blue aura on the army at 9 s, unlike the video (directx_first_frame.jpg).
+tries 54-56 (DirectX, edit 19): 14.4, 26.7, 29.6 s; finger 0 px on every spike hold.
+tries 57-59 (DirectX, plain video plan): 30.3, 30.6, 25.0 s; 60-61 (dodge gates still below -100 even in the video's lane): 31.2, 30.7 s.
+  The last gate was never seen by the guard: it is pale/translucent (s ~90, v ~115) and touches the red horde, so the red-gate
+  detector missed it. perceive.wide_red_gates now finds it (rows mostly red across > 30% of the road). It spans x 0.19-0.81 of a
+  0.10-0.90 road at 30.6 s: no spot for the army beside it, so it can only be shot up, which needs the video's ~5x bigger army.
+side barrels "100" (side_barrels_100.jpg, label reads in try 60): two at road x -0.18/+0.19 from 18 s, then a "100" at +0.24..+0.28
+  (24-26 s) that ours never hits (still 100 when it passes); the video's big army shoots it to 49 by 26 s from its spot on pad 4.
+  The only gap off the pads is 23.0-24.0 s (pad 3 passes by 23.0, pad 4's window starts 24.0).
+edit 20 (detour): 23.05 s from the video's x (-0.10 guide) right to +0.24 guide (under the right "100" lane, barrel still at
+  y 0.39, far from the army), hold to 23.6 s, back to the video's x by 23.95 s; 2 extra direction changes, nothing else changed.
+tries 62-64 (edit 20 detour): try 1 not started (ADB dropped: touch server now reconnects before a try), 28.0, 31.6 s (best).
+  The right barrel went 120 -> 91 -> 76 during/after the detour (was never hit before), but stays up: 76 at 28 s.
+tries 65-67 (edit 20): 29.1, 30.1, 29.7 s; 0 px on every spike hold; moves 13-30 s 5-8 vs video 9.
+last gate measured (last_gate_video_vs_ours.jpg, top video, bottom ours try 63): video -326 (26.6 s) -> -172 (27.6) -> -56 (28.4)
+  -> +42 (29.2): ~140 per s, ~100 soldiers. Ours -497 (28.4) -> -486 (29.2) -> -476 (30.0): ~12 per s, ~15 soldiers.
+  Ours still has the soldier barrels 220 / 100 / 76 unbroken beside the gate; the video broke them earlier (that is where its
+  army comes from). 10x less damage: no standing spot fixes that.
+edit 21: edit 20 + from 28.5 s stand at the gate's centre (x 0) to the end.
+tries 68-70 (edit 21, gate centre from 28.5 s): 11.2, 25.3, 28.0 s: worse; dropped (back to edit 20).
+planner (no video, branch e4albe), 10 tries: 10-13 s each (worse than the video plan's 28-31.6 s).
+x check in road units (half-widths from the road centre; video half-width 0.45, ours 0.33 at the troop row, sunny right edge:
+  KX should be ~0.735, live calibration gives 0.713: 3% short, not 25-40%; the raw screen x on the sheets differ because the video
+  is zoomed in). Road-relative ours vs video: 3.5 s +0.76/+0.83, 6 s -0.76/-0.78, 12-13 s -0.59/-0.70, 20-21 s -0.16/-0.30,
+  25 s -0.18/-0.40, 27 s +0.10/-0.28 (ours never reaches the left barrel stack 197/220). Crossing 4->5 s: video already at -0.69
+  at 5.0 s, ours +0.27 (0.4 s late).
+army gap: middle gate -20 (video) vs -50 (ours) at 16 s with about the same soldier count: the video's arrows hit harder before
+  16 s; at 19-23 s the video has ~100, ours ~40 (its "80" barrels break at 18-19 s, ours shrink 80 -> 38 by 23 s).
+edit 22: video keys (no right detour), crossing keys 4.5-5.4 s moved 0.4 s earlier, all x x1.03 (KX 0.735 not 0.713),
+  19.0-28.2 s and the 2nd spike hold 0.04 screen further left (video's road units: under the left barrel stack).
+  27 s "+0.10": the finger was locked at 317 px all 25-28 s; the troop reading drifted right from the right-hand barrel
+  crossbowmen (100/76) entering the army band, not a real move. The hold spot itself was 0.03 right of the video's.
+tries 71-73 (edit 22): 20.6, 17.0, 13.1 s: worse (earlier crossing likely, as with edits 18/19). edit 23: edit 22 without the
+  earlier crossing.
+tries 74-76 (edit 23): 25.3, 23.6, 14.3 s: worse. Both undone; the plain video plan (30-31 s) stays the N13 base. Rotating to N15.
+hero barrels (hero_barrels_4-9s.jpg, try 26/01 31.6 s): right '2' barrel hero 5.0 s both; left crossbow '1' barrel 7.0 s both; 2nd left gold-crossbow barrel: video 8.0 s, ours still '1' at 8.0 s. Our 4.3 s move left (video jump at 4.53 s) starts at 4.79 s: target late ~0.3 s. Try LEAD 0.35 + OPENLEAD 0.5.
+tries 77-82 (LEAD 0.35, OPENLEAD 0.5): 14.2, 29.6, 12.8, 14.0, 14.2, 14.1 s: worse (spike pads at 13-14 s). Next: OPENLEAD 0.5 only.
+tries 83-88 (OPENLEAD 0.5): 27.6, 30.6, 29.6, 30.1, 31.1, 30.0 s (same as base). edit 24: video keys with the 4.32-5.63 s move left 0.3 s earlier (our target was 0.3 s late there).
+tries 89-94 (edit 24): 14.4, 19.1, 21.5, 15.9, 14.4, 14.3 s: worse; removed (plain video plan again).
+tries 95-104 (plain video plan): 20.2, 19.7, 31.0, 30.1, 40.8 (new best), 31.1, 30.9, 21.7, 14.4, 21.7 s.
+end_best41.jpg (try 99, 40.8 s): the video wins at ~33.5 s. Its last gate goes -428 (26 s) -> -115 (28 s) -> blue at 30 s
+  (ring). Ours -476 -> -221 -> -23 at 30 s: the guard dodges it (rule: no gates worse than -5), and we lose with only 4-5
+  enemies left on the counter at 38-40 s. Very close.
+tries 105-114: 31.2, 30.4, 21.6, 19.6, 30.0, 23.8, 30.5, 31.2, 31.6, 29.1 s. last_gate_3runs.jpg / mid_best41_vs_31.jpg:
+  the deciding moment is the middle gate at 16-18 s. Best try: the troop reached the video's spot (0.49) at 14.7 s, the gate went
+  -24 -> +56 (blue) and the army doubled. 30 s tries: the troop stopped at 0.38 for 1.2 s when the planned spike hold froze the
+  finger (troop short of the finger), gate -40 -> -20, small army, then the -400/-500 last gate is unavoidable.
+fix: a planned hold re-aims the finger once if the troop is > 0.05 from the video's spot 0.4 s after the freeze ("holdfix").
+tries 115-124 (holdfix): 22.2, 30.6, 22.2, 31.1, 22.2, 30.5, 21.6, 22.3, 30.1, 21.2 s: worse. The +0.14 re-aim at 15.0 s moves the army on the pad and the 22 s tries die (Brian's rule: no moves on spikes). Removed.
+tries 125-134 (base): 30.4, 31.2, 14.3, 29.9, 30.6, 30.4, 31.1, 31.2, 19.6, 11.2 s. Troop x during the 14.7-17.8 s hold over 11
+  tries: the 40.8 s try sat at 0.48; the ~31 s tries at 0.53-0.59 or (stale reading) 0.37-0.38. edit 25: shift -0.05 guide
+  14.5-18.0 s (hold at ~0.49 screen like the best try).
+tries 135-144 (edit 25): 28.1, 31.1, 31.0, 23.8, 24.5, 31.1, 14.3, 25.0, 28.1, 14.3 s: no better; removed.
+tries 145-154 (base): 28.1, 35.2, 28.1, 33.5, 14.3, 27.0, 30.9, 29.5, 31.1, 30.9 s.
+tries 155-164 (base): 31.2, 34.1, 31.0, 30.4, 30.7, 28.2, 31.1, 23.5, 29.7, 29.1 s.
+last gate (30 s, -400/-500, from x ~0.3 to the right edge): the 40.8 s try was at x 0.151 (far left) and the gate missed it;
+  the ~31 s tries stood at 0.26-0.37 and touched it. edit 26: shift -0.25 guide 28.5-31.3 s (hug the left edge; LIM clamps).
+tries 165-174 (edit 26): 31.5, 31.6, 31.6, 31.1, 29.2, 31.5, 31.7, 31.2, 32.8, 24.6 s. The target stops at LIM -0.241 (troop 0.25-0.32): the road-edge pad (LIMPAD 0.08) keeps it off the edge. Next: LIMPAD 0.0.
+tries 175-184 (edit 26, LIMPAD 0): 14.3, 25.3, 31.1, 31.2, 21.7, 28.8, 30.9, 31.1, 21.7, 31.2 s. The army now reaches x 0.18-0.19 but still dies at ~31.2 s; the guard's red-gate dodge pulls it right at 30.0-30.2 s (gate wider than the space left of it). Undone.
+tries 185-194 (base): 29.7, 31.1, 23.7, 25.3, 30.4, 28.1, 23.4, 19.6, 31.1, 30.1 s.
+arrow tables (arrows_5-9s.jpg, arrows_9-14s.jpg, arrows_14-18s.jpg; video vs tries 4609 (33.7 s) and 4602 (33.6 s)):
+  - 1st left crossbow pickup ~8.2-8.6 s in the video and ours: on time. Right hero barrels 9.4-9.9 s: same.
+  - 2nd left crossbow (left "25"/"13" barrels): video pickup 12.9 s, ours 13.4 s (0.5 s late). Cause: on the 10.6-14.2 s
+    spike field the video stands at x 0.16-0.19 screen (guide -0.30); ours stops at 0.28 (guide -0.217) because the
+    LIM road-edge clamp (LIMPAD 0.08) holds it 0.08 inside the edge, so its arrows hit the left barrels later.
+  - middle gate: video -42 (15.6) -20 (16.0) +5 (16.8) +39 (17.6); ours -58/-36/-18/+15 (4609), -51/-45/-15/+9 (4602):
+    the same ~0.6-0.8 s lag.
+test: LIMPAD=0 (clamp at the road edge; the video's spot), 4 tries. Metric: crossbow pickup time, gate at 16.8 s.
+tries 195-198 (LIMPAD=0 everywhere): 13.8, 30.9, 14.4, 24.6 s: worse (two 14 s deaths; the army hugged the edge at 4-11 s too). limpad0_check.jpg. Instead edit 27: "edgewin" [[11.5, 13.9]] (replay_held: road-edge clamp without the pad only in that window).
+tries 199-202 (edit 27): 31.1, 30.6, 31.1, 29.0 s; tgt stayed -0.217: the clamp was not what held us (the guide's -0.30 x KX 0.71 = -0.217; it is the road-width scaling). edit 28: edgewin + shift -0.12 guide 11.0-14.0 s (left soldiers on the road edge like the video).
+tries 203-206 (edit 28): 21.2, 14.2, 21.2, 21.6 s: much worse; the army still sat at x 0.28 (it can't go further left there, so the video's 0.16-0.19 is camera perspective, not a spot we miss). Removed edits 27/28 and the edgewin code; N13 back to the plain video plan.
+other guides (guides_compare.jpg: all 5 same version, middle gate turns blue ~16.8 s in all): end survivors 8SbNVO10MKI 42.0
+  (ours), cx-7tgfQbkc 64.4, 2IFjb_Ya4kQ 36.8, ROQYChFYK-I 26.5, E_CePmWE_vI 5.8. Trying cx-7tgfQbkc and 2IFjb_Ya4kQ (5 tries each).
+  | guide | end survivors | gate at 16.8 s (5 tries) | survived |
+  | 8SbNVO10MKI (ours) | 42.0 | -15 .. -18 (video +5) | typical 30-31 s, best 40.8 s |
+  | cx-7tgfQbkc | 64.4 | -14 .. -32 | 10.6, 30.8-30.9 s |
+  | 2IFjb_Ya4kQ | 36.8 | -12 .. -25 (2 tries -58/-66) | 18.3-30.9 s |
+  Same: every guide's plan dies at the last gate at ~31 s (alt_guides_tries.jpg). Staying on 8SbNVO10MKI.

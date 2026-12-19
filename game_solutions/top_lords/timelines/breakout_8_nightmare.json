@@ -1,0 +1,27 @@
+{
+ "stage": 8,
+ "difficulty": "nightmare",
+ "plan": "plan_world.csv",
+ "run": "81043",
+ "env": {
+  "STEP": "20",
+  "RATIO": "1.07",
+  "BACKLASH": "25",
+  "LEAD": "0.1",
+  "MOVES": "breakout_8_nightmare.moves.json"
+ },
+ "meta": {
+  "crop": [
+   0.0,
+   1.0
+  ],
+  "t0": 1.036683649837888,
+  "battle_len": 29.997962019453453,
+  "roadc": true,
+  "roadw": 0.8490740740740741,
+  "endt": 99.0,
+  "end_side": -1,
+  "guide": "Ok2t7wCZgiM"
+ },
+ "result": "VICTORY x2, beat 6.19%"
+}

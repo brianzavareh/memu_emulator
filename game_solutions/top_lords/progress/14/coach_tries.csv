@@ -1,0 +1,41 @@
+﻿try,time,change,max_size,size_10s,size_20s,key_wall,died_s,outcome
+lvl36_run142616,03:57,guide fJzhMOKL49M holds as the line (flat where it stands still),1.99,1.41,0.95,?,28.5,defeat (army smaller than the guide's from 7.5 s: missed the left "3" cage)
+lvl36_run142617,04:05,stay left under the "3" cage until 7.6 s,3.12,1.49,2.90,passed beside it (army left of the wall),50.8,defeat (much better: lived to 50.8 s)
+lvl36_run142618,04:12,hold right under the key wall 9.4-14 s,2.34,1.50,1.20,-22 (went through it negative),28.5,defeat (reverted: our army is too small to turn that wall positive)
+lvl36_run142619,04:19,back to try 2617 (but the 13.6-14.2 s guide points were lost in the revert),1.58,1.28,-,-61 (beside),16.6,defeat (left move too early: walked into the "28"/"60" boxes at 14 s)
+lvl36_run142620,04:27,exactly try 2617's line again,2.32,1.51,1.25,-16 (went through it),38.5,defeat (army a bit further right at 13.5 s so it touched the wall; then hit a box at 15 s)
+lvl36_run142621,04:34,hold -0.08 at 12.6-14.2 s (clear the wall's left side),1.37,1.18,-,-86 (beside),17.7,defeat (walked into the centre "26/22" box at 14-15 s; reverted)
+lvl36_run142622,04:49,try 2617's line + clock re-sync on the ENEMY AHEAD banner (moved -0.47 s),1.87,1.25,1.06,beside,32.6,defeat
+lvl36_run142623,04:56,same line + sync (moved -0.40 s),3.01,1.32,2.55,beside,50.8,defeat (equal best)
+lvl36_run142624,05:03,synced; stay under the key wall until 13.2 s,3.05,1.44,2.54,-76 to -10 then left it beside us,40.1,defeat (wall nearly 0: left it too soon)
+lvl36_run142625,05:10,stay under the wall 0.35 s longer (to 13.55 s),3.00,1.44,2.50,turned +1 at 13.9 s but we stepped left beside it,42.9,defeat
+lvl36_run142626,05:17,stay under the wall to 14.4 s and cross it (no left dip),3.32,1.42,2.82,about -10 when crossed,38.8,defeat
+lvl36_run142627,05:24,same line (cross the wall),3.55,1.44,3.11,about 0 when crossed,38.8,defeat (boss 1 still alive at 30 s with 650)
+lvl36_run142628,05:31,cross the wall then the left dip 0.5 s later,3.60,1.43,2.89,about 0,41.1,defeat (reverted to the 2623 line)
+lvl36_run142629,05:38,the 2623 line again (synced),3.05,1.18,2.17,beside,53.1,defeat (new best)
+lvl36_run142630,05:45,the 2623 line again,1.97,0.99,1.24,beside,33.4,defeat (smaller from 10 s: the moves before the banner run ~0.45 s late)
+lvl36_run142631,05:52,2623 line + start offset 0.45 s (moves before the banner on the guide's clock),1.24,1.01,-,-,17.8,defeat (worse; offset removed again)
+lvl36_run142632,05:59,dodge boss 2's landing 1.4 s earlier (33.6-36.4 s),3.35,1.41,2.83,beside,39.9,defeat (army already collapsed at 26-30 s under boss 1; reverted)
+lvl36_run142633,06:20,pure guide line on the game's clock from the start (offset 0.45 + sync),1.35,0.60,-,-,17.8,defeat (walked into the centre boxes at 8-9 s; the late clock suits our slower army: offset removed)
+lvl36_run142634,06:27,best line with the 0-3 s moves 0.45 s earlier,0.70,-,-,-,9.0,void? the start was misread (splash end 0.98 s after tap; the game was ~1.5 s ahead) and the army walked into the box column at 5-6 s
+lvl36_run142635,06:34,same (0-3 s moves 0.45 s earlier),1.38,0.22,-,-,15.8,defeat (normal start this time; so moving left earlier is what hurts: reverted)
+lvl36_run142636,07:05,1.5-4.9 s hold 0.08 further left (the video stands further left),1.37,1.29,-,-,17.8,defeat (the army can't go further left: road edge; reverted)
+lvl36_run142637,07:15,clock synced to the video's own banner time (9.14 not 9.7: after the banner we ran 0.56 s early) + stay right until 13.1 s like the video,4.54,1.51,3.59,stayed under it like the video,63.0,defeat (best by far: army 4.2 at 30-35 s)
+lvl36_run142638,07:22,same as 2637,3.85,1.55,3.10,+8 but most of the army steps left beside it (the video walks the whole army through it),63.0,defeat
+lvl36_run142639,07:31,stay right through the wall until 13.6 s,3.99,1.53,3.14,+2 crossed squarely,63.0,cut: the bot let go at 63 s (fixed cap; stage lasts ~69 s) - 2637-2639 all ended there
+lvl36_run142640,07:40,2639 line with the 63 s cap removed,3.98,1.56,3.08,crossed,61.7,defeat (boss 2 still 1421 x2; the video's army is ~2x ours from the wall on)
+lvl36_run142641,07:49,move to the right lane 0.3 s earlier (7.3-7.7 s),4.02,1.54,3.85,+7 crossed,50.2,defeat (army doubled; then at 16-23 s we drift left of the right-lane barrels the video collects)
+lvl36_run142642,07:57,hold far right 16.7-22.6 s,3.57,1.54,3.10,crossed,42.9,defeat (reverted). Found: our world runs ~1 s behind the video after the banner (weaker army = the enemy group takes longer); the wall reaches us at +5.0 s after the banner vs +4.0 in the video
+lvl36_run142643,08:06,whole line 0.9 s later after 13 s,2.47,1.53,1.07,crossed at +3.8 s after the banner (early this time),26.6,defeat (the wall comes 3.8-4.8 s after the banner depending on the try: a fixed shift can't fit; reverted)
+lvl36_run142644,08:15,2637 line + right lane 0.3 s earlier + clock re-sync on the key wall,1.59,1.21,-,-,18.3,defeat (the wall detector fired 0.85 s early on an enemy health bar; fixed)
+lvl36_run142645,08:24,same + fixed wall detector (synced +0.07 s),2.61,0.97,1.25,crossed,36.0,defeat (army small from 3 s on: bad opening, retest)
+lvl36_run142646,08:31,same (2 syncs),1.36,1.18,-,-83 at contact (army shot the right-lane "10" crossbow barrel instead of the wall),16.5,defeat
+lvl36_run142647,08:47,army centred under the key wall (0.19 from 7.7 s),1.86,0.89,1.06,-79 at contact,37.2,defeat. Table check: the 7.3 s right move (2641/2644-2647) gives size@10 0.9-1.5 vs 1.51-1.56 with the 7.6 s move (2637-2643): reverted
+lvl36_run142648,08:55,7.6 s move back + centred under the wall after the banner (0.19 from 9.5 s) + 2 syncs,4.47,1.51,3.72,crossed,61.9,defeat (best army so far: 4.3 at 20-22 s; then loses soldiers to boss 2 from 36 s)
+lvl36_run142649,09:05,boss 2: left holds 0.12 further left from 37 s,5.00,1.51,4.31,crossed,70.3,defeat on time (01:10) with boss 2 at 1428 x2 and the army alive: first try to reach the time limit
+lvl36_run142650,09:15,boss-2 dodges start 0.25 s sooner (keys from 30 s),4.82,1.50,4.08,crossed,70.0,defeat on time; army kept 3.6-3.9 until 50 s (2649: 2.6-3.5); boss 2 at ~1400 left
+lvl36_run142651,09:24,same as 2650,1.51,1.25,-,-,16.6,defeat. Cause found in the logs: in bad openings (2645 2651) the army holds at x 0.28-0.31 at 1.7-4.5 s instead of the road edge 0.245 (finger drift) and misses the left barrels
+lvl36_run142652,09:31,aim past the left road edge at 1.5-4.9 s,1.36,0.48,-,-,13.9,defeat: the army stops at the edge but the finger goes on, so every later position is shifted left (0.66 instead of 0.75 at 9-11 s): reverted
+lvl36_run142653,09:39,the 2650 line again,3.32,1.54,2.91,crossed (92% of the army under it),62.9,defeat (smaller gain at the wall this time)
+lvl36_run142654,09:48,also further left at 29.5-37 s,3.06,1.54,2.59,small gain,70.0,defeat (army died at the end; boss 2 at 1926; reverted). Lag check vs the video: with the 0.25 s shift we are 0.1-0.25 s early at 26-46 s and 0.4 s late at 46-50 s
+lvl36_run142655,09:56,boss-2 dodges timed from the measured lag (-0.1 s to 55 s; -0.45 s after),5.28,1.48,4.59,crossed,64.7,VICTORY (x9 survivors)

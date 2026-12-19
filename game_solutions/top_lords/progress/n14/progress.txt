@@ -1,0 +1,71 @@
+N14 (guide fJzhMOKL49M, t0 1.22, wall stage, ~69 s). Entered from the Breakout map (node 14), title read "Breakout: Nightmare Stage 14".
+tries 1-3 (video moves, spike fields [11.6-14.4], [20.6-23.4], no holds): 6.1, 27.7, 62.9 s. review_*.jpg = video vs try 3.
+  Try 3 reached the end boss: at 56 s the video's boss has 1,081 HP x1 left, ours 1,777 x2, with our army about half the
+  video's; ours dies at 62.9 s (boss 1,579 x2), the video kills it at ~70 s.
+tries 4-9: 14.5, 14.7, 14.4, 14.5, 12.2, 14.5 s (death_14s.jpg: video top, try 3 middle, try 9 bottom). Ours arrives at 9 s with
+  fewer soldiers, the middle red gate is still -80 at 12.5 s (video -23, then blue), and at 13.5 s the video's move left walks
+  our army through the still-red gate. Fix: the guard now dodges any red gate worse than -5 even in the video's lane (was -100).
+tries 10-15 (dodge < -5): 14.5, 14.5, 14.6, 14.5, 14.5, 14.3 s: no guard ran, the spike-field window (10.4-14.4 s) switches the guard off. Now inside field windows the guard runs for still-red gates only.
+tries 16-18 (red dodge in field windows): 29.9 (passed 14.5 s by dodging -83/-82), 10.3, 14.4 s.
+  rv: the middle gate takes -100 -> -72 in 9-11 s in the video, ours -100 -> -94: our narrower army stands right of the gate
+  column. edit 1: shift 7.9-13.4 s 0.08 guide units left (toward the gate).
+tries 19-21 (edit 1 shift left): 7.6, 18.5, 14.5 s: gate still -87..-93 at 13 s; undone.
+tries 22-31 (gate dodge): 27.6, 27.4, 14.5, 14.5, 14.5, 14.5, 14.3, 25.9, 10.4, 27.8 s.
+  The 14.5 s defeats are NOT the army dying (lord_dies_14s_*.jpg): ~10 soldiers are still alive at 14.5 s. The video goes far
+  left at 13.4-14.9 s (to -0.34) to break the left "27" soldier barrel; ours still has that barrel unbroken ("28"), our lord
+  (grey helmet) walks into it and the battle is lost. edit 2: skip that left trip, stay right (0.266 guide) 13.3-15.6 s.
+tries 32-37 (edit 2): 27.8, 25.7, 27.2, 25.6, 10.3, 28.4 s: the 14.5 s defeat is gone. Now the mid boss (1,500 x8) at 22-28 s
+  kills us (death_27s.jpg): video boss 1,494 -> 196 in 6 s with ~60 soldiers, ours 1,500 -> 1,211 with ~15.
+Gate check 9.5-11.5 s (same -100 gate): video gate x 0.58-0.79 / army 0.62-0.91 (60% under it); ours gate 0.56-0.74 / army
+  0.52-0.77 (all under it), same soldier count (video army 0.29 wide in its zoomed view = ~0.21 ours, ours 0.25). Video -100 ->
+  -5 in 4 s, ours -100 -> -90. Same spot, same army, ~4x less damage: the video's army glows (cyan aura 11-14 s, gold
+  crossbowmen) and ours never does. That is the troops' strength, not our moves.
+hero barrels (hero_barrel_6-10s.jpg): the "10" barrel with the gold crossbow sits above the -100 gate; the video breaks it at
+  ~10.5 s (its army is 60% under the gate, its right part beside it), ours keeps it at 10 until 13.5 s (our army is fully under
+  the gate). edit 3: edit 2 + 7.9-10.6 s 0.06 guide right, OPENLEAD 0.5 (first move earlier, as on N12).
+tries 38-43 (edit 3): 6.5, 10.3, 10.4, 25.8, 26.3, 6.1 s: worse (early deaths). Next: shift only, OPENLEAD back to 0.15.
+tries 44-49 (shift only): 18.5, (no start), 25.9, 26.4, 26.4, 26.6 s. hero_barrel_edit3.jpg: the crossbow barrel now breaks
+  ~12 s (video 10.5), gate still -85 at 12.5 s. Earlier miss found: the video breaks the centre "4" barrel (blue hero on top)
+  at 7.5 s right before its move right; ours leaves at 7.56 s with it at "5" and it drifts down the left as "2", unbroken.
+edit 4: stay under that barrel until 7.95 s, then the video's 7.5-9.0 s moves 0.45 s late; edit 2 kept; no shift.
+tries 50-55 (edit 4): 28.1, 26.4, 48.2, 27.7, 26.9, 56.4 s.
+best56_*.jpg (try 55, 56.4 s): gate now -76/-51/-22 at 11/12/13 s (video -72/-41/-5). The video's 13.4-15 s left trip is how it
+  walks through the gate once it is blue (+1 ring at 14 s); edit 2 skipped it. edit 5: edit 4 + the video's 13.3-15.6 s moves
+  0.5 s late (our gate turns blue ~0.5 s later); the red-gate guard still dodges it if it is not blue yet.
+tries 56-61 (edit 5): 27.8, 27.2, 27.3, 38.0, 27.5, 27.2 s: no better; back to edit 4.
+tries 62-67 (edit 4): 58.5 (new best for this edit; overall 62.9), 27.5, 27.8, 25.9, 27.6, 25.6 s.
+bug: most tries die at the mid-boss at 23-28 s. The red-gate guard read the mid-boss's red health bar ("1,500 x8") as a gate
+  "-1500"/"-4455"/"-7144" and dodged it, pulling the army out of the video's lane. bosses() missed that bar (it merges with
+  its "x8" tag: w/h 4.1, h 0.0297): relaxed to w/h > 3.5, h < 0.033; red_threats now skips red signs on a boss bar.
+tries 68-73 (boss-bar fix): 26.4, 37.1, 27.2, 27.8, 27.4, 27.9 s. death_27s_b.jpg: at 22 s the video has ~40 soldiers, we ~20,
+  so the mid-boss (1,500 x8) crushes us. gate_pass_edit5.jpg: the video's -100 gate is +6 (blue) when the army walks through it
+  at 13.2-13.8 s (ring of +1s); ours is still -4 / -38 there. Root: the '10' gold-crossbow barrel above that gate breaks at
+  ~10.8 s in the video (weapon upgrade, stronger arrows), ours ~12 s, so our gate fills too slowly.
+tries 74-83 (edit 4 + boss-bar change): 27.7, 28.6, 27.6, 25.9, 26.5, 27.9, 27.6, 27.2, 36.1, 28.0 s. Since the wider boss-bar shape no try passed 40 s (before: 3 of 12); it also adds boss dodges at the mid-boss. Undone (bosses() shape back); red_threats keeps its boss-bar skip.
+tries 84-93 (boss-bar shape undone): 6.9, 27.2, 27.3, 12.2, 27.9, 28.4, 27.6, 27.7, 27.6, 20.3 s. The 48-58 s tries were luck; the mid-boss at 27 s is robust: our army is about half the video's after the -100 gate stays red. Parked.
+tries 94-103 (edit 4): 27.9, 44.1, 27.6, 27.4, 26.2, 26.2, 27.8, 29.9, 27.7, 26.0 s.
+tries 104-113 (edit 4): 27.4, 27.2, 27.7, 29.4, 27.8, 37.3, 35.4, 27.2, 27.5, 28.1 s.
+tries 114-123 (edit 4): 37.4, 26.7, 25.7, 26.3, 28.1, 6.9, 38.6, 28.1, 25.9, 27.7 s.
+arrow tables (arrows_0/1.jpg 7.5-11 s, arrows_6-10s.jpg, arrows_gate_10-13s.jpg; video vs try 55 (56 s) and tries 701/702 (27 s)):
+  - the crossbow barrel above the -100 gate breaks at ~10.5 s in ALL our runs (pickup visible), same as the video: not late.
+  - gate at 10.5 s: video -84, try 55 -83, tries 701/702 -96/-92; at 12.9 s: video -5 (+6 at 13.2), 55: -22, 701: -52, 702: -23.
+    Rate 10.5-12.9 s: video 33/s, ours 25/s (55) and 18/s (701) = army size (video ~16, ours 14 / ~10).
+  - where the soldiers are lost: 6.0-8.0 s the video stands right under the stacked hero-barrel column (x ~0.40) and breaks
+    "2","1" by 6.8 s (2 heroes), another hero at 7.6 s. Ours stands at 0.47-0.50 (0.08 right of the column): the column
+    breaks ~0.4 s later and a "1" barrel rolls past unbroken (701: still "1" at 8.0 s, right "5" barrel at "3" at 8.8 s).
+edit 6: edit 4 + shift -0.1 guide 5.5-7.95 s (under the column).
+tries 124-127 (edit 6): 27.6, 27.7, 37.5, 27.6 s; gate at 10.5 s -93/-93/-96/-97, at 12.9 s -63/-41/-64/-58 (video -84 / -5):
+  no better (edit6_check.jpg). The stacked "2"/"1" column still reaches the army at 6.4 s (blood at 8.0 s). Undone.
+arrows_2-6s.jpg: 2-6 s matches the video (left heroes 2.4-2.8 s and 4.0-4.4 s, two heroes 5.6 s; the good try 55 is even
+  ahead at 6.0 s). Our gate damage/s per soldier is ~0.9x the video's and the army ~0.6-0.9x: no single late barrel.
+edit 7 (coordinator): edit 4 + "boxdodge" [[6.0, 8.2]]: in that window the guard also steps aside from unbroken barrels about
+  to touch the army (replay_held BOXW; elsewhere box threats stay ignored with a video). Baseline army blue area at 8.5 s over
+  9 tries: 0.0103-0.0134 (mean 0.0119); gate at 12.9 s: -22 .. -64.
+tries 128-131 (edit 7): 25.2, 32.7, 27.3, 7.0 s. Army blue area at 8.5 s 0.0142-0.0145 (baseline max 0.0134); gate at 12.9 s -69 (crossbow barrel still up), -17, -23; try 131 died at 7.0 s (regrip + dodges at 6.2-6.9 s). edit7_check.jpg. 4 more to confirm.
+tries 132-135 (edit 7): 27.6, 28.2, 13.8, 27.5 s; area at 8.5 s 0.0135/0.0107/0.0059/- : not confirmed (8 tries: 2 early deaths from the dodge, gate better in 2 of 6). boxdodge removed from the N14 edit; the replay_held option stays (off unless an edit sets it).
+other guides (guides_compare.jpg: same game version; both win in their videos):
+  | guide | end survivors | gate at 12.9 s (5 tries) | survived |
+  | fJzhMOKL49M (ours, edit 4) | ? | -17 .. -64 | typical 26-28 s, best 62.9 s |
+  | W_wo_WalZ7c "Alternative" (video gate -1 at 12.9) | 19.8 | -76 .. -89 | 14.4-27.4 s |
+  | afpalKd4Nmw (video gate -69) | 3.4 | -89 .. -94 | 7.7-24.8 s |
+  Both worse (alt_guides_tries.jpg): staying on fJzhMOKL49M.

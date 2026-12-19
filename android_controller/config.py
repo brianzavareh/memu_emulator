@@ -1,8 +1,8 @@
 """
 Configuration management for the emulator controller.
 
-Two emulators are supported, picked with the EMULATOR environment variable:
-"bluestacks" (default) or "ldplayer". This module finds each one's executables,
+Three emulators are supported, picked with the EMULATOR environment variable:
+"bluestacks" (default), "ldplayer" or "memu". This module finds each one's executables,
 instances and ADB ports.
 """
 
@@ -30,13 +30,16 @@ _conf_cache: Dict[str, Any] = {}
 # GUESS: default LDPlayer 9 install folder; override with LDPLAYER_DIR.
 _LDPLAYER_DIRS = ["C:/LDPlayer/LDPlayer9", "D:/LDPlayer/LDPlayer9"]
 _ld_cache: List[Any] = [0.0, []]
+_MEMU_DIRS = ["C:/Program Files/Microvirt/MEmu", "D:/Program Files/Microvirt/MEmu"]
+_memu_cache: List[Any] = [0.0, []]
+EMULATORS = ("bluestacks", "ldplayer", "memu")
 
 
 def emulator_name() -> str:
-    """Which emulator to drive: 'bluestacks' (default) or 'ldplayer', from the EMULATOR env var."""
+    """Which emulator to drive: 'bluestacks' (default), 'ldplayer' or 'memu', from the EMULATOR env var."""
     name = os.environ.get("EMULATOR", "bluestacks").strip().lower()
-    if name not in ("bluestacks", "ldplayer"):
-        raise ValueError(f"EMULATOR must be 'bluestacks' or 'ldplayer', not {name!r}")
+    if name not in EMULATORS:
+        raise ValueError(f"EMULATOR must be one of {EMULATORS}, not {name!r}")
     return name
 
 
@@ -78,10 +81,69 @@ def read_ldplayer_instances() -> List[Dict[str, Any]]:
     return _ld_cache[1]
 
 
+def find_memu_dir() -> Optional[str]:
+    """MEmu install folder (holds memuc.exe and adb.exe), or None. MEMU_DIR overrides."""
+    dirs = [os.environ.get("MEMU_DIR", "")]
+    try:
+        import winreg
+        for key in (r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MEmu",
+                    r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\MEmu"):
+            try:
+                with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
+                    dirs.append(str(Path(winreg.QueryValueEx(k, "InstallLocation")[0]) / "MEmu"))
+            except OSError:
+                pass
+    except ImportError:
+        pass
+    for d in dirs + _MEMU_DIRS:
+        if d and (Path(d) / "memuc.exe").is_file():
+            return d
+    return None
+
+
+def memuc_env() -> Dict[str, str]:
+    """Env for memuc.exe: its manifest asks for admin (WinError 740); RunAsInvoker runs it as the current user."""
+    return dict(os.environ, __COMPAT_LAYER="RunAsInvoker")
+
+
+def parse_memuc_listvms(text: str) -> List[Dict[str, Any]]:
+    """Parse `memuc listvms` lines: index,title,top_hwnd,running,pid[,disk]. ADB port is 21503 + 10*index."""
+    instances = []
+    for line in text.splitlines():
+        f = line.strip().split(",")
+        if len(f) >= 5 and f[0].isdigit():
+            idx = int(f[0])
+            # "running" is unreliable when memuc runs unelevated (says 0 for a running VM); use adb instead.
+            # MEmu draws Android in a nested "subWin" child (owned by MEmuHeadless.exe).
+            instances.append({"index": idx, "name": f[1], "display_name": f[1],
+                              "adb_port": 21503 + 10 * idx, "running": f[3] == "1",
+                              "window_class": "subWin"})
+    return instances
+
+
+def read_memu_instances() -> List[Dict[str, Any]]:
+    """MEmu instances from `memuc listvms` (cached 60 s: called on every screenshot, and memuc can stall ~10 s)."""
+    if time.time() - _memu_cache[0] < 60:
+        return _memu_cache[1]
+    d = find_memu_dir()
+    if not d:
+        return []
+    try:
+        out = subprocess.run([str(Path(d) / "memuc.exe"), "listvms"], capture_output=True, env=memuc_env(),
+                             text=True, timeout=10, errors="replace").stdout
+    except Exception as e:
+        print(f"Error running memuc listvms: {e}")
+        return []
+    _memu_cache[:] = [time.time(), parse_memuc_listvms(out)]
+    return _memu_cache[1]
+
+
 def read_instances() -> List[Dict[str, Any]]:
     """Instances of the selected emulator: dicts with index, name, display_name, adb_port, window_class."""
     if emulator_name() == "ldplayer":
         return read_ldplayer_instances()
+    if emulator_name() == "memu":
+        return read_memu_instances()
     return [dict(i, window_class="BlueStacksApp") for i in read_bluestacks_instances()]
 
 
@@ -143,9 +205,11 @@ def read_bluestacks_instances(conf_path: Optional[str] = None) -> List[Dict[str,
 def resolve_adb_port(vm_index: int, base_port: int = 5555) -> int:
     """ADB port for an instance: from bluestacks.conf if available, else base_port + 10*index.
 
-    LDPlayer always uses base_port + 2*index (5555, 5557, ...)."""
+    LDPlayer always uses base_port + 2*index (5555, 5557, ...); MEmu 21503 + 10*index."""
     if emulator_name() == "ldplayer":
         return base_port + 2 * vm_index
+    if emulator_name() == "memu":
+        return 21503 + 10 * vm_index
     instances = read_bluestacks_instances()
     if 0 <= vm_index < len(instances) and instances[vm_index]["adb_port"]:
         return instances[vm_index]["adb_port"]
@@ -249,6 +313,10 @@ class BlueStacksConfig:
             ld = find_ldplayer_dir()
             if ld:
                 return str(Path(ld) / "adb.exe")
+        if emulator_name() == "memu":
+            memu = find_memu_dir()
+            if memu:
+                return str(Path(memu) / "adb.exe")
         try:
             import winreg
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\BlueStacks_nxt") as key:

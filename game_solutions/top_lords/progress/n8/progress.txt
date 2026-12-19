@@ -1,0 +1,8 @@
+Nightmare 8 - barrels the video breaks that we don't (3 of our longest tries: runs 8909, 8905, 8952)
+5.0 s  centre crossbow barrel: video breaks it, ours passes unbroken (3/3 runs)  -> miss_05s_centre_crossbow.jpg
+19.5 s centre barrel: video breaks it, ours passes (2/3 runs)                   -> miss_19s_centre.jpg
+24.75 s centre barrel: video breaks it, ours passes (3/3 runs)                  -> miss_24s_centre.jpg
+12.5 s centre / 13.5 s left: the video leaves them; we break them in 2/3 runs   -> guide_misses_12s.jpg
+By 24 s our army is about half the video's, so the late misses follow from the early one.
+Tuner kept: move 2 start 0.05 s later (arrived 0.07 s early); move 4 (crossbow dash) start 0.15 s earlier.
+moves.jpg: the video's 40 moves, red line = troop x at each move start/end.

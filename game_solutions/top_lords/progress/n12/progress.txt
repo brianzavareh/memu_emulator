@@ -1,0 +1,38 @@
+N12 hands-on log (one edit per try, guard on)
+edit 1: wall stages whose camera pans (N12, N14, L36, L47) keep reading the wall live (no DIVLOCK).
+  why: run 12962 froze the wall at 0.491 while the camera moved it to 0.62 at 6.4-11 s; the hold fixes then
+  added -0.25 bias, so from 12 s we stayed left of the wall and missed the 199 blue barrel the guide takes at 13 s.
+tries 1-3 after edit 1: not real N12 plays. The game was on the city screen; a misread "Try Again" tap opened
+  Caravan Trade and sent one caravan (Trades 0/4 -> 1/4). Fixed: Try Again now also needs the cyan Return button.
+  Stopped until the game is back on the N12 stage.
+tries 4-6 (edit 1, real N12): 12.3, 12.2, 14.4 s. Wall now follows the pan (0.49 -> 0.63 at 6 s).
+  first behind: the crossbow barrel. Video breaks it at 4.0 s (gets 2 crossbowmen, 3 soldiers by 7 s);
+  ours is still at "1" when the plan leaves at 5.7 s, so we fight on with 1 soldier and die at ~12 s.
+edit 2: stay under the crossbow barrel 0.4 s longer (leave at 6.1 s instead of 5.7 s; arrive left by 6.65 s as before).
+tries 7-9 (edit 2): 14.0, 14.7, 50.0 s. The 50 s try broke the crossbow barrel at ~6.0 s and reached the boss with a big army;
+  the other two still left at ~5.8 s with the barrel at "4" (our arrows break it ~2 s later than the video's).
+edit 3: leave the crossbow barrel at 6.4 s (arrive left by ~6.8 s).
+tries 10-12 (edit 3, leave 6.4 s): 42.2, 40.6, 14.7 s.
+edit 4 (replaces edits 2-3): event-triggered leave. moves.json "waits": [[5.6, 1.2]]: at guide time 5.6 s the plan
+  freezes until the barrel's reward joins the army (blue area x1.4 vs 1-2.5 s before) or 1.2 s passed; later moves keep
+  their relative timing (shifted by the same delay). Logged as act 'waitbarrel'.
+tries 13-15 (edit 4): 42.3, 50.0, 14.6 s. No 'waitbarrel' in the logs.
+  CORRECTION: auto.py rebuilds moves.json from the video before every run, so edits 2, 3 and 4 never reached the game.
+  Tries 7-15 all played the same plan; their spread (14-50 s) is luck in that one plan.
+  Fixed: hand edits now live in timelines/edits_<stage>_<difficulty>.json and are applied after the rebuild.
+tries 16-18 (edit 4 really applied): 18.9, 19.3, 21.8 s, worse. Every wait ran to the 1.2 s cap: barrel "1" (weapon) broke
+  at ~5.0 s, but the crossbowmen barrel "10" broke only at ~6.4 s and its 2 crossbowmen reached the army at ~7.0 s.
+  Delaying all later moves by 1.2 s puts us out of step with the gates/enemies, which keep the stage's own clock.
+  Edit 4 switched off (file kept as videos/lvl12n_SlcIrK_Jc4c/edits_12_nightmare.off.json). Next for N12: a short wait
+  that the later moves catch up on, and the boss spot. Time box reached: moving to N13 / N15.
+2026-12-18 night, DirectX: entered from the map (node 12), title "Breakout: Nightmare Stage 12". 6 tries (video moves): 12.4,
+  14.8, 15.2, 15.2, 14.6, 15.0 s. review_00-07/08-15.jpg = video vs try 3.
+Hero barrels: the video breaks the "10" soldier barrel and the gold-crossbow barrel "4" together at 4.0 s (2 heroes join at
+  6 s); ours breaks the crossbow barrel at 5.0 s and never breaks the "10" (it drifts down the right side as "1" at 7-11 s),
+  so from 7 s we have 1 soldier vs the video's 3-5. The video is at x 0.82 at 1 s; ours 0.69 (first move late).
+edit 1: OPENLEAD 0.15 -> 0.5 s (first moves earlier) and 0-5.5 s shifted +0.05 guide units right (under the barrel column).
+tries 7-12 (edit 1): 45.5, 50.0, 41.7, 41.6, 41.9, 51.9 s (was 12-15 s): the hero barrel fix works. end_edit1.jpg (try 12):
+  at 49.5 s the boss has 439 x6 left (video 202 x3); at 51.5 s 214 x3 when its green poison lands on our army (the video's army
+  stands left of the boss then). Mid-game we are still behind: gate -400 at 36 s (video -4), barrel 396 at 40 s (video 315).
+tries 13-18 (edit 1 again): 40.5, 44.5, 36.6, 40.4, 31.6, 45.1 s. death_40s.jpg: at 37.5-40 s the video breaks the right 180 barrel (heroes join at 39.3 s) and has the 450 barrel at 315; ours leaves 450 untouched, the red horde reaches our ~8 soldiers. Rotating to N14 (hero barrel).
+WON on try 19 (12 01, edit 1, OPENLEAD 0.5): 52.7 s, 'Beat 99.72% of Lords', x13 lords left. victory.png. Run dir lvl36_run121201.

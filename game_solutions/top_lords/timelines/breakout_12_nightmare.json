@@ -1,0 +1,42 @@
+{
+ "stage": 12,
+ "difficulty": "nightmare",
+ "plan": "plan_world.csv",
+ "run": "121201",
+ "env": {
+  "STEP": "20",
+  "RATIO": "1.07",
+  "HOLDUNTIL": "6",
+  "WALL": "0.08",
+  "DODGE": "1",
+  "ENDT": "99.0",
+  "ENDSIDE": "-1",
+  "EARLY": "0.25",
+  "WALLGUIDE": "1",
+  "DODGEGUIDE": "1",
+  "CLAMP": "1",
+  "GUIDE_HALF": "0.8000,0.4641",
+  "ARMYW": "0",
+  "MOVES": "C:\\Users\\erfan\\Downloads\\Android_bot\\videos\\lvl12n_SlcIrK_Jc4c\\moves.json",
+  "BACKLASH": "25"
+ },
+ "meta": {
+  "crop": [
+   0.0,
+   1.0
+  ],
+  "t0": 2.0,
+  "battle_len": 50.400000000000006,
+  "roadc": false,
+  "roadw": 0.9991452991452991,
+  "halfw": [
+   0.7999999999999999,
+   0.46410256410256406
+  ],
+  "wallpan": true,
+  "endt": 99.0,
+  "end_side": -1,
+  "guide": "SlcIrK_Jc4c",
+  "moves": "C:\\Users\\erfan\\Downloads\\Android_bot\\videos\\lvl12n_SlcIrK_Jc4c\\moves.json"
+ }
+}

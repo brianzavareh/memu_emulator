@@ -1,0 +1,27 @@
+{
+ "stage": 48,
+ "difficulty": "hard",
+ "plan": "plan_world.csv",
+ "run": "48003",
+ "env": {
+  "STEP": "17",
+  "RATIO": "1.07",
+  "HOLDUNTIL": "6",
+  "WALL": "0",
+  "DODGE": "1",
+  "ENDT": "99.0"
+ },
+ "meta": {
+  "crop": [
+   0.3729166666666667,
+   0.6270833333333333
+  ],
+  "t0": 3.0999999999999996,
+  "battle_len": 33.1,
+  "roadc": true,
+  "roadw": 0.8872950819672131,
+  "endt": 99.0,
+  "end_side": -1,
+  "guide": "1qrvTNgS8vQ"
+ }
+}

@@ -1,0 +1,33 @@
+{
+ "stage": 47,
+ "difficulty": "hard",
+ "plan": "plan_world.csv",
+ "run": "47070",
+ "env": {
+  "STEP": "20",
+  "RATIO": "1.07",
+  "HOLDUNTIL": "6",
+  "WALL": "0.08",
+  "DODGE": "1",
+  "ENDT": "99.0",
+  "EARLY": "0.25",
+  "LEAD": "0.1",
+  "WALLGUIDE": "1",
+  "DODGEGUIDE": "1",
+  "CLAMP": "1",
+  "DIVLOCK": "1"
+ },
+ "meta": {
+  "crop": [
+   0.0,
+   1.0
+  ],
+  "t0": 3.6999999999999997,
+  "battle_len": 37.2,
+  "roadc": false,
+  "roadw": 0.9990740740740741,
+  "endt": 99.0,
+  "end_side": -1,
+  "guide": "0zR04fctXQs"
+ }
+}
