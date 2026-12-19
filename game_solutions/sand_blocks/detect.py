@@ -1,0 +1,257 @@
+"""Read a Sand Blocks screen: the pit grid, the pits (colour + cells) and the sand colour that
+sits lowest in the glass above each column."""
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+
+# Hue (degrees) of each colour seen so far; new colours get added here as levels bring them.
+# Hue (degrees) of each colour seen so far, from sand and pit borders; new colours get added
+# here as levels bring them.
+HUES = {"red": 0, "orange": 28, "yellow": 55, "green": 135, "cyan": 190, "blue": 215,
+        "purple": 268, "pink": 300}
+_NAMES = list(HUES)
+_H = np.array(list(HUES.values()), float)
+CHECKER = np.array([[37, 37, 96], [47, 41, 115]])  # the two shades of an empty cell
+
+
+@dataclass
+class Grid:
+    x0: float   # left edge of column 0
+    y0: float   # top edge of row 0
+    cw: float   # column pitch (px)
+    ch: float   # row pitch (px)
+    rows: int
+    cols: int
+
+    def center(self, r: float, c: float) -> Tuple[float, float]:
+        return self.x0 + (c + 0.5) * self.cw, self.y0 + (r + 0.5) * self.ch
+
+
+@dataclass(frozen=True)
+class Pit:
+    color: str
+    cells: frozenset  # {(r, c)}
+
+
+@dataclass
+class Board:
+    grid: Grid
+    pits: List[Pit]
+    sand: List[Optional[str]]          # lowest sand colour above each column (None: no sand)
+    colors_left: Dict[str, int] = field(default_factory=dict)  # sand pixels per colour in the glass
+
+
+def names_of(px: np.ndarray) -> np.ndarray:
+    """Colour name of each RGB pixel (..., 3), '' where it isn't a bright, saturated colour
+    (dark pit insides, the glass, the light frame)."""
+    f = px.astype(float) / 255
+    mx, mn = f.max(-1), f.min(-1)
+    s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
+    d = np.maximum(mx - mn, 1e-6)
+    r, g, b = f[..., 0], f[..., 1], f[..., 2]
+    h = np.where(mx == r, (g - b) / d % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
+    ok = (mx >= 0.65) & (s >= 0.5) & ~((h > 225) & (h < 260) & (s < 0.62))  # lavender frame
+    diff = np.abs(h[..., None] - _H)
+    idx = np.minimum(diff, 360 - diff).argmin(-1)
+    out = np.array(_NAMES)[idx]
+    # the purple backdrop is a duller purple than purple sand (s ~1) or a purple pit border (v 1)
+    ok &= ~((out == "purple") & (s < 0.9) & (mx < 0.95))
+    return np.where(ok, out, "")
+
+
+def color_name(rgb) -> Optional[str]:
+    return str(names_of(np.asarray(rgb, float))) or None
+
+
+def _majority(names: np.ndarray, least: int) -> Optional[str]:
+    names = names[names != ""]
+    if len(names) < least:
+        return None
+    v, n = np.unique(names, return_counts=True)
+    return str(v[n.argmax()])
+
+
+def _spans(idx: np.ndarray, gap: int = 4) -> List[Tuple[int, int]]:
+    """(first, last) of each run of consecutive indexes."""
+    out, start = [], None
+    for i, v in enumerate(idx):
+        if start is None:
+            start = v
+        if i == len(idx) - 1 or idx[i + 1] - v > gap:
+            out.append((int(start), int(v)))
+            start = None
+    return out
+
+
+def _runs(idx: np.ndarray, gap: int = 4) -> List[float]:
+    """Centres of runs of consecutive indexes."""
+    return [(a + b) / 2 for a, b in _spans(idx, gap)]
+
+
+def _pitch(lines: List[float], lo: float = 60) -> Optional[float]:
+    d = [b - a for a, b in zip(lines, lines[1:]) if b - a >= lo]
+    if not d:
+        return None
+    base = min(d)
+    k = [round(x / base) for x in d]
+    return sum(d) / sum(k)
+
+
+def _board_box(a: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
+    """(left, top, right, bottom) of the cell area, from the light frame: the thick lip under the
+    grid, the glass's lower lip above it (cells start ~28 px below that) and the side walls."""
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    lip = (r > 95) & (g > 95) & (b > 185) & (b - r > 50)
+    bands = _spans(np.where(lip[:, 150:650].mean(1) > 0.5)[0], 3)
+    thick = [sp for sp in bands if sp[1] - sp[0] >= 15 and sp[0] > 300]
+    if not thick:
+        return None
+    bottom = thick[-1][0]
+    above = [sp for sp in bands if sp[1] < bottom - 60]
+    if not above:
+        return None
+    top = above[-1][1] + 28
+    walls = []
+    for y in range(top + 10, bottom - 10, 7):
+        sp = [w for w in _spans(np.where(lip[y])[0], 2) if w[1] - w[0] >= 4]
+        if len(sp) >= 2:
+            walls.append((sp[0][1] + 1, sp[-1][0]))
+    if not walls:
+        return None
+    return int(np.median([w[0] for w in walls])), top, int(np.median([w[1] for w in walls])), bottom
+
+
+def find_grid(a: np.ndarray) -> Optional[Grid]:
+    box = _board_box(a)
+    if box is None:
+        return None
+    left, top, right, bottom = box
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    groove = (r < 32) & (g < 32) & (b > 50) & (b < 90)   # dark lines between empty cells
+    # lines are 3+ px wide; big pits can hide most of a line, so a low bar plus the width test
+    spans = [sp for sp in _spans(np.where(groove[top:bottom].sum(0) > 50)[0]) if sp[1] - sp[0] >= 2]
+    cw = _pitch([(x0 + x1) / 2 for x0, x1 in spans]) if len(spans) >= 2 else None
+    if cw:
+        cols = round((right - left) / cw)
+    else:
+        # a packed board: the column count whose every boundary shows an edge somewhere
+        gx = np.abs(np.diff(a[top:bottom, left:right].astype(float).sum(2), axis=1)).sum(0)
+        def energy(n):
+            w = (right - left) / n
+            return min(gx[max(0, int(k * w) - 3):int(k * w) + 3].max() for k in range(1, n))
+        cols = max(range(3, 11), key=energy)
+    cw = (right - left) / cols
+    inner = groove[top:bottom, left + 8:right - 8]
+    hl = [top + (y0 + y1) / 2 for y0, y1 in _spans(np.where(inner.sum(1) > 50)[0]) if y1 - y0 >= 2]
+    ch = _pitch(hl) or cw * 0.973
+    ch /= max(1, round(ch / (cw * 0.973)))  # only every other line seen
+    y0 = top
+    if hl:  # snap the top to the row lines' phase
+        y0 = hl[0] - round((hl[0] - top) / ch) * ch
+    rows = round((bottom - y0) / ch)  # the bottom row is partly hidden under the lip
+    return Grid(left, y0, cw, ch, rows, cols)
+
+
+def empty_cells(a: np.ndarray, grid: Grid) -> int:
+    q = int(min(grid.cw, grid.ch) * 0.3)
+    n = 0
+    for rr in range(grid.rows):
+        for cc in range(grid.cols):
+            x, y = map(int, grid.center(rr, cc))
+            p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
+            n += np.abs(CHECKER - p).sum(1).min() < 30
+    return n
+
+
+def read_pits(a: np.ndarray, grid: Grid) -> List[Pit]:
+    """Pits are named by their bright border (and sand once filling): their dark insides of
+    close hues (cyan/blue) are not told apart reliably."""
+    inside, name = {}, {}
+    q = int(min(grid.cw, grid.ch) * 0.3)
+    raise_ = 0.2 * grid.ch  # pits are drawn raised: their faces sit higher than their cells
+
+    def center(rc):
+        x, y = grid.center(*rc)
+        return x, y - raise_
+
+    for rr in range(grid.rows):
+        for cc in range(grid.cols):
+            x, y = map(int, grid.center(rr, cc))
+            p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
+            if np.abs(CHECKER - p).sum(1).min() < 30:
+                continue
+            y = int(y - raise_)
+            p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
+            inside[(rr, cc)] = p
+            hx, hy = int(grid.cw * 0.42), int(grid.ch * 0.42)  # not the neighbours' borders
+            # the pit below shows its raised top edge in the lower part of this cell: skip that
+            name[(rr, cc)] = _majority(names_of(a[y - hy:y + int(hy * 0.6), x - hx:x + hx]).ravel(), 40)
+    # a cell with no border of its own (the middle of a big pit) joins a neighbour that looks alike
+    for rc in [k for k, v in name.items() if v is None]:
+        for nb in ((rc[0] + 1, rc[1]), (rc[0] - 1, rc[1]), (rc[0], rc[1] + 1), (rc[0], rc[1] - 1)):
+            if name.get(nb) and np.abs(inside[nb] - inside[rc]).sum() < 40:
+                name[rc] = name[nb]
+                break
+    def bright(x0, y0, x1, y1):
+        return (names_of(a[int(y0):int(y1), int(x0):int(x1)]) != "").mean()
+
+    def joined(p, q):
+        """Two touching cells of one colour are one pit unless pit borders run between them.
+        (Two filling pits side by side still read as one: sand fills the gap test.)"""
+        (x, y), (u, v) = center(p), center(q)
+        w = 0.25 * min(grid.cw, grid.ch)
+        if max(bright(x - w, y - w, x + w, y + w), bright(u - w, v - w, u + w, v + w)) > 0.3:
+            return True
+        mx_, my_ = (x + u) / 2, (y + v) / 2
+        if p[0] == q[0]:   # side by side: a vertical strip on the shared edge
+            return bright(mx_ - 10, my_ - w, mx_ + 10, my_ + w) < 0.25
+        return bright(mx_ - w, my_ - 10, mx_ + w, my_ + 10) < 0.25
+
+    pits, seen = [], set()
+    for start, nm in name.items():
+        if start in seen or nm is None:
+            continue
+        comp, stack = set(), [start]
+        seen.add(start)
+        while stack:
+            rc = stack.pop()
+            comp.add(rc)
+            for nb in ((rc[0] + 1, rc[1]), (rc[0] - 1, rc[1]), (rc[0], rc[1] + 1), (rc[0], rc[1] - 1)):
+                if nb not in seen and name.get(nb) == nm and joined(rc, nb):
+                    seen.add(nb)
+                    stack.append(nb)
+        pits.append(Pit(nm, frozenset(comp)))
+    return pits
+
+
+def read_sand(a: np.ndarray, grid: Grid) -> Tuple[List[Optional[str]], Dict[str, int]]:
+    """Scan up from the glass's bottom for the first sand grains above each column."""
+    y_hi = int(grid.y0) - 45  # above the glass's lower lip and the pits' raised tops
+    y_lo = max(0, y_hi - 320)
+    names = names_of(a[y_lo:y_hi, int(grid.x0) + 10:int(grid.x0 + grid.cols * grid.cw) - 10])
+    v, n = np.unique(names[names != ""], return_counts=True)
+    counts = {str(k): int(c) for k, c in zip(v, n)}
+    sand = []
+    for c in range(grid.cols):
+        x0 = int(c * grid.cw + grid.cw * 0.3)
+        x1 = int((c + 1) * grid.cw - grid.cw * 0.3) - 10
+        found = None
+        for y in range(names.shape[0] - 1, -1, -1):
+            found = _majority(names[y, x0:x1], 3)
+            if found:
+                break
+        sand.append(found)
+    return sand, counts
+
+
+def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
+    """grid: the one read at the start of the level (pits along the top row can hide its edge)."""
+    grid = grid or find_grid(a)
+    if grid is None:
+        return None
+    if empty_cells(a, grid) < max(2, 0.08 * grid.rows * grid.cols):
+        return None  # a popup (or a dimmed board under one): no clean empty cells
+    pits = read_pits(a, grid)
+    sand, counts = read_sand(a, grid)
+    return Board(grid, pits, sand, counts)

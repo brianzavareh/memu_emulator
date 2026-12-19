@@ -16,12 +16,11 @@ VIDEOS = os.path.abspath(os.path.join(ROOT, "..", "videos"))  # downloads stay o
 sys.path.insert(0, HERE)
 from vworld import divider_x  # noqa: E402
 from road import road_center, road_span, wall_x, half_at  # noqa: E402
+sys.path.insert(0, ROOT)
+from game_solutions.common.guides import (ytdlp, open_video, game_crop, frames_at, frames,  # noqa: E402,F401
+                                          download as _download)
 
 KX = 0.72  # guide-video world units -> MEmu world units (road walls 0.152-0.874 video vs 0.25-0.76 MEmu)
-
-
-def ytdlp(*args):
-    return subprocess.run([sys.executable, "-m", "yt_dlp", *args], capture_output=True, text=True).stdout
 
 
 GUIDE_CHANNELS = ["UCp6S9Vq1hObHRSd_dUEgSKg",  # PIRX Parx: "Top Lords Breakout: Hard Stage 47 - 99.81%" shorts, Hard 41-48 + Nightmare
@@ -58,50 +57,7 @@ def title_matches(title, stage, difficulty):
 
 
 def download(vid, name):
-    d = os.path.join(VIDEOS, name); os.makedirs(d, exist_ok=True); p = os.path.join(d, name + ".mp4")
-    if not os.path.exists(p):
-        info = ytdlp("-f", "bv*[ext=mp4]/b", "-o", p, "--print", "after_move:%(upload_date)s", f"https://www.youtube.com/watch?v={vid}")
-        open(os.path.join(d, "upload_date.txt"), "w").write(info.strip())
-    return p
-
-
-def game_crop(video):
-    """(x0, x1) of the phone picture inside a pillarboxed/landscape recording, as fractions of the width."""
-    v = open_video(video); n = int(v.get(7)); cols = []
-    for k in np.linspace(0.2, 0.8, 7):
-        v.set(1, int(n * k)); ok, f = v.read()
-        if ok: cols.append((f.max(2) > 30).mean(0))
-    c = np.median(cols, 0) > 0.3; xs = np.flatnonzero(c)
-    return (xs[0] / len(c), (xs[-1] + 1) / len(c)) if len(xs) else (0.0, 1.0)
-
-
-def open_video(video):
-    """GPU video decoding (D3D11/DXVA on Windows) where the driver offers it, CPU otherwise."""
-    v = cv2.VideoCapture(video, cv2.CAP_FFMPEG, [cv2.CAP_PROP_HW_ACCELERATION, cv2.VIDEO_ACCELERATION_ANY])
-    return v if v.isOpened() else cv2.VideoCapture(video)
-
-
-def frames_at(video, times):
-    """{t: frame} for video times t, in one forward pass: a seek (set) costs ~0.5 s per call on these files."""
-    v = open_video(video); fps = v.get(5) or 30; want = sorted(set(round(t * fps) for t in times if t >= 0)); got, i = {}, -1
-    for k in want:
-        while i < k:
-            if not v.grab(): return {t: got.get(round(t * fps)) for t in times}
-            i += 1
-        ok, f = v.retrieve(); got[k] = f if ok else None
-    return {t: got.get(round(t * fps)) for t in times}
-
-
-def frames(video, step=0.1, crop=None):
-    v = open_video(video); fps = v.get(5); i, nxt = -1, 0.0
-    while True:
-        if not v.grab(): return
-        i += 1; t = i / fps
-        if t + 1e-6 < nxt: continue  # skipped frames are only grabbed, not converted
-        ok, f = v.retrieve(); nxt += step
-        if not ok: return
-        if crop: W = f.shape[1]; f = f[:, int(crop[0] * W):int(crop[1] * W)]
-        yield t, f
+    return _download(vid, os.path.join(VIDEOS, name, name + ".mp4"))
 
 
 def troop_x(f):

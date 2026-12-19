@@ -23,6 +23,8 @@ Python toolkit for automating Android games in **BlueStacks 5, LDPlayer 9 or MEm
 | `studio/` | Bot Studio: `python -m studio [--emulator ldplayer|memu]` → http://127.0.0.1:8765. `server.py` (FastAPI), `segment.py` (GrabCut / SAM), `matcher.py` (multi-scale masked matching; `bot_matcher` plugs into `Bot`), `macro_runner.py`, `puzzle.py`, `coach.py` (Coach tab, Top Lords: replay a run with planned vs actual army path, edit the path on a zoomable chart (drag points, speed shown), try it, accept it up to a moment as a saved version; live mode freezes the emulator at edited points), `timeline.py` (timed level macros: record touches via `getevent` with time from a start template, replay at the same times: `python -m studio.timeline record|play <game> <name>`). |
 | `studio/frontend/` | React + TS UI. Build once: `npm install && npm run build`. Dev: `python -m studio --no-browser` + `npm run dev`. |
 | `game_solutions/<game>/` | Everything for one game (see below). |
+| `game_solutions/common/` | Shared by games: `guides.py` (YouTube walkthrough search/download via yt-dlp, frame reading; `YT_COOKIES_BROWSER=chrome` when YouTube asks to sign in), `touch.py` (`Finger`: held multi-point drag via `sendevent` in one adb call, `pause` random ranges). |
+| `game_solutions/sand_blocks/` | Sand Blocks (Rollic): `detect.py` reads grid/pits/sand colours, `solver.py` BFS over pit drags, `automation.py` level loop (`--guide` replays YouTube moves from `guide.py`). Only taps OCR-whitelisted buttons (Continue/Play/Try Again); never coins or boosters. MEmu must render with OpenGL (DirectX hides the sand). |
 | `examples/auto_farm_bot.py` | Reference code bot. |
 | `tests/` | Offline tests (no emulator needed). |
 

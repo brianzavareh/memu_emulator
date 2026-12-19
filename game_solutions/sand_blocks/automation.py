@@ -1,0 +1,209 @@
+"""Play Sand Blocks levels: read the board, slide the best pit under its sand, wait for the pour,
+repeat; tap Continue between levels.
+
+    python -m game_solutions.sand_blocks.automation [levels] [--vm N] [--guide]   (EMULATOR=memu for MEmu)
+
+--guide: copy each level's YouTube walkthrough (guide.py) before solving it alone.
+"""
+import random
+import re
+import sys
+import time
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+from pathlib import Path
+from PIL import Image
+
+from android_controller import BlueStacksController
+from game_solutions.common.touch import Finger, pause
+
+from .detect import read_board
+from . import guide
+from .solver import plan, reachable
+
+TRACE = Path(__file__).parent / "traces"
+DELAY = {"min": 0.25, "max": 0.6}   # pause between moves (s)
+
+
+def grab(c, vm) -> np.ndarray:
+    return np.asarray(c.take_screenshot_image(vm).convert("RGB")).astype(int)
+
+
+def wait_still(c, vm, top: int, timeout: float = 10.0, quiet: float = 0.9) -> np.ndarray:
+    """Wait until the glass and the board stop changing (the sand has finished pouring)."""
+    prev, still_since, t0 = grab(c, vm), time.time(), time.time()
+    while time.time() - t0 < timeout:
+        time.sleep(0.25)
+        img = grab(c, vm)
+        if np.abs(img[top:1100] - prev[top:1100]).mean() > 0.6:
+            still_since = time.time()
+        elif time.time() - still_since > quiet:
+            return img
+        prev = img
+    return prev
+
+
+GAME = "com.uncosoft.wordpuzzle"
+SAFE_WORDS = ("continue", "next", "retry", "try again", "restart", "play")  # never coins, shop, boosters
+
+
+def buttons(img: np.ndarray) -> List[Tuple[str, Tuple[int, int]]]:
+    """Big green buttons in the lower part of the screen with the text Tesseract reads on them."""
+    import cv2
+    from studio.puzzle import _tesseract
+    r, g, b = img[..., 0], img[..., 1], img[..., 2]
+    m = ((g > 170) & (r < 140) & (b < 110)).astype(np.uint8)
+    m[:400] = 0
+    n, _, stats, _ = cv2.connectedComponentsWithStats(m)
+    out = []
+    for x, y, w, h, area in stats[1:]:
+        if area < 3000 or w < 120 or h < 40 or w < 2.2 * h:  # buttons are wide; pits are not
+            continue
+        crop = img[y:y + h, x:x + w].astype(np.uint8)
+        if area < 0.6 * w * h or (crop.min(2) > 190).mean() < 0.02:
+            continue  # a pit (hollow, or full of sand with no white text) is not a button
+        gray = np.where(crop.min(2) > 190, 0, 255).astype(np.uint8)  # white text -> black on white
+        gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+        text = _tesseract().image_to_string(gray, config="--psm 7").strip().lower()
+        out.append((text, (x + w // 2, y + h // 2)))
+    return out
+
+
+def in_game(c, vm) -> bool:
+    """Back out of anything that isn't the game (the Play Store purchase sheet, an ad page)."""
+    focus = c.execute_adb_command(vm, "dumpsys window | grep mCurrentFocus") or ""
+    if GAME in focus:
+        return True
+    print(f"  not in the game ({focus.strip()[:80]}): Back")
+    c.execute_adb_command(vm, "input keyevent KEYCODE_BACK")
+    return False
+
+
+def red_close(img: np.ndarray) -> Optional[Tuple[int, int]]:
+    """The round red X that closes a popup (top right of the dialog)."""
+    import cv2
+    r, g, b = img[..., 0], img[..., 1], img[..., 2]
+    m = ((r > 200) & (g < 90) & (b < 90)).astype(np.uint8)
+    m[700:] = 0
+    n, _, stats, cen = cv2.connectedComponentsWithStats(m)
+    for (x, y, w, h, area), (cx, cy) in zip(stats[1:], cen[1:]):
+        if 30 < w < 90 and 0.75 < w / h < 1.33 and area > 0.4 * w * h and cx > 500:
+            return int(cx), int(cy)
+    return None
+
+
+def drag_pit(finger: Finger, board, i: int, path) -> None:
+    pit, g = board.pits[i], board.grid
+    r0, c0 = min(pit.cells)  # hold its top-left cell
+    jx, jy = random.uniform(-8, 8), random.uniform(-8, 8)
+    pts = [(x + jx, y + jy) for x, y in (g.center(r0 + dr, c0 + dc) for dr, dc in path)]
+    # keep only the corners of the path
+    keep = [pts[0]] + [p for k, p in enumerate(pts[1:-1], 1)
+                       if (p[0] - pts[k - 1][0]) * (pts[k + 1][1] - p[1])
+                       != (p[1] - pts[k - 1][1]) * (pts[k + 1][0] - p[0])] + [pts[-1]]
+    finger.drag(keep)
+
+
+def level_number(img: np.ndarray) -> Optional[int]:
+    """The 'Level N' badge at the top right."""
+    import cv2
+    from studio.puzzle import _tesseract
+    crop = img[95:165, 600:790].astype(np.uint8)
+    gray = np.where(crop.min(2) > 200, 0, 255).astype(np.uint8)
+    gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
+    m = re.search(r"(\d+)", _tesseract().image_to_string(gray, config="--psm 7"))
+    return int(m.group(1)) if m else None
+
+
+def guide_move(board, script: List[Dict]) -> Optional[Tuple[int, list]]:
+    """The next move of a YouTube guide on the live board; drops moves already done and gives up
+    on the guide (empties it) when its move doesn't fit."""
+    while script:
+        m = script[0]
+        frm, to = {tuple(x) for x in m["from"]}, {tuple(x) for x in m["to"]}
+        if any(p.color == m["color"] and p.cells == frozenset(to) for p in board.pits):
+            script.pop(0)  # already there
+            continue
+        for i, p in enumerate(board.pits):
+            if p.color == m["color"] and p.cells == frozenset(frm):
+                o = (min(to)[0] - min(frm)[0], min(to)[1] - min(frm)[1])
+                path = reachable(board, i).get(o)
+                if path:
+                    script.pop(0)
+                    return i, path
+        print(f"  guide move {m} doesn't fit the board: solver takes over")
+        script.clear()
+    return None
+
+
+def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
+    """Play until `levels` levels are won (0: forever). Only ever taps whitelisted buttons,
+    pit drags and the popup's close X (which, when out of time, costs a life, never coins).
+    use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
+    finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
+    while not levels or won < levels:
+        if time.time() - idle > 90:
+            Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")
+            print("Stuck: nothing to do for 90 s (screen saved in traces/).")
+            return 1
+        if not in_game(c, vm):
+            time.sleep(1.5)
+            continue
+        img = grab(c, vm)
+        btns = buttons(img)
+        if btns:
+            grid = None  # a popup: the next board may be a new level
+        board = None if btns else read_board(img, grid)  # a button means a popup is up
+        if board is not None and grid is None:
+            grid = board.grid
+            if use_guide:
+                level = level_number(img)
+                g = guide.guide(level) if level else None
+                script = list(g["moves"]) if g and (g["rows"], g["cols"]) == (grid.rows, grid.cols) else []
+                print(f"level {level}: {len(script)} guide moves")
+        if board is not None and board.pits:
+            mv = guide_move(board, script) or plan(board)
+            if mv is None:
+                time.sleep(0.5)
+                continue
+            i, path = mv
+            print(f"  move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
+            drag_pit(finger, board, i, path)
+            pause(DELAY)
+            wait_still(c, vm, 150)
+            idle = time.time()
+            continue
+        for text, xy in btns:
+            if any(w in text for w in SAFE_WORDS) and not any(ch.isdigit() for ch in text):
+                if "continue" in text:
+                    won += 1
+                    print(f"level won ({won})")
+                print(f"  tap '{text}'")
+                c.tap(vm, xy[0] + random.randint(-15, 15), xy[1] + random.randint(-6, 6))
+                idle = time.time()
+                break
+        else:
+            x = red_close(img)
+            if x and btns:  # a popup offering a paid way out (out of time): decline it
+                print("  close popup (out of time?)")
+                c.tap(vm, *x)
+                idle = time.time()
+        time.sleep(random.uniform(1.0, 1.6))
+    return 0
+
+
+def main(argv=None) -> int:
+    args = list(argv if argv is not None else sys.argv[1:])
+    vm = int(args[args.index("--vm") + 1]) if "--vm" in args else 0
+    levels = int(args[0]) if args and args[0].isdigit() else 1
+    c = BlueStacksController()
+    if not c.connect_adb(vm):
+        print(f"Error: cannot connect to instance {vm} over ADB.")
+        return 1
+    TRACE.mkdir(exist_ok=True)
+    return run(c, vm, levels, "--guide" in args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
