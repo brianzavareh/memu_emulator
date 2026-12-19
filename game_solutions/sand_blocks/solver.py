@@ -18,22 +18,32 @@ def _score(cells, color, board) -> int:
 def reachable(board: Board, i: int):
     """BFS over whole-cell shifts of pit i; returns {offset: path of offsets}."""
     g, pit = board.grid, board.pits[i]
-    taken = set().union(*(p.cells for j, p in enumerate(board.pits) if j != i)) if len(board.pits) > 1 else set()
-    seen = {(0, 0): [(0, 0)]}
+    free = board.__dict__.get("_free")
+    if free is None:  # cells no pit, wall or glass is on: shared by every pit of this board
+        taken = set().union(*(p.cells for p in board.pits))
+        free = board.__dict__["_free"] = {(r, c) for r in range(g.rows) for c in range(g.cols)
+                                          if (r, c) not in taken and (r, c) not in g.glass
+                                          and (r, c) not in board.blocked}
+    own = pit.cells
+    parent = {(0, 0): None}
     q = deque([(0, 0)])
     while q:
         dr, dc = q.popleft()
         for sr, sc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             o = (dr + sr, dc + sc)
-            if o in seen:
+            if o in parent:
                 continue
-            cells = [(r + o[0], c + o[1]) for r, c in pit.cells]
-            if all(0 <= r < g.rows and 0 <= c < g.cols and (r, c) not in taken and (r, c) not in g.glass
-                   and (r, c) not in board.blocked
-                   for r, c in cells):
-                seen[o] = seen[(dr, dc)] + [o]
+            if all((r + o[0], c + o[1]) in free or (r + o[0], c + o[1]) in own for r, c in own):
+                parent[o] = (dr, dc)
                 q.append(o)
-    return seen
+    out = {}
+    for o in parent:
+        path, k = [], o
+        while k is not None:
+            path.append(k)
+            k = parent[k]
+        out[o] = path[::-1]
+    return out
 
 
 def best_move(board: Board) -> Optional[Move]:
@@ -74,9 +84,18 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.8) -> Li
     want = sum(1 for i, p in enumerate(board.pits) if i not in fixed0 and p.color in board.sand)
     key = lambda b: tuple(p.cells for p in b.pits)
     seen = {key(board)}
-    best, best_k = [], (0, 0, 0)
+    best_k, cands = (0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
     frontier = [(board, fixed0, [])]
     t_end = time.time() + max_seconds  # the level clock runs: a good plan now beats a perfect one late
+
+    def pick():
+        """Of equally short plans, the one that leaves the other pits the most room: parking a
+        pit in a lane mouth costs extra drags later."""
+        def room(c):
+            nb, nf = c[1], c[2]
+            return sum(len(reachable(nb, j)) for j in range(len(nb.pits)) if j not in nf)
+        return max(cands[:40], key=room)[0] if cands else []
+
     while frontier and len(seen) < max_states and time.time() < t_end:
         nxt = []
         for b, fixed, moves in frontier:
@@ -98,12 +117,14 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.8) -> Li
                     nm = moves + [(i, path)]
                     rk = (len(nf) - len(fixed0), sum(sc) - sum(start), -len(nm))
                     if rk[:2] > best_k[:2]:
-                        best, best_k = nm, rk
-                        if rk[0] == want:
-                            return best  # every pit that has sand above the board is placed
+                        best_k, cands = rk, [(nm, nb, nf)]
+                    elif rk == best_k:
+                        cands.append((nm, nb, nf))
                     nxt.append((nb, nf, nm))
+        if cands and best_k[0] == want:
+            return pick()  # every pit that has sand above the board is placed, in the fewest drags
         frontier = nxt
-    return best
+    return pick()
 
 
 def plan(board: Board, max_states: int = 30000) -> Optional[Move]:

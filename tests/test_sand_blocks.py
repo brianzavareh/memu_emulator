@@ -1,4 +1,6 @@
 """Sand Blocks: solver and guide logic on hand-built boards (no emulator, no video)."""
+from dataclasses import replace
+
 import numpy as np
 
 from game_solutions.sand_blocks.detect import Board, Grid, Pit, names_of
@@ -47,7 +49,7 @@ def test_guide_titles():
 def test_stepped_glass_pits_fill_from_lower_row():
     # the glass reaches down into column 0's top row: a pit there pours in at row 1
     b = board([("red", [(3, 0)])], ["red", "blue", "blue"])
-    b = Board(Grid(**{**b.grid.__dict__, "glass": frozenset({(0, 0)})}), b.pits, b.sand, b.colors_left)
+    b = Board(replace(b.grid, glass=frozenset({(0, 0)})), b.pits, b.sand, b.colors_left)
     i, path = plan(b)
     assert path[-1] == (-2, 0)
 

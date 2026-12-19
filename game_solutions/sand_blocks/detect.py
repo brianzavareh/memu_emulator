@@ -30,7 +30,11 @@ class Grid:
 
     def top(self, c: int) -> int:
         """First pit row of column c: right under the glass."""
-        return 1 + max((r for r, cc in self.glass if cc == c), default=-1)
+        tops = self.__dict__.get("_tops")
+        if tops is None:  # called a lot by the planner
+            tops = self.__dict__["_tops"] = [1 + max((r for r, cc in self.glass if cc == k), default=-1)
+                                             for k in range(self.cols)]
+        return tops[c]
 
 
 @dataclass(frozen=True)
