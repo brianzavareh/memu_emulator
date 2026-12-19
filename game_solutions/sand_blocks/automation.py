@@ -155,8 +155,6 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
             checked = time.time()
         img = grab(c, vm)
         btns = buttons(img)
-        if btns:
-            grid = None  # a popup: the next board may be a new level
         board = None if btns else read_board(img, grid)  # a button means a popup is up
         if board is not None and grid is None:
             grid = board.grid
@@ -204,7 +202,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                     won += 1
                     print(f"level won ({won})")
                 print(f"  tap '{text}'")
-                closes = 0
+                closes, grid, queue = 0, None, []  # a new level (or a retry) comes next: read its grid afresh
                 c.tap(vm, xy[0] + random.randint(-15, 15), xy[1] + random.randint(-6, 6))
                 idle = time.time()
                 break

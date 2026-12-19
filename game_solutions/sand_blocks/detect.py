@@ -245,12 +245,7 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
         return (names_of(a[int(y0):int(y1), int(x0):int(x1)]) != "").mean()
 
     white = a.min(-1) > 200
-
-    def label(rc):
-        """Each pit shows its fill ("0%") at its first cell's top-left corner."""
-        x0, y0 = grid.x0 + rc[1] * grid.cw, grid.y0 + (rc[0] - 0.2) * grid.ch
-        return white[int(y0 + 0.05 * grid.ch):int(y0 + 0.3 * grid.ch),
-                     int(x0 + 0.05 * grid.cw):int(x0 + 0.5 * grid.cw)].mean() > 0.05
+    label = lambda rc: has_label(white, grid, rc)
 
     def joined(p, q):
         """Two touching cells of one colour are one pit unless pit borders run between them or
@@ -306,11 +301,18 @@ def read_sand(a: np.ndarray, grid: Grid) -> Tuple[List[Optional[str]], Dict[str,
     return sand, counts
 
 
+def has_label(white: np.ndarray, grid: Grid, rc) -> bool:
+    """Each pit shows its fill ("0%") at its first cell's top-left corner. white: a.min(-1) > 200."""
+    x0, y0 = grid.x0 + rc[1] * grid.cw, grid.y0 + (rc[0] - 0.2) * grid.ch
+    return white[int(y0 + 0.05 * grid.ch):int(y0 + 0.3 * grid.ch),
+                 int(x0 + 0.05 * grid.cw):int(x0 + 0.5 * grid.cw)].mean() > 0.05
+
+
 def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
     """Cells under the top line that are full of sand at the level's start (pits start empty):
     the glass stepping down into the grid.
-    shortcut: read mid-level, a filling pit in the top row looks like glass; start the bot on a
-    level's first screen (or a popup) until this checks for pit borders."""
+    A filling pit in the top row is full of sand too, but shows its fill label."""
+    white = a.min(-1) > 200
     out = set()
     for c in range(grid.cols):
         for r in range(grid.rows):
@@ -319,6 +321,13 @@ def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
             if (names_of(a[int(y - w):int(y + w), int(x - w):int(x + w)]) != "").mean() < 0.6:
                 break
             out.add((r, c))
+    # drop the full cells joined to a fill label: they are a filling pit, not glass
+    stack = [rc for rc in out if has_label(white, grid, rc)]
+    while stack:
+        rr, cc = stack.pop()
+        if (rr, cc) in out:
+            out.discard((rr, cc))
+            stack += [(rr + 1, cc), (rr - 1, cc), (rr, cc + 1), (rr, cc - 1)]
     return frozenset(out)
 
 
