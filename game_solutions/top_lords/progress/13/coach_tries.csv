@@ -1,0 +1,26 @@
+﻿try,time,change,max_size,size_17s,size_19s,first_wall_at_crossing,final_gate,died_s,outcome
+lvl36_run135554,00:58,14.1-18 s flat at +0.043 (guide x); 24.9-29.3 flat -0.24; move right after 31 s,1.37,0.92,0.88,?,not reached,24.4,defeat (overshot to +0.12 beside the +gate)
+lvl36_run135557,01:05,14.1-18 s back to Brian's -0.012 held flat,3.93,1.12,3.57,?,still negative,33.6,defeat
+lvl36_run135558,01:12,24.9-29.3 s at -0.11 (guide x),1.58,1.04,1.03,?,not reached,24.8,defeat (small at 16-17 s; reverted)
+lvl36_run135559,01:18,11.3-13.8 s at -0.275 (army stands where it lands); 14.1-18 s at +0.042,4.95,1.26,4.67,~+16,-274 at 29.5 s,33.0,defeat (best so far)
+lvl36_run135560,01:24,19.6-22.7 s at -0.135 (guide x),1.53,0.82,1.16,~0 (cyan at 18.5),not reached,27.1,defeat (shrank at 16-17 s before the change; smaller from the start)
+lvl36_run135561,01:31,same line as 560 (retest),3.29,1.10,3.10,?,still negative,33.0,defeat
+lvl36_run135562,01:37,10.3-11.05 s hold at +0.15 like the guide (was moving left at 10.4),6.07,1.86,5.63,+31,-201 at 29 s,33.0,defeat (best: wall +31 at 18.1 s)
+lvl36_run135563,01:43,move to the wall 0.3 s earlier (13.55-13.82 s),5.90,1.85,5.51,+35,-223 at 29 s,33.0,defeat (kept: wall higher)
+lvl36_run135564,01:50,8.3-9.3 s flat at -0.03 like the guide,6.62,1.96,6.08,+43,broken (passed),36.7,defeat (record: final gate broken; lost the last melee with 10 enemies left)
+lvl36_run135565,01:56,move right at 28.1-28.5 s to free the right cages,5.24,1.90,5.04,+23,-413 at 27 s,31.0,defeat (wall lower by chance; reverted)
+lvl36_run135566,02:02,same line as 564 (retest),5.30,1.89,4.93,+21,-246 at 29 s,32.9,defeat (wall varies +21..+43 with the same line)
+lvl36_run135567,02:08,move right at 29.0-29.4 s after the final gate,6.39,1.69,5.90,+36,broken (passed),35.6,defeat (lost the last fight; 41 kills)
+lvl36_run135568,02:14,25-29 s further left at -0.20 (off the spike pads),5.38,1.60,5.24,+26,-286 at 29.5 s,32.8,defeat (gate shot slower from the left; reverted)
+lvl36_run135569,02:20,same line as 567 (retest),6.16,1.71,5.65,+34,-164 at 28.5 s then broken,34.6,defeat (lost the last fight; 37 kills)
+lvl36_run135570,02:26,25-29 s at +0.15 under the right cages,4.04,1.70,3.74,?,not broken,33.0,defeat (smaller army; reverted)
+lvl36_run135571,02:32,19.6-31.1 s held still at the far left (-0.24) like the guide,3.87,1.42,3.81,+15,-360 at 29.5 s,36.0,defeat (wall low again before the change; lasted to 36 s)
+lvl36_run135572,02:38,same line as 571 (still at the left; right move at 31.1 s),6.10,1.66,5.93,+37,broken (passed),38.2,defeat (6 enemies left; the move right at 31 s walked through the enemy crowd)
+lvl36_run135573,02:44,no move at the end (still at the left to the finish),1.70,0.28,0,?,not reached,20.8,defeat (bad start: the battle started ~1.5 s later than the bot measured; whole line late)
+lvl36_run135574,02:50,same line as 573 (still at the left to the finish),6.11,1.81,5.82,+41,-70 then broken,38.4,defeat (6 enemies left; the red brutes reached the army at 30.5-31 s)
+lvl36_run135575,02:56,same line again,5.67,1.90,5.51,+26,-172 at 29.5 s (not broken),33.0,defeat
+lvl36_run135576,03:02,same line again,5.96,1.78,5.77,+38,-124 then broken,36.8,defeat (11 enemies left; brutes reached the army at 30.3-31 s)
+lvl36_run135577,03:09,11.3-13.5 s at -0.12 (closer to the top-left cage),1.98,0.40,0.28,-30 at 18 s,not reached,23.1,defeat (army walked onto the centre spike pad at 12.5-13.5 s; reverted)
+lvl36_run135578,03:15,go left 0.15 s earlier (10.9-11.13 s),1.74,-,-,-,not reached,16.7,void: the game lagged ~1.5 s at the start again (alliance ticker on screen); army hit the cages
+lvl36_run135579,03:21,same line as 578 (left 0.15 s earlier),3.18,1.25,2.94,~0,-445 at 29.5 s,33.6,defeat (army ended at +0.16 beside the wall; reverted)
+lvl36_run135580,03:27,base line restored + hold at -0.12 from 29.4 s to the end,6.04,1.86,5.81,+40,broken,46.9,VICTORY
