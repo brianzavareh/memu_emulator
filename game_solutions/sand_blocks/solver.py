@@ -29,6 +29,7 @@ def reachable(board: Board, i: int):
                 continue
             cells = [(r + o[0], c + o[1]) for r, c in pit.cells]
             if all(0 <= r < g.rows and 0 <= c < g.cols and (r, c) not in taken and (r, c) not in g.glass
+                   and (r, c) not in board.blocked
                    for r, c in cells):
                 seen[o] = seen[(dr, dc)] + [o]
                 q.append(o)
@@ -51,7 +52,7 @@ def _moved(board: Board, i: int, o) -> Board:
     pits = list(board.pits)
     p = pits[i]
     pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
-    return Board(board.grid, pits, board.sand, board.colors_left)
+    return Board(board.grid, pits, board.sand, board.colors_left, board.blocked)
 
 
 def _total(board: Board) -> int:

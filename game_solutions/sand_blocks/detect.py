@@ -45,12 +45,14 @@ class Board:
     pits: List[Pit]
     sand: List[Optional[str]]          # lowest sand colour above each column (None: no sand)
     colors_left: Dict[str, int] = field(default_factory=dict)  # sand pixels per colour in the glass
+    blocked: frozenset = frozenset()   # cells no pit can enter: lane walls, numbered ice blocks
 
     def matrix(self) -> List[str]:
-        """The board as rows of text: '#' glass, '.' empty, else the pit's colour initial
+        """The board as rows of text: '#' glass, 'X' wall or ice, '.' empty, else the pit's colour initial
         (capital while it sits under its own sand and fills). Sand colours on top."""
         g = self.grid
-        rows = [["#" if (r, c) in g.glass else "." for c in range(g.cols)] for r in range(g.rows)]
+        rows = [["#" if (r, c) in g.glass else "X" if (r, c) in self.blocked else "."
+                 for c in range(g.cols)] for r in range(g.rows)]
         for p in self.pits:
             filling = any(r == g.top(c) and self.sand[c] == p.color for r, c in p.cells)
             for r, c in p.cells:
@@ -126,7 +128,9 @@ def _board_box(a: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
     if not thick:
         return None
     bottom = thick[-1][0]
-    above = [sp for sp in bands if sp[1] < bottom - 60]
+    # the glass lip spans the board (as wide as the top band); lane walls' tops inside the grid don't
+    m = lip[:, 150:650].mean(1)
+    above = [sp for sp in bands if sp[1] < bottom - 60 and m[sp[0]:sp[1] + 1].max() > 0.9 * m[bands[0][0]:bands[0][1] + 1].max()]
     if not above:
         return None
     top = above[-1][1] + 28
@@ -182,7 +186,29 @@ def empty_cells(a: np.ndarray, grid: Grid) -> int:
     return n
 
 
-def read_pits(a: np.ndarray, grid: Grid) -> List[Pit]:
+def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
+    """Lane walls (from level 10: cells mostly covered by the frame's light lip colour) and ice
+    blocks (a big white number on light blue, counting down one per finished pit; gone at 0)."""
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    lip = (r > 95) & (g > 95) & (b > 185) & (b - r > 50)
+    white = a.min(-1) > 215
+    out = set()
+    for rr in range(grid.rows):
+        for cc in range(grid.cols):
+            x, y = grid.center(rr, cc)
+            w = int(grid.cw * 0.45)
+            if lip[int(y - w):int(y + w), int(x - w):int(x + w)].mean() > 0.5:
+                out.add((rr, cc))
+                continue
+            y -= 0.2 * grid.ch  # drawn raised like pits
+            w = int(grid.cw * 0.25)
+            # shortcut: a white pit full of white sand may read as ice; check pit borders if that bites
+            if white[int(y - w):int(y + w), int(x - w):int(x + w)].mean() > 0.12:
+                out.add((rr, cc))
+    return frozenset(out)
+
+
+def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> List[Pit]:
     """Pits are named by their bright border (and sand once filling): their dark insides of
     close hues (cyan/blue) are not told apart reliably."""
     inside, name = {}, {}
@@ -197,7 +223,7 @@ def read_pits(a: np.ndarray, grid: Grid) -> List[Pit]:
         for cc in range(grid.cols):
             x, y = map(int, grid.center(rr, cc))
             p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
-            if (rr, cc) in grid.glass or np.abs(CHECKER - p).sum(1).min() < 30:
+            if (rr, cc) in grid.glass or (rr, cc) in blocked or np.abs(CHECKER - p).sum(1).min() < 30:
                 continue
             y = int(y - raise_)
             p = np.median(a[y - q:y + q, x - q:x + q].reshape(-1, 3), 0)
@@ -214,9 +240,20 @@ def read_pits(a: np.ndarray, grid: Grid) -> List[Pit]:
     def bright(x0, y0, x1, y1):
         return (names_of(a[int(y0):int(y1), int(x0):int(x1)]) != "").mean()
 
+    white = a.min(-1) > 200
+
+    def label(rc):
+        """Each pit shows its fill ("0%") at its first cell's top-left corner."""
+        x0, y0 = grid.x0 + rc[1] * grid.cw, grid.y0 + (rc[0] - 0.2) * grid.ch
+        return white[int(y0 + 0.05 * grid.ch):int(y0 + 0.3 * grid.ch),
+                     int(x0 + 0.05 * grid.cw):int(x0 + 0.5 * grid.cw)].mean() > 0.05
+
     def joined(p, q):
-        """Two touching cells of one colour are one pit unless pit borders run between them.
-        (Two filling pits side by side still read as one: sand fills the gap test.)"""
+        """Two touching cells of one colour are one pit unless pit borders run between them or
+        the later cell has its own fill label. (Without labels, two filling pits side by side
+        still read as one: sand fills the gap test.)"""
+        if label(max(p, q)):
+            return False
         (x, y), (u, v) = center(p), center(q)
         w = 0.25 * min(grid.cw, grid.ch)
         if max(bright(x - w, y - w, x + w, y + w), bright(u - w, v - w, u + w, v + w)) > 0.3:
@@ -287,9 +324,10 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         grid = find_grid(a)
         if grid is None:
             return None
-        grid = replace(grid, glass=find_glass(a, grid))
+        grid = replace(grid, glass=find_glass(a, grid) - find_blocked(a, grid))  # bright ice isn't glass
     if empty_cells(a, grid) < max(2, 0.08 * grid.rows * grid.cols):
         return None  # a popup (or a dimmed board under one): no clean empty cells
-    pits = read_pits(a, grid)
+    blocked = find_blocked(a, grid)
+    pits = read_pits(a, grid, blocked)
     sand, counts = read_sand(a, grid)
-    return Board(grid, pits, sand, counts)
+    return Board(grid, pits, sand, counts, blocked)
