@@ -20,7 +20,7 @@ from game_solutions.common.touch import Finger, pause
 
 from .detect import read_board
 from . import guide
-from .player import Mover, Planner
+from .player import Mover, Planner, Speed
 from .solver import reachable
 
 TRACE = Path(__file__).parent / "traces"
@@ -97,7 +97,7 @@ def red_close(img: np.ndarray) -> Optional[Tuple[int, int]]:
     return None
 
 
-def drag_pit(finger: Finger, board, i: int, path) -> None:
+def drag_pit(finger: Finger, board, i: int, path, **speed) -> None:
     pit, g = board.pits[i], board.grid
     r0, c0 = min(pit.cells)  # hold its top-left cell
     jx, jy = random.uniform(-8, 8), random.uniform(-8, 8)
@@ -106,7 +106,7 @@ def drag_pit(finger: Finger, board, i: int, path) -> None:
     keep = [pts[0]] + [p for k, p in enumerate(pts[1:-1], 1)
                        if (p[0] - pts[k - 1][0]) * (pts[k + 1][1] - p[1])
                        != (p[1] - pts[k - 1][1]) * (pts[k + 1][0] - p[0])] + [pts[-1]]
-    finger.drag(keep)
+    finger.drag(keep, **speed)
 
 
 def level_number(img: np.ndarray) -> Optional[int]:
@@ -148,7 +148,8 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
     planner = Planner()
-    mover = Mover(lambda: grab(c, vm), lambda b, i, path: (drag_pit(finger, b, i, path), pause(DELAY)))
+    mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
+                  Speed())
     while not levels or won < levels:
         if time.time() - idle > 90:
             Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")

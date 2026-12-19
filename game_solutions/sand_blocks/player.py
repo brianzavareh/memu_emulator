@@ -5,8 +5,10 @@ the board, and solves again (on a background thread, while a drag is running) wh
 Mover follows one queued path exactly, then watches the target cells and returns as soon as the
 pit is there, or tells where it stopped so the planner can take over from that spot.
 """
+import json
 import threading
 import time
+from pathlib import Path
 from collections import deque
 from typing import Callable, Optional, Tuple
 
@@ -87,9 +89,43 @@ class Planner:
         self._ahead = None
 
 
+SPEED_FILE = Path(__file__).parent / "speed.json"
+SAFE = {"step": 26, "tick": 0.008, "hold": 0.06, "corner": 0.03, "release": 0.05}   # known to work
+FAST = {"step": 120, "tick": 0.002, "hold": 0.02, "corner": 0.01, "release": 0.015}  # never faster
+
+
+class Speed:
+    """How fast drags go, learned against the game: a little faster after each run of drags that
+    land, back towards the known-good pace when one stops short. Kept in speed.json."""
+
+    def __init__(self, path: Optional[Path] = SPEED_FILE):
+        self.path, self.streak = path, 0
+        self.now = dict(SAFE, step=48, tick=0.005, hold=0.04, corner=0.02, release=0.03)
+        if path is not None and path.exists():
+            self.now.update(json.loads(path.read_text()))
+
+    def landed(self) -> None:
+        self.streak += 1
+        if self.streak >= 3:
+            self.streak = 0
+            self._set(1.2)
+
+    def missed(self) -> None:
+        self.streak = 0
+        self._set(1 / 1.5)
+
+    def _set(self, k: float) -> None:
+        """k > 1: faster (longer steps, shorter waits), clamped between SAFE and FAST."""
+        lo_hi = lambda key, v: min(max(v, min(SAFE[key], FAST[key])), max(SAFE[key], FAST[key]))
+        self.now = {key: lo_hi(key, v * k if key == "step" else v / k) for key, v in self.now.items()}
+        if self.path is not None:
+            self.path.write_text(json.dumps({k: round(v, 4) for k, v in self.now.items()}))
+
+
 class Mover:
-    def __init__(self, grab: Callable[[], np.ndarray], drag: Callable[[Board, int, list], None]):
+    def __init__(self, grab: Callable[[], np.ndarray], drag: Callable[..., None], speed: Optional[Speed] = None):
         self.grab, self.drag = grab, drag
+        self.speed = speed or Speed(None)
 
     def execute(self, board: Board, i: int, path, timeout: float = 0.8) -> Tuple[bool, Optional[Pit]]:
         """Drag pit i along path; (True, pit at its target) once the screen shows it there (or it
@@ -98,13 +134,14 @@ class Mover:
         target = shifted(pit, path[-1])
         left = pit.cells - target.cells
         g = board.grid
-        self.drag(board, i, path)
+        self.drag(board, i, path, **self.speed.now)
         end = time.time() + timeout
         a = None
         while time.time() < end:
             a = self.grab()
             if all(cell_color(a, g, rc) == pit.color for rc in target.cells) and \
                     sum(cell_color(a, g, rc) is None for rc in left) * 2 >= len(left):
+                self.speed.landed()
                 return True, target
         now = read_board(a, g) if a is not None else None
         if now is None:
@@ -116,6 +153,8 @@ class Mover:
         if target in now.pits:
             return True, target
         if pit in now.pits:
+            self.speed.missed()
             return False, pit          # didn't move at all
+        self.speed.missed()            # moved but stopped short: the finger outran the pit
         tr, tc = min(target.cells)
         return False, min(same, key=lambda p: abs(min(p.cells)[0] - tr) + abs(min(p.cells)[1] - tc)) if same else None

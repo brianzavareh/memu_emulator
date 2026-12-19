@@ -32,9 +32,10 @@ class Finger:
         self.mx, self.my = rng["ABS_MT_POSITION_X"], rng["ABS_MT_POSITION_Y"]
         self.screen = c.get_screen_size(vm) or (800, 1280)
 
-    def drag(self, pts: List[Tuple[float, float]], step: float = 26, tick: float = 0.008):
+    def drag(self, pts: List[Tuple[float, float]], step: float = 26, tick: float = 0.008,
+             hold: float = 0.06, corner: float = 0.03, release: float = 0.05):
         """Press at pts[0], slide through every point (straight segments, `step` px per move,
-        `tick` s apart, a short stop at each corner) and lift.
+        `tick` s apart; `hold` s after pressing, `corner` s at each turn, `release` s before lifting).
         Events are written as raw input_event structs through one open file descriptor with the
         shell's builtin `print`: `sendevent` reopens the device per event (~30 ms each here),
         which made a drag take seconds."""
@@ -45,13 +46,13 @@ class Finger:
         x, y = pts[0]
         cmd = [f"exec 3>{self.dev};",
                out(ev(3, 47, 0) + ev(3, 57, random.randint(100, 60000)) + ev(1, 330, 1) + ev(1, 325, 1)
-                   + pos(x, y) + ev(3, 58, 5) + ev(3, 48, 5) + ev(0, 0, 0)), "sleep 0.06;"]
+                   + pos(x, y) + ev(3, 58, 5) + ev(3, 48, 5) + ev(0, 0, 0)), f"sleep {hold:.3f};"]
         for (ax, ay), (bx, by) in zip(pts, pts[1:]):
             n = max(1, int(np.hypot(bx - ax, by - ay) / step))
             for i in range(1, n + 1):
-                cmd += [out(pos(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) + ev(0, 0, 0)), f"sleep {tick};"]
-            cmd.append("sleep 0.03;")  # let the pit catch up at each turn
-        cmd += ["sleep 0.05;", out(ev(3, 57, -1) + ev(1, 330, 0) + ev(1, 325, 0) + ev(0, 0, 0))]
+                cmd += [out(pos(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) + ev(0, 0, 0)), f"sleep {tick:.4f};"]
+            cmd.append(f"sleep {corner:.3f};")  # let the pit catch up at each turn
+        cmd += [f"sleep {release:.3f};", out(ev(3, 57, -1) + ev(1, 330, 0) + ev(1, 325, 0) + ev(0, 0, 0))]
         self.c.execute_adb_command(self.vm, "".join(cmd).rstrip(";"))
 
 

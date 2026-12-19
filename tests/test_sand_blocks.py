@@ -91,9 +91,20 @@ def test_mover_reports_where_a_drag_stopped(monkeypatch):
     stopped = Board(G, [Pit("red", frozenset({(2, 0)}))], b.sand)
     monkeypatch.setattr(player, "cell_color", lambda a, g, rc: None)
     monkeypatch.setattr(player, "read_board", lambda a, g: stopped)
-    m = player.Mover(lambda: np.zeros((4, 4, 3), int), lambda *a: None)
+    m = player.Mover(lambda: np.zeros((4, 4, 3), int), lambda *a, **k: None)
     ok, at = m.execute(b, 0, [(0, 0), (-1, 0), (-2, 0), (-3, 0), (-3, 1)], timeout=0.05)
     assert not ok and at == stopped.pits[0]
     monkeypatch.setattr(player, "cell_color", lambda a, g, rc: "red" if rc == (0, 1) else None)
     ok, at = m.execute(b, 0, [(0, 0), (-1, 0), (-2, 0), (-3, 0), (-3, 1)])
     assert ok and at.cells == frozenset({(0, 1)})
+
+
+def test_drag_speed_learns_within_limits():
+    from game_solutions.sand_blocks.player import FAST, SAFE, Speed
+    s = Speed(None)
+    for _ in range(60):
+        s.landed()
+    assert s.now == {k: FAST[k] for k in s.now}
+    for _ in range(20):
+        s.missed()
+    assert s.now == {k: SAFE[k] for k in s.now}
