@@ -122,6 +122,13 @@ def too_fast(keys, vmax):
             if abs(b[1] - a[1]) > vmax * (b[0] - a[0]) + 1e-3]
 
 
+def red_wall_low(f, y=0.60):
+    """A red gate bar in the right half whose bottom reached screen row y (BGR frame): the N14 key wall about to touch the army."""
+    h, w = f.shape[:2]; b = f[int(h * (y - 0.02)):int(h * (y + 0.04)), w // 2:int(w * 0.95)].astype(int)
+    red = (b[..., 2] > 150) & (b[..., 1] < 90) & (b[..., 0] < 100) & (b[..., 2] - b[..., 1] > 90)
+    return bool((red.mean(1) > 0.22).any())  # wall bar ~0.28 of the half; an enemy health bar beside the army ~0.16
+
+
 def red_banner(f):
     """The red "ENEMY AHEAD!" banner across the middle of the screen (BGR frame): a fixed game event, used to re-sync the battle clock once."""
     h = f.shape[0]; b = f[int(h * 0.33):int(h * 0.43):4, ::4].astype(int)  # N14 runs: banner 0.20-0.33, any other frame <= 0.08

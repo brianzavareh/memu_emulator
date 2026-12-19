@@ -125,7 +125,7 @@ while True:
         print("splash not seen" if not seen else "splash never ended"); REC.end(); os._exit(1)
     time.sleep(0.01)
 t0 = (last_sp + ga) / 2  # the card ended between the last card frame and this one (a grab takes ~33 ms): the middle halves the error
-print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap, +-{(ga - last_sp) / 2 * 1000:.0f} ms")
+T0TAP = t0 - tap_t; SYNCD = None; print(f"battle start (splash ended) {t0 - tap_t:.2f}s after tap, +-{(ga - last_sp) / 2 * 1000:.0f} ms")
 from road import wall_x, half_at
 LIM = [-9.0, 9.0]  # reachable troop world x on this screen: targets beyond it only wind the closed loop up (N8: guide hugs the wall)
 def calibrate():  # off the start path (it cost ~0.1 s before the first move): wall check + road-width scale
@@ -152,7 +152,7 @@ def calibrate():  # off the start path (it cost ~0.1 s before the first move): w
         print(f"KX {KX:.3f} (wall stage, sides {[round(float(k), 3) for k in ks]})")
 OPENLEAD = float(os.environ.get("OPENLEAD", "0"))  # extra lead in the first 1.5 s: the guide is often already moving when the card ends
 MOVES = os.environ.get("MOVES")  # move list from moves.py: replay the guide's moves exactly, no rule layers
-SYNC = None
+SYNC = None; SYNC2 = None; SYNCD2 = None
 if MOVES:
     import moves as mv
     from auto import blue_area
@@ -160,6 +160,7 @@ if MOVES:
     COACH = os.environ.get("COACH")  # Coach page pins (studio/coach.py): Brian's "be here then" waypoints override the moves
     CD = json.load(open(COACH)) if COACH and os.path.exists(COACH) else {}; PINS = CD.get("pins", [])
     COACHED = bool(CD.get("keys"))
+    SYNC2 = CD.get("sync_wall")  # [time on Brian's line when the red key wall reaches screen row 0.60, window s]: the world runs at the army's own pace (N14: 3.8-4.8 s after the banner)
     SYNC = CD.get("sync")  # [banner time on Brian's line, window s, start offset s]: optional, per stage
     if SYNC and len(SYNC) > 2: t0 -= SYNC[2]; print(f"clock: start offset {SYNC[2]:+.2f}s (the banner sync measured it)")  # N14: -0.40..-0.49 s every try: the moves before the banner ran that late
     CLEAD = float(CD.get("lead", 0.06))  # s the finger goes ahead of Brian's line: the game's reaction, 0.06 s on one clock (the bot's
@@ -251,13 +252,16 @@ import coach_live
 PINS = PINS if MOVES else []
 CO = [-1.0] if os.environ.get("COACH") else None  # never pauses or touches the game: the page only watches
 STOPF = os.path.join("screens", "coach_stop")  # Coach page Stop (studio/coach.py): end here, still save the video
+TMAX = max(63, CD["keys"][-1][0] + 1) if MOVES and CD.get("keys") else 63  # N14 lasts ~69 s: a fixed 63 s cap let go of the army 6 s before the end
 while True:
     t = time.perf_counter() - t0
-    if t > 63: break
+    if t > TMAX: break
     if os.path.exists(STOPF): print(f"stopped from the Coach page at {t:.1f}s"); break
     f = grab(); x, n = troop(f); dv = divider(f); act = ""
     if SYNC and abs(t - SYNC[0]) < SYNC[1] and mv.red_banner(f):  # the game's own clock: start detection drifts +-0.3 s (N14 banner 9.4-9.8 s), once only
-        t0 += t - SYNC[0]; print(f"clock synced on the ENEMY AHEAD banner: {t - SYNC[0]:+.2f}s"); SYNC = None; t = time.perf_counter() - t0
+        SYNCD = round(t - SYNC[0], 3); t0 += t - SYNC[0]; print(f"clock synced on the ENEMY AHEAD banner: {t - SYNC[0]:+.2f}s"); SYNC = None; t = time.perf_counter() - t0
+    if SYNC2 and SYNC is None and abs(t - SYNC2[0]) < SYNC2[1] and mv.red_wall_low(f):  # once, after the banner sync
+        SYNCD2 = round(t - SYNC2[0], 3); t0 += t - SYNC2[0]; print(f"clock synced on the key wall: {t - SYNC2[0]:+.2f}s"); SYNC2 = None; t = time.perf_counter() - t0
     tgt = target(t + LEAD + CLEAD) if MOVES and COACHED else target(t + LEAD + (OPENLEAD if t < 1.5 else 0))  # coached: the finger, ahead of Brian's line (where the army should be) by the game's reaction
     if DIVLOCK and t > 2.0: dv = None  # camera settles in the first ~1.5 s, then stays: later readings are army/boss white bits (L47)
     if dv is not None and (not DIVLOCK or abs(dv - lastdiv) < 0.05): lastdiv = dv  # army/boss white bits misread as the wall (L47 0.49, 0.87): the camera only pans slowly
@@ -377,5 +381,5 @@ if nf and isinstance(REC, DeviceRecorder):  # its start delay isn't known: find 
     try: s = first_after(f"{out}/game.mp4", splash); vt0 = -round(s, 3) if s is not None else vt0
     except Exception as e: print("video sync failed:", e)
 json.dump({"kx": KX, "xoff": XOFF, "moves": MOVES, "pins": len(PINS), "coach": os.environ.get("COACH"), "tl": os.environ.get("TL"),
-           "video_t0": vt0, "video": type(REC).__name__ if nf else None, "lead": LEAD + TSHIFT}, open(f"{out}/meta.json", "w"))
+           "video_t0": vt0, "video": type(REC).__name__ if nf else None, "lead": LEAD + TSHIFT, "start_after_tap": round(T0TAP, 3), "sync": SYNCD, "sync_wall": SYNCD2}, open(f"{out}/meta.json", "w"))
 print("done"); os._exit(0)

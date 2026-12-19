@@ -16,3 +16,17 @@ lvl36_run142629,05:38,the 2623 line again (synced),3.05,1.18,2.17,beside,53.1,de
 lvl36_run142630,05:45,the 2623 line again,1.97,0.99,1.24,beside,33.4,defeat (smaller from 10 s: the moves before the banner run ~0.45 s late)
 lvl36_run142631,05:52,2623 line + start offset 0.45 s (moves before the banner on the guide's clock),1.24,1.01,-,-,17.8,defeat (worse; offset removed again)
 lvl36_run142632,05:59,dodge boss 2's landing 1.4 s earlier (33.6-36.4 s),3.35,1.41,2.83,beside,39.9,defeat (army already collapsed at 26-30 s under boss 1; reverted)
+lvl36_run142633,06:20,pure guide line on the game's clock from the start (offset 0.45 + sync),1.35,0.60,-,-,17.8,defeat (walked into the centre boxes at 8-9 s; the late clock suits our slower army: offset removed)
+lvl36_run142634,06:27,best line with the 0-3 s moves 0.45 s earlier,0.70,-,-,-,9.0,void? the start was misread (splash end 0.98 s after tap; the game was ~1.5 s ahead) and the army walked into the box column at 5-6 s
+lvl36_run142635,06:34,same (0-3 s moves 0.45 s earlier),1.38,0.22,-,-,15.8,defeat (normal start this time; so moving left earlier is what hurts: reverted)
+lvl36_run142636,07:05,1.5-4.9 s hold 0.08 further left (the video stands further left),1.37,1.29,-,-,17.8,defeat (the army can't go further left: road edge; reverted)
+lvl36_run142637,07:15,clock synced to the video's own banner time (9.14 not 9.7: after the banner we ran 0.56 s early) + stay right until 13.1 s like the video,4.54,1.51,3.59,stayed under it like the video,63.0,defeat (best by far: army 4.2 at 30-35 s)
+lvl36_run142638,07:22,same as 2637,3.85,1.55,3.10,+8 but most of the army steps left beside it (the video walks the whole army through it),63.0,defeat
+lvl36_run142639,07:31,stay right through the wall until 13.6 s,3.99,1.53,3.14,+2 crossed squarely,63.0,cut: the bot let go at 63 s (fixed cap; stage lasts ~69 s) - 2637-2639 all ended there
+lvl36_run142640,07:40,2639 line with the 63 s cap removed,3.98,1.56,3.08,crossed,61.7,defeat (boss 2 still 1421 x2; the video's army is ~2x ours from the wall on)
+lvl36_run142641,07:49,move to the right lane 0.3 s earlier (7.3-7.7 s),4.02,1.54,3.85,+7 crossed,50.2,defeat (army doubled; then at 16-23 s we drift left of the right-lane barrels the video collects)
+lvl36_run142642,07:57,hold far right 16.7-22.6 s,3.57,1.54,3.10,crossed,42.9,defeat (reverted). Found: our world runs ~1 s behind the video after the banner (weaker army = the enemy group takes longer); the wall reaches us at +5.0 s after the banner vs +4.0 in the video
+lvl36_run142643,08:06,whole line 0.9 s later after 13 s,2.47,1.53,1.07,crossed at +3.8 s after the banner (early this time),26.6,defeat (the wall comes 3.8-4.8 s after the banner depending on the try: a fixed shift can't fit; reverted)
+lvl36_run142644,08:15,2637 line + right lane 0.3 s earlier + clock re-sync on the key wall,1.59,1.21,-,-,18.3,defeat (the wall detector fired 0.85 s early on an enemy health bar; fixed)
+lvl36_run142645,08:24,same + fixed wall detector (synced +0.07 s),2.61,0.97,1.25,crossed,36.0,defeat (army small from 3 s on: bad opening, retest)
+lvl36_run142646,08:31,same (2 syncs),1.36,1.18,-,-83 at contact (army shot the right-lane "10" crossbow barrel instead of the wall),16.5,defeat

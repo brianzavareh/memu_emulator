@@ -149,3 +149,14 @@ def test_red_banner_only_on_the_banner():
     assert not moves.red_banner(f)
     f[440:540] = (30, 20, 210)  # red band across the middle (BGR)
     assert moves.red_banner(f)
+
+
+def test_red_wall_low_needs_a_wide_bar_at_the_army():
+    import numpy as np
+    f = np.full((1280, 800, 3), (200, 180, 170), np.uint8)
+    f[760:775, 450:500] = (30, 20, 210)  # an enemy health bar beside the army: too narrow
+    assert not moves.red_wall_low(f)
+    f[300:330, 460:620] = (30, 20, 210)  # the wall still far up the road
+    assert not moves.red_wall_low(f)
+    f[755:785, 460:620] = (30, 20, 210)  # the wall's bar down at row 0.60
+    assert moves.red_wall_low(f)
