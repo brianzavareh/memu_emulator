@@ -147,7 +147,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
     use_guide: follow a YouTube walkthrough of each level (guide.py) where one is found."""
     finger, won, idle, grid, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
-    planner = Planner()
+    planner, t0 = Planner(), time.time()
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -184,7 +184,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False) -> int:
                 Image.fromarray(img.astype(np.uint8)).save(TRACE / f"repeat_{time.strftime('%H%M%S')}.png")
                 print("Stuck: the same move keeps failing (screen saved in traces/).")
                 return 1
-            print(f"  move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
+            print(f"  {time.time() - t0:6.1f}s move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
             planner.started(board, i, path)
             ok, at = mover.execute(board, i, path)
             closes = 0
