@@ -52,21 +52,35 @@ SAFE_WORDS = ("continue", "next", "retry", "try again", "restart", "play")  # ne
 def buttons(img: np.ndarray) -> List[Tuple[str, Tuple[int, int]]]:
     """Big green buttons in the lower part of the screen with the text Tesseract reads on them."""
     import cv2
-    from studio.puzzle import _tesseract
     r, g, b = img[..., 0], img[..., 1], img[..., 2]
-    m = ((g > 170) & (r < 140) & (b < 110)).astype(np.uint8)
-    m[:400] = 0
-    n, _, stats, _ = cv2.connectedComponentsWithStats(m)
+    green = ((g > 170) & (r < 140) & (b < 110)).astype(np.uint8)
+    red = ((r > 180) & (g < 80) & (b < 90)).astype(np.uint8)  # a hard level's "LEVEL 12" button
+    out = []
+    for m in (green, red):
+        m[:400] = 0
+        _, _, stats, _ = cv2.connectedComponentsWithStats(m)
+        out += [(t, xy) for t, xy in _read_buttons(img, stats) if m is green or LEVEL_BUTTON.fullmatch(t)]
+    return out
+
+
+LEVEL_BUTTON = re.compile(r"\W*level\s*\d+\W*")
+
+
+def _read_buttons(img, stats):
+    import cv2
+    from studio.puzzle import _tesseract
     out = []
     for x, y, w, h, area in stats[1:]:
         if area < 3000 or w < 120 or h < 40 or w < 2.2 * h:  # buttons are wide; pits are not
             continue
         crop = img[y:y + h, x:x + w].astype(np.uint8)
-        if area < 0.6 * w * h or (crop.min(2) > 190).mean() < 0.02:
+        if area < 0.5 * w * h or (crop.min(2) > 190).mean() < 0.02:
             continue  # a pit (hollow, or full of sand with no white text) is not a button
         gray = np.where(crop.min(2) > 190, 0, 255).astype(np.uint8)  # white text -> black on white
         gray = cv2.resize(gray, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST)
         text = _tesseract().image_to_string(gray, config="--psm 7").strip().lower()
+        if not text:  # a badge hanging off the bottom edge (hard levels' skull) hides the text line
+            text = _tesseract().image_to_string(gray[:int(gray.shape[0] * 0.7)], config="--psm 7").strip().lower()
         out.append((text, (x + w // 2, y + h // 2)))
     return out
 
@@ -217,7 +231,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
         for text, xy in btns:
             # no digits (a price or coin cost), except the home screen's "LEVEL 11" play button
             if (any(w in text for w in SAFE_WORDS) and not any(ch.isdigit() for ch in text)) or \
-                    re.fullmatch(r"\W*level\s*\d+\W*", text):
+                    LEVEL_BUTTON.fullmatch(text):
                 if "continue" in text:
                     won += 1
                     print(f"level won ({won})")
