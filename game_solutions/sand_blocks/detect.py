@@ -3,6 +3,7 @@ sits lowest in the glass above each column."""
 from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional, Tuple
 
+import cv2
 import numpy as np
 
 # Hue (degrees) of each colour seen so far; new colours get added here as levels bring them.
@@ -468,13 +469,24 @@ def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
 _white_cache: list = [None, None]
 
 
-def label_white(a: np.ndarray) -> np.ndarray:
-    """Pure white pixels (labels; the glass lip is lavender), once per screenshot: it's a whole-image pass."""
+def _whites(a: np.ndarray):
+    """(pure white pixels, the same without arrows), once per screenshot: whole-image passes."""
     k = (id(a), a.shape, int(a[::61, ::53].sum()))
     if _white_cache[0] != k:
         lo, hi = a.min(-1), a.max(-1)
-        _white_cache[:] = [k, (lo > 200) & (hi - lo < 35)]
+        w = ((lo > 200) & (hi - lo < 35)).astype(np.uint8)
+        # an arrow on a pit (level 18): a white line 40+ px long, its heads within ~12 px of it;
+        # label text ("100%") never runs that far in one line
+        line = (cv2.dilate(cv2.erode(w, np.ones((1, 40), np.uint8)), np.ones((1, 40), np.uint8)) |
+                cv2.dilate(cv2.erode(w, np.ones((40, 1), np.uint8)), np.ones((40, 1), np.uint8)))
+        arrow = cv2.dilate(line, np.ones((25, 25), np.uint8)).astype(bool)
+        _white_cache[:] = [k, (w.astype(bool), w.astype(bool) & ~arrow)]
     return _white_cache[1]
+
+
+def label_white(a: np.ndarray) -> np.ndarray:
+    """Pure white pixels of fill labels (the glass lip is lavender; arrows on pits left out)."""
+    return _whites(a)[1]
 
 
 def has_label(white: np.ndarray, grid: Grid, rc) -> bool:
@@ -531,7 +543,7 @@ def _arrow(white: np.ndarray, grid: Grid, p: Pit) -> str:
     y1 = int(grid.y0 + (max(rs) + 1 - 0.2 - 0.15) * grid.ch)
     x0, x1 = int(grid.x0 + (min(cs) + 0.15) * grid.cw), int(grid.x0 + (max(cs) + 0.85) * grid.cw)
     ys, xs = np.nonzero(white[y0:y1, x0:x1])
-    if len(ys) < 0.03 * (y1 - y0) * (x1 - x0):
+    if len(ys) < 0.015 * (y1 - y0) * (x1 - x0):
         return ""
     return "h" if np.ptp(xs) > 1.5 * np.ptp(ys) else "v" if np.ptp(ys) > 1.5 * np.ptp(xs) else ""
 
@@ -552,6 +564,6 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
     if ice:  # cracked ice (its number changing) reads light blue: pits always show a fill label
         blocked = blocked | {rc for p in ice for rc in p.cells}
         pits = [p for p in pits if p not in ice]
-    pits = [replace(p, axis=_arrow(white, grid, p)) for p in pits]
+    pits = [replace(p, axis=_arrow(_whites(a)[0], grid, p)) for p in pits]
     sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits))
     return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts)
