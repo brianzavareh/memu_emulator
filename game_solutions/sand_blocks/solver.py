@@ -274,7 +274,8 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7):
             out[a] = frozenset(cs - cells_at(kid, a))
         return out
     routes = [route(k) for k in range(len(kinds))]
-    done = all(a in routes[k] for k, a in start)
+    if not all(a in routes[k] for k, a in start):
+        return [], False  # some pit has no box of its colour yet: not a whole-level search
 
     def h(st):
         occ = {x: j for j, (k, a) in enumerate(st) for x in cells_at(k, a)}
@@ -338,4 +339,4 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7):
         ps, k, a, path = prev[st]
         plan.append((Pit(kinds[k][0], cells_at(k, a), kinds[k][2]), [(x[0] - a[0], x[1] - a[1]) for x in path]))
         st = ps
-    return plan[::-1], done and best[0] == 0
+    return plan[::-1], best[0] == 0

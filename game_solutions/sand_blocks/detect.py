@@ -166,7 +166,7 @@ def _board_boxes(a: np.ndarray) -> List[Tuple[int, int, int, int]]:
         return []
     full = 0.9 * m[bands[0][0]:bands[0][1] + 1].max()
     boxes, prev = [], 0
-    for bottom, end in [sp for sp in bands if sp[1] - sp[0] >= 15 and sp[0] > 300
+    for bottom, end in [sp for sp in bands if 15 <= sp[1] - sp[0] <= 40 and sp[0] > 300  # a wall bar is thicker (level 22)
                         and m[sp[0]:sp[1] + 1].max() > 0.8 * full]:  # lane walls' tops are half as wide
         # the glass lip spans the board (as wide as the top band); lane walls' tops inside the grid don't
         above = [sp for sp in bands if prev < sp[0] and sp[1] < bottom - 60 and m[sp[0]:sp[1] + 1].max() > full]
@@ -294,8 +294,9 @@ def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
             # ice: a number on it (white), or (wide ice, number between cells) its plain sky blue
             wh = white[int(y - w):int(y + w), int(x - w):int(x + w)]
             rest = win[~wh].mean(0) if (~wh).any() else np.zeros(3)
-            if (wh.mean() > 0.12 and rest[2] - rest[0] > 60) or \
-                    np.abs(win.reshape(-1, 3).mean(0) - (90, 198, 240)).max() < 35:
+            # (blue sand under white waves in a glass picture has a dark red channel: level 22)
+            if (wh.mean() > 0.12 and rest[2] - rest[0] > 60 and rest[0] > 55) or \
+                    (wh.mean() < 0.1 and np.abs(win.reshape(-1, 3).mean(0) - (90, 198, 240)).max() < 35):
                 out.add((rr, cc))
     return frozenset(out)
 
@@ -559,13 +560,14 @@ def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
                 run = []
     # drop the full cells joined to a fill label: they are a filling pit, not glass
     # (sideways and down, never up: glass can sit right above a pit, level 14)
-    stack = [(r + dr, c + dc) for r in range(grid.rows) for c in range(grid.cols) if has_label(white, grid, (r, c))
-             for dr, dc in ((0, -1), (0, 1), (1, 0))]
+    # only through cells of the label's colour: a pit's label can sit right beside a glass (level 22)
+    stack = [(r + dr, c + dc, cell_color(a, grid, (r, c))) for r in range(grid.rows) for c in range(grid.cols)
+             if has_label(white, grid, (r, c)) for dr, dc in ((0, -1), (0, 1), (1, 0))]
     while stack:
-        rr, cc = stack.pop()
-        if (rr, cc) in out and not has_label(white, grid, (rr, cc)):
+        rr, cc, col = stack.pop()
+        if (rr, cc) in out and not has_label(white, grid, (rr, cc)) and cell_color(a, grid, (rr, cc)) == col:
             out.discard((rr, cc))
-            stack += [(rr, cc + 1), (rr, cc - 1), (rr + 1, cc)]
+            stack += [(rr, cc + 1, col), (rr, cc - 1, col), (rr + 1, cc, col)]
     return frozenset(out)
 
 
@@ -597,7 +599,8 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
     white = label_white(a)
     # pits always show a fill label: cracked ice (its number changing) reads light blue, and a glass
     # lower in the board missed at the start (found only then) looks like a pit: no pit goes there
-    ice = [p for p in pits if not any(has_label(white, grid, rc) for rc in p.cells)]
+    # (a white pit's label is lost in its white rim: it is never ice)
+    ice = [p for p in pits if p.color != "white" and not any(has_label(white, grid, rc) for rc in p.cells)]
     if ice:
         blocked = blocked | {rc for p in ice for rc in p.cells}
         pits = [p for p in pits if p not in ice]
