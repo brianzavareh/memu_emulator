@@ -333,15 +333,29 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
                     seen.add(nb)
                     stack.append(nb)
         pits += [Pit(nm, cells) for cells in _split_by_labels(comp, {rc for rc in comp if label(rc)})]
-    # every pit shows its label: a labelless piece touching a same-colour pit is part of it
-    # (sand texture in a big filling pit can look like a border between its cells)
-    for p in sorted([p for p in pits if not label(min(p.cells))], key=lambda p: min(p.cells), reverse=True):
-        nbs = {(r + dr, c + dc) for r, c in p.cells for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))}
-        host = next((q for q in pits if q is not p and q.color == p.color and q.cells & nbs), None)
-        if host is not None:
-            pits[pits.index(host)] = Pit(host.color, host.cells | p.cells)
-            pits.remove(p)
-    return pits
+    # every pit shows its label at its top-left cell: regroup touching same-colour pieces by their
+    # labels (sand texture in a big filling pit can look like a border, or hide one)
+    out, done = [], set()
+    for p in pits:
+        if p.cells in done:
+            continue
+        group, stack = [p], [p]
+        done.add(p.cells)
+        while stack:
+            q = stack.pop()
+            nbs = {(r + dr, c + dc) for r, c in q.cells for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+            for o in pits:
+                if o.cells not in done and o.color == q.color and o.cells & nbs:
+                    done.add(o.cells)
+                    group.append(o)
+                    stack.append(o)
+        cells = set().union(*(q.cells for q in group))
+        seeds = {rc for rc in cells if label(rc)}
+        if len(group) == 1 or not seeds:
+            out += group
+        else:
+            out += [Pit(p.color, part) for part in _split_by_labels(cells, seeds)]
+    return out
 
 
 def _split_by_labels(comp: set, seeds: set) -> List[frozenset]:
