@@ -427,21 +427,26 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True, colors=None):
     colors: the board's pit colours; the stray dots and amounts are named among those only."""
     counts: Dict[str, int] = {}
     sand, grains, amounts = [], [], []
+    lip = (a[..., 0] > 95) & (a[..., 1] > 95) & (a[..., 2] > 185) & (a[..., 2] - a[..., 0] > 50)
     for k, (r, c) in enumerate(grid.spouts()):
-        y_hi = int(grid.y0 + r * grid.ch) - 33  # down to the glass floor (its lip starts ~32 px above the cells), above the pits' raised tops
-        y_lo = max(150, int(grid.y0) - 365)  # not the timer and coins bar
+        # between the glass's light frame lines: its floor (~26-40 px above the cells; the last dots
+        # lie right on it) and its top (above it: the timer bar and the hard level's red/yellow badge)
+        strip = lip[:, int(grid.x0 + (c + 0.2) * grid.cw):int(grid.x0 + (c + 0.8) * grid.cw)].mean(1) > 0.6
+        guess = int(grid.y0 + r * grid.ch) - 33
+        y_hi = next((y for y in range(guess - 12, guess + 12) if strip[y]), guess)
+        y_lo = next((y + 1 for y in range(y_hi - 4, 120, -1) if strip[y]), max(150, int(grid.y0) - 365))
         if k >= grid.cols:  # a glass lower in the board: just its own cells
             r0 = r - 1
             while (r0 - 1, c) in grid.glass:
                 r0 -= 1
-            y_lo = int(grid.y0 + (r0 - 0.4) * grid.ch)
+            y_lo = max(y_lo, int(grid.y0 + (r0 - 0.4) * grid.ch))
         x0 = int(grid.x0 + c * grid.cw + grid.cw * 0.3)
         x1 = int(grid.x0 + (c + 1) * grid.cw - grid.cw * 0.3)
         names = names_of(a[y_lo:y_hi, x0:x1])
         if not white:
             names[names == "white"] = ""
-        for k, n in zip(*np.unique(names[names != ""], return_counts=True)):
-            counts[str(k)] = counts.get(str(k), 0) + int(n)
+        for nm, n in zip(*np.unique(names[names != ""], return_counts=True)):
+            counts[str(nm)] = counts.get(str(nm), 0) + int(n)
         found = None
         for y in range(names.shape[0] - 1, -1, -1):
             found = _majority(names[y], 3)
