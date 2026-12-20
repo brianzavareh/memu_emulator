@@ -1,0 +1,325 @@
+{
+ "level": 20,
+ "boards": [
+  {
+   "rows": 12,
+   "cols": 7,
+   "frame": [
+    151,
+    236,
+    498,
+    831
+   ],
+   "cells": [
+    "#X#X#X#",
+    ".X#X#X#",
+    ".X#X#X#",
+    ".X.X#X#",
+    ".X.X#X#",
+    ".X.X#X#",
+    ".X.X.X#",
+    ".X.X.X#",
+    ".X.X.X#",
+    ".X.X.X#",
+    ".X.X.X.",
+    "......."
+   ],
+   "top": [
+    [
+     [
+      "yellow",
+      2862
+     ]
+    ],
+    [
+     [
+      "blue",
+      3
+     ]
+    ],
+    [
+     [
+      "blue",
+      10526
+     ]
+    ],
+    [
+     [
+      "orange",
+      0
+     ],
+     [
+      "yellow",
+      327
+     ],
+     [
+      "red",
+      44
+     ],
+     [
+      "blue",
+      5
+     ]
+    ],
+    [
+     [
+      "red",
+      21779
+     ]
+    ],
+    [],
+    [
+     [
+      "green",
+      36281
+     ]
+    ]
+   ],
+   "boxes": [],
+   "blocks": [
+    {
+     "color": "green",
+     "cells": [
+      [
+       1,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       2,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       3,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       4,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       5,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       6,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       7,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       8,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       9,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "green",
+     "cells": [
+      [
+       10,
+       0
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       3,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       4,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       5,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       6,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       7,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       8,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       9,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "red",
+     "cells": [
+      [
+       10,
+       2
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "blue",
+     "cells": [
+      [
+       6,
+       4
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "blue",
+     "cells": [
+      [
+       7,
+       4
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "blue",
+     "cells": [
+      [
+       8,
+       4
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "blue",
+     "cells": [
+      [
+       9,
+       4
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "blue",
+     "cells": [
+      [
+       10,
+       4
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "color": "yellow",
+     "cells": [
+      [
+       10,
+       6
+      ]
+     ],
+     "axis": ""
+    }
+   ],
+   "moves": [],
+   "edited": false
+  }
+ ]
+}

@@ -479,11 +479,13 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True, colors=None):
 @dataclass
 class Pool:
     """A glass lower in the board (level 22). Its sand as layers from the bottom up (colour,
-    thickness in screen px rows); sand above falls down as any of it drains. The cells touching
-    it, each with the heights (px rows above the sand's floor) it pours from: under it the bottom
-    grains, beside it the grains at that row."""
+    thickness in cell heights); sand above falls down as any of it drains. The cells touching
+    it, each with the heights (cell heights above the sand's floor) it pours from: under it the
+    bottom grains, beside it the grains at that row."""
     touch: dict
     layers: list
+    cells: frozenset = frozenset()
+    lip: float = 0.42  # the sand's floor over the bottom row's lower edge (cell heights)
 
     def gives(self, cell, th=None) -> set:
         """Colours a pit on the cell takes now (th: the layers' thicknesses, default as read)."""
@@ -494,6 +496,22 @@ class Pool:
                 out.add(c)
             y += max(t, 0)
         return out
+
+
+def pool_touch(cells, rows: int, cols: int, closed, lip: float = 0.42) -> dict:
+    """Cells touching a glass in the board and the heights each pours from (see Pool).
+    closed: cells no pit can be on (glass, walls). lip: the glass floor's height over its
+    bottom row's lower edge, in cell heights (0.42 on level 22)."""
+    r1 = max(r for r, _ in cells)
+    touch = {}
+    for r, c in cells:
+        for rc in ((r, c + 1), (r, c - 1)):
+            if rc not in cells and rc not in closed and 0 <= rc[1] < cols:
+                touch[rc] = (max(0.0, r1 - r - lip), r1 - r + 1 - lip)
+        rc = (r + 1, c)
+        if rc not in cells and rc not in closed and rc[0] < rows:
+            touch[rc] = (max(0.0, r1 - r), max(0.0, r1 - r) + 0.03)
+    return touch
 
 
 def read_pools(a: np.ndarray, grid: Grid, colors) -> List[Pool]:
@@ -539,24 +557,15 @@ def read_pools(a: np.ndarray, grid: Grid, colors) -> List[Pool]:
             seg = [y] if y is not None else []
         merged = []
         for c, t in layers:
-            if t < 3:
+            if t < 0.04 * grid.ch:
                 continue  # a wavy border between two layers
             if merged and merged[-1][0] == c:
                 merged[-1] = (c, merged[-1][1] + t)
             else:
                 merged.append((str(c), float(t)))
-        height = lambda y: max(0.0, floor - y)
-        touch = {}
-        for r, c in comp:
-            y_top, y_bot = grid.y0 + r * grid.ch, grid.y0 + (r + 1) * grid.ch
-            for dc in (1, -1):
-                rc = (r, c + dc)
-                if rc not in grid.glass and rc not in grid.walls and 0 <= rc[1] < grid.cols:
-                    touch[rc] = (height(y_bot), height(y_top))
-            rc = (r + 1, c)
-            if rc not in grid.glass and rc not in grid.walls and rc[0] < grid.rows:
-                touch[rc] = (height(y_bot - 30), height(y_bot - 30) + 2)
-        out.append(Pool(touch, merged))
+        lip = max(0.0, (grid.y0 + (r1 + 1) * grid.ch - floor) / grid.ch)
+        out.append(Pool(pool_touch(comp, grid.rows, grid.cols, grid.glass | grid.walls, lip),
+                        [(c, t / grid.ch) for c, t in merged], frozenset(comp), lip))
     return out
 
 

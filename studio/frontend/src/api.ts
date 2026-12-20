@@ -1,5 +1,5 @@
 import type { CoachPlay, CoachRun, CoachStage, CoachStageInfo, Key } from './coach'
-import type { Board, LogLine, Macro, Match, Move, PuzzleConfig, TemplateInfo } from './types'
+import type { Board, LevelBoard, LevelFile, LevelMove, LogLine, Macro, Match, Move, PuzzleConfig, SimResult, TemplateInfo } from './types'
 
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const r = await fetch('/api' + url, {
@@ -59,6 +59,15 @@ export const api = {
   runBot: (game: string, body: { vm: number; repeat?: number; pause?: number }) => req('POST', `${g(game)}/run_bot`, body),
   stop: () => req('POST', '/stop'),
   status: (since: number) => req<{ running: boolean; macro: string; step: string; log: LogLine[] }>('GET', `/status?since=${since}`),
+
+  levels: (game: string) => req<number[]>('GET', `${g(game)}/levels`),
+  level: (game: string, n: number) => req<LevelFile>('GET', `${g(game)}/levels/${n}`),
+  saveLevel: (game: string, n: number, d: LevelFile) => req('PUT', `${g(game)}/levels/${n}`, d),
+  levelImage: (game: string, n: number) => `/api${g(game)}/levels/${n}/image`,
+  simulate: (game: string, n: number, board: LevelBoard, moves: LevelMove[]) =>
+    req<SimResult>('POST', `${g(game)}/levels/${n}/simulate`, { board, moves }),
+  levelPlan: (game: string, n: number, board: LevelBoard) =>
+    req<{ moves: LevelMove[]; done: boolean }>('POST', `${g(game)}/levels/${n}/plan`, { board }),
 
   coach: {
     stages: () => req<CoachStage[]>('GET', '/coach/stages'),

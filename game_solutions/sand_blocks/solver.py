@@ -226,6 +226,37 @@ def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
     return moves[0] if moves else None
 
 
+def pour_rates(board: Board) -> list:
+    """Per glass in the board: sand (cell heights of its layers) that one cell of a pit takes,
+    per colour: all of a colour's sand shared over all pits of that colour (shortcut: pits
+    still under ice aren't counted, so the sand looks used up early)."""
+    cells_of = {}
+    for p in board.pits:
+        cells_of[p.color] = cells_of.get(p.color, 0) + len(p.cells)
+    return [{c: sum(t for c2, t in pl.layers if c2 == c) / n for c, n in cells_of.items()} for pl in board.pools]
+
+
+def pour(pools, per_cell, cells, color, th):
+    """Layer thicknesses (per glass) after a pit on cells fills from a glass in the board, or
+    None if none gives it its colour there now."""
+    for q, pl in enumerate(pools):
+        for x in cells & pl.touch.keys():
+            if color in pl.gives(x, th[q]):
+                t, need = list(th[q]), len(cells) * per_cell[q][color]
+                lo, hi = pl.touch[x]
+                y, first = 0.0, None
+                for i, ((c, _), v) in enumerate(zip(pl.layers, t)):
+                    if first is None and c == color and v > 0 and y < hi and y + v > lo:
+                        first = i
+                    y += max(v, 0)
+                for i in range(first, len(t)):  # then that colour's layers above (they fall into place)
+                    if pl.layers[i][0] == color and need > 0:
+                        d = min(need, t[i])
+                        t[i], need = round(t[i] - d, 3), need - d
+                return th[:q] + (tuple(t),) + th[q + 1:]
+    return None
+
+
 def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial: bool = False):
     """The whole level on the board matrix (walls, glass, pits, free cells): each pit goes to a
     cell under sand of its colour, where it fills and vanishes (freeing its cells), parking others
@@ -244,10 +275,7 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
         if k is not None and k < g.cols and board.sand[k]:
             slots.setdefault(board.sand[k], set()).add(x)
     pools = board.pools  # glasses lower in the board: what they give changes as they drain
-    cells_of = {}
-    for p in board.pits:
-        cells_of[p.color] = cells_of.get(p.color, 0) + len(p.cells)
-    per_cell = [{c: sum(t for c2, t in pl.layers if c2 == c) / n for c, n in cells_of.items()} for pl in pools]
+    per_cell = pour_rates(board)
     reach = {}  # where a pit may get its colour from a glass at some point (for routes)
     for pl in pools:
         for x in pl.touch:
@@ -255,25 +283,8 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
                 for c, _ in pl.layers:
                     reach.setdefault(c, set()).add(x)
 
-    def take(cells, color, th):
-        """Layer thicknesses after a pit on cells fills from a glass, or None if none gives it its colour now."""
-        for q, pl in enumerate(pools):
-            for x in cells & pl.touch.keys():
-                if color in pl.gives(x, th[q]):
-                    t, need = list(th[q]), len(cells) * per_cell[q][color]
-                    lo, hi = pl.touch[x]
-                    y, first = 0.0, None
-                    for i, ((c, _), v) in enumerate(zip(pl.layers, t)):
-                        if first is None and c == color and v > 0 and y < hi and y + v > lo:
-                            first = i
-                        y += max(v, 0)
-                    for i in range(first, len(t)):  # then that colour's layers above (they fall into place)
-                        if pl.layers[i][0] == color and need > 0:
-                            d = min(need, t[i])
-                            t[i], need = round(t[i] - d, 1), need - d
-                    return th[:q] + (tuple(t),) + th[q + 1:]
-        return None
-    th0 = tuple(tuple(round(t, 1) for _, t in pl.layers) for pl in pools)
+    take = lambda cells, color, th: pour(pools, per_cell, cells, color, th)
+    th0 = tuple(tuple(round(t, 3) for _, t in pl.layers) for pl in pools)
     kinds, start = [], []  # kind: (colour, shape from its top-left, axis); state: sorted (kind id, anchor)
     for p in board.pits:
         r0, c0 = min(r for r, _ in p.cells), min(c for _, c in p.cells)

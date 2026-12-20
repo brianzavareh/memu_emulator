@@ -265,3 +265,22 @@ def test_deep_solve_follows_a_layered_glass():
     plan, done = deep_solve(b, 5.0, partial=True)
     assert done and [p.color for p, _ in plan] == ["blue", "red"]
     assert all((2, 1) in shifted(p, path[-1]).cells for p, path in plan)
+
+
+def test_level_json_round_trip_and_replay():
+    """A level saved as JSON (as Bot Studio edits it) gives back the same board, and replaying
+    moves slides blocks along free cells, fills the one under its colour and rejects a move
+    through a wall."""
+    from game_solutions.sand_blocks import level
+    g = Grid(0, 0, 100, 100, 3, 3, walls=frozenset({(1, 1)}))
+    b = Board(g, [Pit("red", frozenset({(2, 0)})), Pit("blue", frozenset({(2, 2)}))], ["red", None, None],
+              blocked=g.walls, amounts=[{"red": 900}, {}, {}])
+    d = level.to_json(b)
+    assert d["cells"] == ["...", ".X.", "..."] and d["top"][0] == [["red", 900]]
+    b2 = level.board_of(d)
+    assert set(b2.pits) == set(b.pits) and b2.blocked == g.walls and b2.sand == ["red", None, None]
+    ok = level.simulate(d, [{"cells": [[2, 2]], "to": [-2, 0]}, {"cells": [[2, 0]], "to": [-2, 0]}])
+    assert ok["error"] is None and [s["filled"] for s in ok["steps"]] == [False, True]
+    assert ok["blocks"] == [{"color": "blue", "cells": [[0, 2]], "axis": ""}]
+    bad = level.simulate(d, [{"cells": [[2, 0]], "to": [-1, 1]}])
+    assert bad["error"] == "move 1: no free way there"

@@ -89,3 +89,16 @@ export type PuzzleConfig = {
 }
 export type Board = { rows: number; cols: number; digits: (number | null)[][] | null; colors: number[][] | null; palette: string[] }
 export type Move = { cell?: number[]; button?: string; taps?: number; drag_to?: number[]; value?: number | string }
+
+// ---- Levels tab (game_solutions/<game>/level.py) ----
+export type LevelBlock = { color: string; cells: number[][]; axis: string }
+export type LevelBox = { cells: number[][]; layers: [string, number][]; lip?: number }
+export type LevelMove = { cells: number[][]; to: number[] }
+export type LevelBoard = {
+  rows: number; cols: number; frame?: number[]; cells: string[]; top: [string, number][][]
+  boxes: LevelBox[]; blocks: LevelBlock[]; moves: LevelMove[]; edited: boolean
+}
+export type LevelFile = { level: number; boards: (LevelBoard | null)[] }
+export type SimResult = {
+  blocks: LevelBlock[]; layers: [string, number][][]; steps: { path: number[][]; filled: boolean; color: string }[]; error: string | null
+}

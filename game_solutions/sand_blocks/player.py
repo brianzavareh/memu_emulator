@@ -75,12 +75,20 @@ class Planner:
         self.recent = deque(maxlen=4)  # cells of the pits the last drags moved
 
     @classmethod
-    def for_level(cls, played: bool) -> "Planner":
+    def for_level(cls, played: bool, recorded: Optional[list] = None, saved: Optional[Board] = None) -> "Planner":
         """Before the first drag (the level clock is still stopped) try the whole-level search; if it
-        empties the board, follow it (and plan again with it), else the quick solver."""
+        empties the board, follow it (and plan again with it), else the quick solver.
+        recorded: moves Brian recorded for this level in Bot Studio: they open it. saved: the
+        level's board as edited there: its boxes' sand stands for the read one."""
         pl = cls(solve)  # quick: on a big layered board (level 22) longer searches only stalled the clock
 
         def opening(b):
+            if saved is not None and saved.pools:
+                b = replace(b, pools=saved.pools)
+            if recorded:
+                pl.deep = True  # hold a drag while the pit in its way fills, like a whole-level plan
+                print(f"  recorded plan: {len(recorded)} drags")
+                return recorded
             if not _one_colour(b):
                 return solve(b, 300000, 3.0)
             # a glass lower in the board (level 22) shows new colours as it drains: plan all that

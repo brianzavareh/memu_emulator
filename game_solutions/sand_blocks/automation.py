@@ -19,7 +19,7 @@ from android_controller import BlueStacksController
 from game_solutions.common.touch import Finger, pause
 
 from .detect import find_grids, read_board
-from . import guide
+from . import guide, level
 from .player import Mover, Planner, Speed, shifted
 from .solver import reachable
 
@@ -181,6 +181,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
     finger, won, idle, grids, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
     planners, t0, played, turn, taps, idle_saved, seen_btns = {}, time.time(), 0, 0, 0, False, []  # one planner per board
+    lvl = None
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -204,12 +205,17 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                 continue
             if grids and len(grids) > 1:
                 print(f"  {len(grids)} boards")
+            lvl = level_number(img) if grids else None
+            saved = level.load(lvl) or {"boards": []}
+            edits = [d if d and d.get("edited") else None for d in saved["boards"]]
+            if grids and any(edits):
+                print(f"  level {lvl}: using the board saved in Bot Studio")
+                grids = [level.grid_of(edits[k]) if k < len(edits) and edits[k] else g for k, g in enumerate(grids)]
             grid = grids[0] if grids and len(grids) == 1 else None
             if grid and use_guide:
-                level = level_number(img)
-                g = guide.guide(level) if level else None
+                g = guide.guide(lvl) if lvl else None
                 script = list(g["moves"]) if g and (g["rows"], g["cols"]) == (grid.rows, grid.cols) else []
-                print(f"level {level}: {len(script)} guide moves")
+                print(f"level {lvl}: {len(script)} guide moves")
         # a button means a popup is up; boards take turns so both fill while the timer runs
         boards = [] if btns or not grids else [(k, read_board(img, g)) for k, g in enumerate(grids)]
         boards = [(k, b) for k, b in boards if b is not None and b.pits]
@@ -217,7 +223,10 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
         mv = None
         for k, board in boards:
             # the clock starts with the first drag: the level's first plan may take its time
-            planner = planners.get(k) or planners.setdefault(k, Planner.for_level(bool(played)))
+            if k not in planners:
+                fix = None if played else level.record(lvl, k, board, img)  # the level's start, for Bot Studio
+                planners[k] = Planner.for_level(bool(played), fix and level.opening(fix), fix and level.board_of(fix))
+            planner = planners[k]
             mv = guide_move(board, script) if script else None
             if mv is None:
                 mv = planner.next(board)  # the queued drag if it still fits the board, else a new plan

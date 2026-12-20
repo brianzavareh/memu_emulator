@@ -7,6 +7,7 @@ import MacrosView from './MacrosView'
 import PuzzleView from './PuzzleView'
 import BotView from './BotView'
 import CoachView from './CoachView'
+import LevelsView from './LevelsView'
 
 type Ctx = {
   game: string
@@ -19,7 +20,7 @@ type Ctx = {
 const StudioContext = createContext<Ctx>(null!)
 export const useStudio = () => useContext(StudioContext)
 
-const TABS = { run: 'Run bot', capture: 'Capture', templates: 'Templates', macros: 'Macros', puzzle: 'Puzzle', coach: 'Coach' } as const
+const TABS = { run: 'Run bot', capture: 'Capture', templates: 'Templates', macros: 'Macros', puzzle: 'Puzzle', levels: 'Levels', coach: 'Coach' } as const
 type Tab = keyof typeof TABS
 
 export default function App() {
@@ -93,6 +94,7 @@ export default function App() {
               {tab === 'templates' && <TemplatesView key={game} />}
               {tab === 'macros' && <MacrosView key={game} />}
               {tab === 'puzzle' && <PuzzleView key={game} />}
+              {tab === 'levels' && <LevelsView key={game} />}
               {tab === 'coach' && <CoachView />}
             </>
           )}
