@@ -6,6 +6,7 @@ drag checked on screen before the next), tap Continue between levels.
 --guide: copy each level's YouTube walkthrough (guide.py) before solving it alone.
 """
 import random
+from dataclasses import replace
 import re
 import sys
 import time
@@ -171,6 +172,22 @@ def guide_move(board, script: List[Dict]) -> Optional[Tuple[int, list]]:
     return None
 
 
+def _reveals(tr: dict, board):
+    """Blocks coming out from under ice (a pit on cells that were ice until now) go to the try's
+    record with the number of blocks finished by then; blocks known from earlier tries to be
+    still under ice go to the board, for the planner."""
+    seen = {frozenset(map(tuple, s["cells"])) for s in tr["seen"]}
+    new = [p for p in board.pits if p.cells <= tr["ice"] and p.cells <= tr["prev"] and p.cells not in seen]
+    fills = tr["n0"] + len(tr["seen"]) - (len(board.pits) - len(new))
+    for p in new:
+        print(f"  a {p.color} block came out from under the ice after {fills} finished")
+        tr["seen"].append({"after": fills, "color": p.color, "cells": sorted(map(list, p.cells)), "axis": p.axis})
+        seen.add(p.cells)
+    tr["prev"] = board.blocked
+    left = [(max(1, a - fills), p) for a, p in tr["known"] if p.cells not in seen]
+    return replace(board, reveals=left) if left else board
+
+
 def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) -> int:
     """Play until `levels` levels are won (0: forever). Only ever taps whitelisted buttons,
     pit drags and the popup's close X (which, when out of time, costs a life, never coins).
@@ -181,7 +198,12 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
     finger, won, idle, grids, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
     planners, t0, played, turn, taps, idle_saved, seen_btns = {}, time.time(), 0, 0, 0, False, []  # one planner per board
-    lvl = None
+    lvl, track = None, {}  # per board: what this try did and found, saved to the level's file at its end
+
+    def finish(won_it: bool):
+        for kk, tr in track.items():
+            level.learn(lvl, kk, tr["log"], tr["seen"], won_it, time.time() - (tr["t0"] or time.time()))
+        track.clear()
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -226,6 +248,12 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             if k not in planners:
                 fix = None if played else level.record(lvl, k, board, img)  # the level's start, for Bot Studio
                 planners[k] = Planner.for_level(bool(played), fix and level.opening(fix), fix and level.board_of(fix))
+                if not played:
+                    track[k] = {"n0": len(board.pits), "ice": board.blocked - grids[k].walls - grids[k].glass,
+                                "prev": board.blocked, "seen": [], "log": [], "t0": None,
+                                "known": [(r["after"], level._pit(r)) for r in (fix or {}).get("reveals", [])]}
+            if k in track:
+                board = _reveals(track[k], board)
             planner = planners[k]
             mv = guide_move(board, script) if script else None
             if mv is None:
@@ -252,6 +280,12 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             print(f"  {time.time() - t0:6.1f}s move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
             planner.started(board, i, path)
             ok, at = mover.execute(board, i, path)
+            if k in track:  # the drags this try made, for the level's file
+                tr, p0 = track[k], board.pits[i]
+                tr["t0"] = tr["t0"] or time.time()
+                to = path[-1] if ok else (min(at.cells)[0] - min(p0.cells)[0], min(at.cells)[1] - min(p0.cells)[1]) if at else None
+                if to and to != (0, 0):
+                    tr["log"].append({"cells": sorted(map(list, p0.cells)), "to": list(to)})
             played += 1
             closes = 0
             if not ok:
@@ -268,6 +302,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                 if "continue" in text and played:  # (a new booster's intro has a Continue too)
                     won += 1
                     print(f"level won ({won})")
+                    finish(True)
                 taps = taps + 1 if not played else 0
                 if taps > 4:  # buttons keep leading to popups, never to a board: out of lives most likely
                     Image.fromarray(img.astype(np.uint8)).save(TRACE / f"loop_{time.strftime('%H%M%S')}.png")
@@ -298,8 +333,10 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                 # it) so the failure gets looked at before another try costs a life
                 Image.fromarray(img.astype(np.uint8)).save(TRACE / f"failed_{time.strftime('%H%M%S')}.png")
                 print(f"Level failed after {played} drags (screen saved in traces/); not retrying.")
+                finish(False)
                 return 2
             if x and btns:  # a popup offering a paid way out (out of time): decline it
+                finish(False)
                 closes += 1
                 if closes > 4:  # the X keeps bringing a popup back: stop before it costs more lives
                     Image.fromarray(img.astype(np.uint8)).save(TRACE / f"popup_{time.strftime('%H%M%S')}.png")

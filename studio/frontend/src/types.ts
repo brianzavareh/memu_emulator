@@ -97,6 +97,9 @@ export type LevelMove = { cells: number[][]; to: number[] }
 export type LevelBoard = {
   rows: number; cols: number; frame?: number[]; cells: string[]; top: [string, number][][]
   boxes: LevelBox[]; blocks: LevelBlock[]; moves: LevelMove[]; edited: boolean
+  reveals?: (LevelBlock & { after: number })[]  // blocks under ice: out after that many finished blocks
+  solution?: { moves: LevelMove[]; seconds: number }  // the bot's fastest win
+  attempts?: { moves: LevelMove[]; seconds: number; won: boolean }[]
 }
 export type LevelFile = { level: number; boards: (LevelBoard | null)[] }
 export type SimResult = {

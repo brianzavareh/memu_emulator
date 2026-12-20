@@ -7,7 +7,9 @@ A board: rows, cols, frame [x0, y0, width, height] on screen, cells (rows of tex
 'X' wall, '*' ice, '#' box), top (per column, the box above the board: [[colour, sand px], ...],
 lowest first), boxes (boxes inside the board: cells, layers [[colour, height in cells]] from
 the bottom up, lip), blocks ([{color, cells, axis}]), moves ([{cells, to}]: a block's cells,
-then the offset it goes to)."""
+then the offset it goes to; Brian's, from Studio), reveals (blocks found under ice: [{after,
+color, cells, axis}], after = finished blocks it takes to break that ice), solution ({moves,
+seconds}: the bot's drags on its fastest win, replayed next time), attempts (the last tries)."""
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -34,7 +36,11 @@ def to_json(board: Board) -> dict:
             "boxes": [{"cells": sorted(map(list, pl.cells)), "layers": [[c, round(t, 3)] for c, t in pl.layers],
                        "lip": round(pl.lip, 3)} for pl in board.pools],
             "blocks": [{"color": p.color, "cells": sorted(map(list, p.cells)), "axis": p.axis} for p in board.pits],
-            "moves": [], "edited": False}
+            "moves": [], "reveals": [], "edited": False}
+
+
+def _pit(b: dict) -> Pit:
+    return Pit(b["color"], frozenset(map(tuple, b["cells"])), b.get("axis", ""))
 
 
 def grid_of(d: dict, grid: Optional[Grid] = None) -> Grid:
@@ -61,9 +67,8 @@ def board_of(d: dict) -> Board:
             lay = d["top"][c] if c < len(d.get("top", [])) else []
             sand.append(lay[0][0] if lay else None)
             amounts.append({col: n for col, n in lay})
-    pits = [Pit(b["color"], frozenset(map(tuple, b["cells"])), b.get("axis", "")) for b in d["blocks"]]
-    return Board(g, pits, sand, {}, g.walls | ice, [frozenset([s]) if s else frozenset() for s in sand],
-                 frozenset(), amounts, pools=pools)
+    return Board(g, [_pit(b) for b in d["blocks"]], sand, {}, g.walls | ice, [frozenset([s]) if s else frozenset() for s in sand],
+                 frozenset(), amounts, pools=pools, reveals=[(r["after"], _pit(r)) for r in d.get("reveals", [])])
 
 
 def simulate(d: dict, moves: list) -> dict:
@@ -73,7 +78,7 @@ def simulate(d: dict, moves: list) -> dict:
     b = board_of(d)
     rates = pour_rates(b)
     th = tuple(tuple(t for _, t in pl.layers) for pl in b.pools)
-    steps, error = [], None
+    steps, error, fills, hidden = [], None, 0, sorted(b.reveals, key=lambda x: x[0])
     for n, mv in enumerate(moves, 1):
         cells, to = frozenset(map(tuple, mv["cells"])), tuple(mv["to"])
         i = next((i for i, p in enumerate(b.pits) if p.cells == cells), None)
@@ -89,14 +94,19 @@ def simulate(d: dict, moves: list) -> dict:
         th = th2 or th
         b = replace(b, pits=[q for q in b.pits if q != p] + ([] if th2 or top else [new]),
                     pools=[replace(pl, layers=[(c, t) for (c, _), t in zip(pl.layers, th[q])]) for q, pl in enumerate(b.pools)])
+        fills += bool(th2 or top)
+        while hidden and hidden[0][0] <= fills:  # its ice breaks: the block under it comes out
+            q = hidden.pop(0)[1]
+            b = replace(b, pits=b.pits + [q], blocked=b.blocked - q.cells)
         steps.append({"path": [list(o) for o in path], "filled": bool(th2 or top), "color": p.color})
     return {"blocks": [{"color": p.color, "cells": sorted(map(list, p.cells)), "axis": p.axis} for p in b.pits],
             "layers": [[[c, round(t, 3)] for c, t in pl.layers] for pl in b.pools], "steps": steps, "error": error}
 
 
 def plan(d: dict, seconds: float = 10.0) -> dict:
-    """The bot's whole-level plan for the board in the file."""
-    moves, done = deep_solve(board_of(d), seconds, partial=True)
+    """The bot's whole-level plan for the board in the file (searched like the bot does)."""
+    b = board_of(d)
+    moves, done = deep_solve(b, seconds, partial=bool(b.pools))
     return {"moves": [{"cells": sorted(map(list, p.cells)), "to": list(path[-1])} for p, path in moves], "done": done}
 
 
@@ -117,26 +127,47 @@ def record(level: Optional[int], k: int, board: Board, screen=None) -> Optional[
     d = load(level) or {"level": level, "boards": []}
     while len(d["boards"]) <= k:
         d["boards"].append(None)
-    if d["boards"][k] and d["boards"][k].get("edited"):
-        return d["boards"][k]
-    d["boards"][k] = to_json(board)
+    old = d["boards"][k] or {}
+    if old.get("edited"):
+        return old
+    d["boards"][k] = {**to_json(board), **{f: old[f] for f in ("reveals", "solution", "attempts") if f in old}}
     LEVELS.mkdir(exist_ok=True)
     path(level).write_text(json.dumps(d, indent=1))
     if screen is not None:
         from PIL import Image
         Image.fromarray(screen.astype("uint8")).save(LEVELS / f"{level}.png")
-    return None
+    return d["boards"][k] if old.get("solution") or old.get("reveals") else None
 
 
 def opening(d: dict) -> list:
-    """An edited board's recorded moves as (block before the move, path) for Planner."""
-    out, b = [], board_of(d)
-    sim = simulate(d, d.get("moves", []))
-    for mv, st in zip(d.get("moves", []), sim["steps"]):
-        cells = frozenset(map(tuple, mv["cells"]))
-        p = next(p for p in b.pits if p.cells == cells)
-        out.append((p, [tuple(o) for o in st["path"]]))
+    """The moves that open the level, as (block before the move, [its offset]) for Planner (which
+    finds the free way to the offset on the screen): Brian's from Studio, else the bot's fastest
+    win. Followed by cells only, not by the sand model: a block that filled later than the model
+    says still matches."""
+    moves = d.get("moves") or (d.get("solution") or {}).get("moves") or []
+    at = {frozenset(map(tuple, b["cells"])): _pit(b) for b in d["blocks"] + d.get("reveals", [])}
+    out = []
+    for mv in moves:
+        p = at.pop(frozenset(map(tuple, mv["cells"])), None)
+        if p is None:
+            break  # the moves lost track of the blocks: plan the rest
         to = tuple(mv["to"])
         new = replace(p, cells=frozenset((r + to[0], c + to[1]) for r, c in p.cells))
-        b = replace(b, pits=[q for q in b.pits if q != p] + ([] if st["filled"] else [new]))
+        out.append((p, [to]))
+        at[new.cells] = new
     return out
+
+
+def learn(level: Optional[int], k: int, moves: list, reveals: list, won: bool, seconds: float) -> None:
+    """After a try of the level: keep the blocks that came out from under ice, the drags as the
+    solution if it won faster than the saved one, and the try among the last few."""
+    d = load(level)
+    if not d or k >= len(d["boards"]) or not d["boards"][k]:
+        return
+    b = d["boards"][k]
+    seen = {frozenset(map(tuple, r["cells"])) for r in b.get("reveals", [])}
+    b["reveals"] = b.get("reveals", []) + [r for r in reveals if frozenset(map(tuple, r["cells"])) not in seen]
+    if won and moves and seconds < (b.get("solution") or {}).get("seconds", 1e9):
+        b["solution"] = {"moves": moves, "seconds": round(seconds, 1)}
+    b["attempts"] = (b.get("attempts", []) + [{"moves": moves, "seconds": round(seconds, 1), "won": won}])[-3:]
+    path(level).write_text(json.dumps(d, indent=1))

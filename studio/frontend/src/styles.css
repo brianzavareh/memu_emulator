@@ -269,3 +269,4 @@ polyline { fill: none; stroke-width: 2.5; }
 .lv-from { position: absolute; outline: 3px solid #fff; outline-offset: -3px; pointer-events: none; z-index: 2; }
 .lv-target { position: absolute; border: 3px dashed #fff; pointer-events: none; z-index: 2; }
 .lv-screen { max-height: 620px; max-width: 45%; border-radius: 8px; border: 1px solid var(--line); }
+.lv-block.lv-hidden { opacity: .45; border-style: dashed; color: #000; font-size: 12px; }

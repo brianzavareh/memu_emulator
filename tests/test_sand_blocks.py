@@ -284,3 +284,57 @@ def test_level_json_round_trip_and_replay():
     assert ok["blocks"] == [{"color": "blue", "cells": [[0, 2]], "axis": ""}]
     bad = level.simulate(d, [{"cells": [[2, 0]], "to": [-1, 1]}])
     assert bad["error"] == "move 1: no free way there"
+
+
+def test_deep_solve_plans_a_pit_from_under_the_ice():
+    """A pit known from an earlier play to sit under ice that breaks after one finished pit
+    (level 22's numbered ice): the plan finishes a pit first, then takes the revealed one home."""
+    from game_solutions.sand_blocks.solver import deep_solve
+    g = Grid(0, 0, 100, 100, 3, 3)
+    hidden = Pit("blue", frozenset({(2, 2)}))
+    b = Board(g, [Pit("red", frozenset({(2, 1)}))], ["red", None, "blue"], blocked=frozenset({(2, 2)}),
+              reveals=[(1, hidden)])
+    plan, done = deep_solve(b, 5.0)
+    assert done and [p for p, _ in plan][1:] == [hidden] and plan[0][0].color == "red"
+
+
+def test_level_learns_the_winning_queue_and_ice_blocks(tmp_path, monkeypatch):
+    """A won try's drags become the level's solution (the next try opens with them), a block seen
+    coming out from under ice is kept with when it came, and the replay brings it out then."""
+    from game_solutions.sand_blocks import level
+    from game_solutions.sand_blocks.automation import _reveals
+    monkeypatch.setattr(level, "LEVELS", tmp_path)
+    g = Grid(0, 0, 100, 100, 3, 3)
+    ice = frozenset({(2, 2)})
+    b = Board(g, [Pit("red", frozenset({(2, 1)}))], ["red", None, "blue"], blocked=ice)
+    assert level.record(5, 0, b) is None
+    tr = {"n0": 1, "ice": ice, "prev": ice, "seen": [], "known": []}
+    _reveals(tr, replace(b, pits=[Pit("blue", frozenset({(2, 2)}))], blocked=frozenset()))  # red done, ice broke
+    assert tr["seen"] == [{"after": 1, "color": "blue", "cells": [[2, 2]], "axis": ""}]
+    moves = [{"cells": [[2, 1]], "to": [-2, -1]}, {"cells": [[2, 2]], "to": [-2, 0]}]
+    level.learn(5, 0, moves, tr["seen"], True, 12.0)
+    d = level.record(5, 0, b)  # the next try: the start is read again, what was learned stays
+    assert d["solution"]["moves"] == moves and d["reveals"][0]["after"] == 1
+    assert [p.color for p, _ in level.opening(d)] == ["red", "blue"]
+    sim = level.simulate(d, moves)
+    assert sim["error"] is None and sim["blocks"] == [] and [s["filled"] for s in sim["steps"]] == [True, True]
+
+
+def test_saved_queue_waits_for_the_block_under_the_ice():
+    """Replaying a saved queue: the next block is still under ice (it breaks as the first one
+    fills): hold instead of re-planning, then take it the moment it shows."""
+    from game_solutions.sand_blocks import level
+    from game_solutions.sand_blocks.player import Planner
+    g = Grid(0, 0, 100, 100, 3, 3)
+    red, blue = Pit("red", frozenset({(2, 1)})), Pit("blue", frozenset({(2, 2)}))
+    b = Board(g, [red], ["red", None, "blue"], blocked=frozenset({(2, 2)}), reveals=[(1, blue)])
+    d = {"blocks": [{"color": "red", "cells": [[2, 1]]}], "reveals": [{"after": 1, "color": "blue", "cells": [[2, 2]]}],
+         "solution": {"moves": [{"cells": [[2, 1]], "to": [-2, -1]}, {"cells": [[2, 2]], "to": [-2, 0]}], "seconds": 9}}
+    p = Planner.for_level(False, level.opening(d))
+    i, path = p.next(b)
+    assert b.pits[i] == red and path[-1] == (-2, -1) and len(path) > 1  # a real way, not just the end
+    p.started(b, i, path)
+    assert p.next(replace(b, pits=[], started=frozenset())) is None  # red filled, blue still iced: hold
+    after = Board(g, [blue], ["red", None, "blue"])
+    i, path = p.next(after)
+    assert after.pits[i] == blue and path[-1] == (-2, 0)

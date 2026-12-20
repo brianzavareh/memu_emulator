@@ -77,6 +77,7 @@ class Board:
     avoid: frozenset = frozenset()     # pit cell sets that drags failed to reach twice: plan around them
     recent: frozenset = frozenset()    # cell sets where the last few drags left pits: moving them again costs
     pools: list = field(default_factory=list)  # glasses lower in the board (Pool)
+    reveals: list = field(default_factory=list)  # pits still under ice, known from an earlier play: (pits to finish first, Pit)
 
     def matrix(self) -> List[str]:
         """The board as rows of text: '#' glass, 'X' wall or ice, '.' empty, else the pit's colour initial

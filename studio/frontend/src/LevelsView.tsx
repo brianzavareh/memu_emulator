@@ -95,7 +95,19 @@ export default function LevelsView() {
     const blocks = ch === '.' ? board.blocks : board.blocks.map(b => ({ ...b, cells: b.cells.filter(([a, d]) => a !== r || d !== c) })).filter(b => b.cells.length)
     change({ ...board, cells, blocks, boxes: boxesOf(cells, board.boxes) })
   }
+  const reveals = board.reveals ?? []
+  const paintIce = (r: number, c: number) => {  // a block under the ice, out after `after` finished blocks
+    const rv = reveals.map(b => ({ ...b, cells: b.cells.filter(([a, d]) => a !== r || d !== c) }))
+    const i = reveals.findIndex(b => has(b.cells, r, c))
+    if (i < 0) {
+      const near = rv.findIndex(b => b.cells.some(([a, d]) => Math.abs(a - r) + Math.abs(d - c) === 1))
+      if (near >= 0) rv[near].cells.push([r, c])
+      else rv.push({ color: paint, cells: [[r, c]], axis: '', after: 1 })
+    }
+    change({ ...board, reveals: rv.filter(b => b.cells.length) })
+  }
   const paintBlock = (r: number, c: number) => {
+    if (board.cells[r][c] === '*') return paintIce(r, c)
     if (board.cells[r][c] !== '.') return
     const blocks = board.blocks.map(b => ({ ...b, cells: [...b.cells] }))
     if (sel !== null && blocks[sel] && has(blocks[sel].cells, r, c)) {
@@ -243,6 +255,22 @@ export default function LevelsView() {
               <button className="link" onClick={() => setLayers(i, [...b.layers, ['blue', 0.2]])}>+ layer on top</button>
             </div>
           ))}
+          {reveals.map((b, i) => (
+            <div key={`rv${i}`} className="lv-panel">
+              <b>Under the ice: block {i + 1}</b>
+              <div className="row">
+                <select value={b.color} onChange={e => change({ ...board, reveals: reveals.map((x, j) => (j === i ? { ...x, color: e.target.value } : x)) })}>
+                  {colorList.map(c => <option key={c}>{c}</option>)}
+                </select>
+                <label className="inline">out after
+                  <input type="number" min={0} value={b.after} style={{ width: 52 }}
+                    onChange={e => change({ ...board, reveals: reveals.map((x, j) => (j === i ? { ...x, after: Number(e.target.value) } : x)) })} />
+                  finished</label>
+                <button className="icon" title="Remove" onClick={() => change({ ...board, reveals: reveals.filter((_, j) => j !== i) })}>✕</button>
+              </div>
+            </div>
+          ))}
+          <div className="muted small">Paint block on ice cells to mark the block hidden under it.</div>
           <button className="primary" disabled={!dirty} onClick={() => save()}>Save level {n}</button>
         </>}
 
@@ -259,6 +287,9 @@ export default function LevelsView() {
             <button className="primary" onClick={() => save({ ...board, moves })}>Save my moves</button>
           </div>
           <div className="muted small">Saved moves open this level the next time the bot plays it.</div>
+          {board.solution && <button onClick={() => setMoves(board.solution!.moves)}>Show the bot's winning queue ({board.solution.moves.length} drags, {board.solution.seconds} s)</button>}
+          {board.attempts?.length ? <button onClick={() => setMoves(board.attempts!.at(-1)!.moves)}>
+            Show the last try ({board.attempts.at(-1)!.moves.length} drags, {board.attempts.at(-1)!.won ? 'won' : 'lost'})</button> : null}
         </>}
 
         {mode === 'plan' && <>
@@ -305,6 +336,13 @@ export default function LevelsView() {
                   {b.axis === 'h' ? '↔' : b.axis === 'v' ? '↕' : ''}
                 </div>
               )))}
+              {reveals.filter(rv => !blocksNow.some(b => b.cells.length === rv.cells.length && rv.cells.every(([r, c]) => has(b.cells, r, c))))
+                .map((rv, i) => rv.cells.map(([r, c], j) => (
+                  <div key={`rv${i}:${k(r, c)}`} className="lv-block lv-hidden"
+                    style={{ left: c * CELL, top: r * CELL, width: CELL, height: CELL, background: COLORS[rv.color] ?? '#888', ...sideBorder(rv.cells, r, c) }}>
+                    {j ? '' : rv.after}
+                  </div>
+                )))}
               {next && next.cells.map(([r, c]) => <div key={`f${k(r, c)}`} className="lv-from" style={{ left: c * CELL, top: r * CELL, width: CELL, height: CELL }} />)}
               {target.map(([r, c]) => <div key={`t${k(r, c)}`} className="lv-target" style={{ left: c * CELL, top: r * CELL, width: CELL, height: CELL }} />)}
             </div>

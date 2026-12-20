@@ -86,7 +86,7 @@ def _moved(board: Board, i: int, o) -> Board:
     p = pits[i]
     pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells), p.axis)
     return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started,
-                 board.amounts, board.avoid, board.recent, board.pools)
+                 board.amounts, board.avoid, board.recent, board.pools, board.reveals)
 
 
 def _total(board: Board) -> int:
@@ -228,10 +228,11 @@ def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
 
 def pour_rates(board: Board) -> list:
     """Per glass in the board: sand (cell heights of its layers) that one cell of a pit takes,
-    per colour: all of a colour's sand shared over all pits of that colour (shortcut: pits
-    still under ice aren't counted, so the sand looks used up early)."""
+    per colour: all of a colour's sand shared over all pits of that colour, those still under
+    ice included when an earlier try saw them (shortcut: unseen ones aren't, so the sand
+    looks used up early)."""
     cells_of = {}
-    for p in board.pits:
+    for p in board.pits + [p for _, p in board.reveals]:
         cells_of[p.color] = cells_of.get(p.color, 0) + len(p.cells)
     return [{c: sum(t for c2, t in pl.layers if c2 == c) / n for c, n in cells_of.items()} for pl in board.pools]
 
@@ -267,8 +268,10 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
     shortcut: a pit vanishes the moment it is placed (on screen it fills for a while: the
     caller waits for the cell), and sand amounts are taken as enough for every pit."""
     g = board.grid
+    reveals = sorted(board.reveals, key=lambda x: x[0])  # (pits to finish first, pit under the ice)
+    hidden = [frozenset().union(*(p.cells for _, p in reveals[n:])) for n in range(len(reveals) + 1)]
     base = frozenset((r, c) for r in range(g.rows) for c in range(g.cols)
-                     if (r, c) not in g.glass and (r, c) not in board.blocked)
+                     if (r, c) not in g.glass and ((r, c) not in board.blocked or (r, c) in hidden[0]))
     slots = {}
     for x in base:
         k = g.spout(*x)
@@ -286,12 +289,15 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
     take = lambda cells, color, th: pour(pools, per_cell, cells, color, th)
     th0 = tuple(tuple(round(t, 3) for _, t in pl.layers) for pl in pools)
     kinds, start = [], []  # kind: (colour, shape from its top-left, axis); state: sorted (kind id, anchor)
-    for p in board.pits:
+
+    def kind_of(p):
         r0, c0 = min(r for r, _ in p.cells), min(c for _, c in p.cells)
         kind = (p.color, frozenset((r - r0, c - c0) for r, c in p.cells), p.axis)
         if kind not in kinds:
             kinds.append(kind)
-        start.append((kinds.index(kind), (r0, c0)))
+        return kinds.index(kind), (r0, c0)
+    start = [kind_of(p) for p in board.pits]
+    later = [kind_of(p) for _, p in reveals]
     steps = [{"h": ((0, 1), (0, -1)), "v": ((1, 0), (-1, 0))}.get(k[2], ((1, 0), (-1, 0), (0, 1), (0, -1)))
              for k in kinds]
     cells_at = lambda kid, a: frozenset((a[0] + dr, a[1] + dc) for dr, dc in kinds[kid][1])
@@ -322,7 +328,7 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
             out[a] = frozenset(cs - cells_at(kid, a))
         return out
     routes = [route(k) for k in range(len(kinds))]
-    whole = all(a in routes[k] for k, a in start)
+    whole = all(a in routes[k] for k, a in start + later)
     if not whole and not partial:
         return [], False  # some pit has no box of its colour yet: not a whole-level search
 
@@ -339,8 +345,8 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
                     extra += 1
         return len(blk) + extra
 
-    def moves(st):
-        occ = set().union(*(cells_at(k, a) for k, a in st)) if st else set()
+    def moves(st, nrev):
+        occ = set().union(hidden[nrev], *(cells_at(k, a) for k, a in st))
         for j, (k, a) in enumerate(st):
             if (k, a) in filling0:
                 continue  # filling: stays put
@@ -358,16 +364,16 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
                     yield j, y, par
 
     filling0 = {(k, a) for k, a in start if vanish(k, a) or take(cells_at(k, a), kinds[k][0], th0)}
-    st0 = (tuple(sorted(start)), th0)
+    st0 = (tuple(sorted(start)), th0, 0)  # pits, glass layers, pits come out from under the ice so far
     t_end, cnt = time.time() + max_seconds, 0
-    h0 = h(st0[0])
+    h0 = h(st0[0]) + len(reveals)
     heap, prev, gbest, best = [(w * h0, 0, 0, st0, h0)], {st0: None}, {st0: 0}, (h0, 0, st0)
     popped = stale = 0
     while heap and time.time() < t_end:
         _, gm, _, s, hs = heapq.heappop(heap)
         if gm > gbest[s]:
             continue
-        st, th = s
+        st, th, nrev = s
         popped += 1
         if hs < best[0]:
             stale = popped
@@ -375,13 +381,16 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
             best = (hs, gm, s)
         if hs == 0 or (partial and popped - stale > 3000):
             break  # partial: pits left that can't be placed now would keep it searching to the deadline
-        for j, y, par in moves(st):
+        for j, y, par in moves(st, nrev):
             k, a = st[j]
             th2 = None if vanish(k, y) or not pools else take(cells_at(k, y), kinds[k][0], th)
             if vanish(k, y) or th2:
-                ns = (st[:j] + st[j + 1:], th2 or th)
+                pits, nr = st[:j] + st[j + 1:], nrev
+                while nr < len(reveals) and reveals[nr][0] <= len(start) + nr - len(pits) + len(filling0):
+                    pits, nr = pits + (later[nr],), nr + 1  # its ice is gone: that many pits are finished
+                ns = (tuple(sorted(pits)), th2 or th, nr)
             else:
-                ns = (tuple(sorted(st[:j] + ((k, y),) + st[j + 1:])), th)
+                ns = (tuple(sorted(st[:j] + ((k, y),) + st[j + 1:])), th, nrev)
             if gbest.get(ns, 1 << 30) <= gm + 1:
                 continue
             gbest[ns] = gm + 1
@@ -390,7 +399,7 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
                 path.append(x)
                 x = par[x]
             prev[ns] = (s, k, a, path[::-1])
-            hn = h(ns[0])
+            hn = h(ns[0]) + len(reveals) - ns[2]
             cnt += 1
             heapq.heappush(heap, (gm + 1 + w * hn, gm + 1, -cnt, ns, hn))  # ties: newest (deepest) first
     plan, st = [], best[2]
@@ -406,6 +415,8 @@ def _interleave(board: Board, plan, slots, gap: int = 2):
     """Reorder a plan so a drag never needs the cells of a pit placed in the last gap drags (on
     screen it fills there for a few seconds): another drag goes first if the rest of the plan
     still works after it. Moves straight on instead of waiting for sand."""
+    if board.reveals:
+        return plan  # shortcut: no reordering when pits come out from under ice mid-plan; add them here if it matters
     g = board.grid
     base = frozenset((r, c) for r in range(g.rows) for c in range(g.cols)
                      if (r, c) not in g.glass and (r, c) not in board.blocked)

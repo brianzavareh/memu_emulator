@@ -78,22 +78,25 @@ class Planner:
     def for_level(cls, played: bool, recorded: Optional[list] = None, saved: Optional[Board] = None) -> "Planner":
         """Before the first drag (the level clock is still stopped) try the whole-level search; if it
         empties the board, follow it (and plan again with it), else the quick solver.
-        recorded: moves Brian recorded for this level in Bot Studio: they open it. saved: the
+        recorded: moves Brian recorded for this level in Bot Studio, else the bot's fastest win
+        of it: they open it. saved: the
         level's board as edited there: its boxes' sand stands for the read one."""
         pl = cls(solve)  # quick: on a big layered board (level 22) longer searches only stalled the clock
 
         def opening(b):
             if saved is not None and saved.pools:
                 b = replace(b, pools=saved.pools)
-            if recorded:
+            pools = bool(b.pools)
+            if recorded:  # Brian's moves, or the queue that won this level before: no thinking
                 pl.deep = True  # hold a drag while the pit in its way fills, like a whole-level plan
-                print(f"  recorded plan: {len(recorded)} drags")
+                if _one_colour(b):
+                    pl.solver = lambda b: deep_solve(b, 1.5 if pools else 4.0, partial=pools)[0] or solve(b)
+                print(f"  saved queue: {len(recorded)} drags")
                 return recorded
             if not _one_colour(b):
                 return solve(b, 300000, 3.0)
             # a glass lower in the board (level 22) shows new colours as it drains: plan all that
             # can be placed now in one go, and again as the sand moves
-            pools = bool(b.pools)
             plan, done = deep_solve(b, 20.0, partial=pools)
             print(f"  whole-level plan: {len(plan)} drags, {'empties the board' if done else 'not complete'}")
             if done or (pools and plan):
@@ -154,8 +157,9 @@ class Planner:
                         or any(g.spout(*rc) is not None and board.sand[g.spout(*rc)] == p.color for rc in p.cells)]
                 clear = replace(board, pits=[p for p in board.pits if p not in busy],
                                 blocked=self.walls | (board.blocked & g.glass))
-                if pit in clear.pits and reachable(clear, clear.pits.index(pit)).get(path[-1]) is not None \
-                        and time.time() - (self.held or time.time()) < 8:
+                under_ice = any(pit == p for _, p in board.reveals)  # known from an earlier try: comes out soon
+                if (under_ice or pit in clear.pits and reachable(clear, clear.pits.index(pit)).get(path[-1]) is not None) \
+                        and time.time() - (self.held or time.time()) < (20 if under_ice else 8):
                     self.held = self.held or time.time()
                     return None
         self.held = None
@@ -169,9 +173,10 @@ class Planner:
                 print("  board:\n    " + "\n    ".join(board.matrix()) + f"\n  plan: {len(plan)} drags")
         self._ahead = None
         self.queue = deque((board.pits[i] if isinstance(i, int) else i, path) for i, path in plan)
-        if not self.queue:
-            return None
-        return board.pits.index(self.queue[0][0]), self.queue[0][1]
+        if not self.queue or self.queue[0][0] not in board.pits:
+            return None  # (a saved queue whose first block isn't here yet: the next call holds or re-plans)
+        i, path = board.pits.index(self.queue[0][0]), self.queue[0][1]
+        return i, reachable(board, i).get(path[-1], path)  # saved queues keep only where each block goes
 
     def started(self, board: Board, i: int, path) -> None:
         """A drag began: pop it, and if the queue runs dry after it, plan the board it should
