@@ -217,7 +217,9 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
         mv = None
         for k, board in boards:
             # the clock starts with the first drag: the level's first plan may take its time
-            planner = planners.setdefault(k, Planner(opening=None if played else lambda b: solve(b, 300000, 3.0)))
+            # no plan in half a second (a crowded board, level 20): search longer rather than stand still
+            planner = planners.setdefault(k, Planner(lambda b: solve(b) or solve(b, 300000, 3.0),
+                                                     opening=None if played else lambda b: solve(b, 300000, 3.0)))
             mv = guide_move(board, script) if script else None
             if mv is None:
                 mv = planner.next(board)  # the queued drag if it still fits the board, else a new plan
