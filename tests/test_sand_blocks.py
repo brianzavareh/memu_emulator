@@ -170,3 +170,10 @@ def test_label_split_tall_pit_over_wide_pit():
     comp = {(0, 1), (1, 1), (2, 0), (2, 1), (3, 0), (3, 1)}
     parts = sorted(map(sorted, _split_by_labels(comp, {(0, 1), (2, 0)})))
     assert parts == [[(0, 1), (1, 1)], [(2, 0), (2, 1), (3, 0), (3, 1)]]
+
+
+def test_blended_grain_goes_to_a_pit_colour():
+    """A red grain next to a yellow one reads orange; with only red and yellow pits it is red."""
+    px = np.array([[235, 110, 40], [235, 61, 62]])
+    assert list(names_of(px)) == ["orange", "red"]
+    assert list(names_of(px, {"red", "yellow"})) == ["red", "red"]

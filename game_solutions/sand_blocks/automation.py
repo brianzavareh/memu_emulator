@@ -21,7 +21,7 @@ from game_solutions.common.touch import Finger, pause
 from .detect import find_grids, read_board
 from . import guide
 from .player import Mover, Planner, Speed
-from .solver import reachable
+from .solver import reachable, solve
 
 TRACE = Path(__file__).parent / "traces"
 DELAY = {"min": 0.05, "max": 0.15}   # pause after a drag (s): the level clock is tight
@@ -216,7 +216,8 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
         boards = boards[turn % len(boards):] + boards[:turn % len(boards)] if boards else []
         mv = None
         for k, board in boards:
-            planner = planners.setdefault(k, Planner())
+            # the clock starts with the first drag: the level's first plan may take its time
+            planner = planners.setdefault(k, Planner(opening=None if played else lambda b: solve(b, 300000, 3.0)))
             mv = guide_move(board, script) if script else None
             if mv is None:
                 mv = planner.next(board)  # the queued drag if it still fits the board, else a new plan

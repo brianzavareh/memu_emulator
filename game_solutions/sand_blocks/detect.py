@@ -87,9 +87,11 @@ class Board:
         return ["".join((s or " ")[0] for s in self.sand)] + ["".join(r) for r in rows]
 
 
-def names_of(px: np.ndarray) -> np.ndarray:
+def names_of(px: np.ndarray, allowed=None) -> np.ndarray:
     """Colour name of each RGB pixel (..., 3), '' where it isn't a bright, saturated colour
-    (dark pit insides, the glass, the light frame)."""
+    (dark pit insides, the glass, the light frame).
+    allowed: only these names (the board's pit colours): a pixel blended from two grains (red and
+    yellow read orange) goes to the nearer allowed hue, within 35 degrees."""
     f = px.astype(float) / 255
     mx, mn = f.max(-1), f.min(-1)
     s = np.where(mx > 0, (mx - mn) / np.maximum(mx, 1e-6), 0)
@@ -98,14 +100,18 @@ def names_of(px: np.ndarray) -> np.ndarray:
     h = np.where(mx == r, (g - b) / d % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) * 60
     ok = (mx >= 0.65) & (s >= 0.5) & ~((h > 225) & (h < 260) & (s < 0.62))  # lavender frame
     diff = np.abs(h[..., None] - _H)
-    idx = np.minimum(diff, 360 - diff).argmin(-1)
+    diff = np.minimum(diff, 360 - diff)
+    if allowed is not None:
+        diff = diff + np.array([0 if n in allowed else 999 for n in _NAMES])
+        ok &= diff.min(-1) < 35
+    idx = diff.argmin(-1)
     out = np.array(_NAMES)[idx]
     # the purple backdrop is a duller purple than purple sand (s ~1) or a purple pit border (v 1)
     ok &= ~((out == "purple") & (s < 0.9) & (mx < 0.95))
     # white/grey sand and pits (from level 9): light and colourless; the frame's light lip is lavender (s > 0.27)
     white = (mx >= 0.6) & (s < 0.18)
     # dark teal sand and pits (from level 18): too dark for the rule above; dark pit insides are darker
-    teal = (mx >= 0.38) & (mx < 0.65) & (s >= 0.7) & (h > 150) & (h < 185)
+    teal = (mx >= 0.38) & (mx < 0.65) & (s >= 0.7) & (h > 150) & (h < 185) & (allowed is None or "teal" in allowed)
     return np.where(white, "white", np.where(ok, out, np.where(teal, "teal", "")))
 
 
@@ -414,10 +420,11 @@ def _split_by_labels(comp: set, seeds: set) -> List[frozenset]:
     return [frozenset(rc for rc, k in owner.items() if k == i) for i in range(len(seeds))]
 
 
-def read_sand(a: np.ndarray, grid: Grid, white: bool = True):
+def read_sand(a: np.ndarray, grid: Grid, white: bool = True, colors=None):
     """Scan up from each glass bottom (per spout: a stepped glass reaches into the grid) for the
     first sand grains above each column; also every colour with a few grains in the column's lowest
-    band (stray dots left after a colour drained: a nearly full pit needs exactly those)."""
+    band (stray dots left after a colour drained: a nearly full pit needs exactly those).
+    colors: the board's pit colours; the stray dots and amounts are named among those only."""
     counts: Dict[str, int] = {}
     sand, grains, amounts = [], [], []
     for k, (r, c) in enumerate(grid.spouts()):
@@ -443,7 +450,7 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True):
                 break
         sand.append(found)
         # the band just above the lowest grains (whole cell width: dots sit anywhere)
-        wide = names_of(a[y_lo:y_hi, int(grid.x0 + c * grid.cw) + 4:int(grid.x0 + (c + 1) * grid.cw) - 4])
+        wide = names_of(a[y_lo:y_hi, int(grid.x0 + c * grid.cw) + 4:int(grid.x0 + (c + 1) * grid.cw) - 4], colors)
         if not white:
             wide[wide == "white"] = ""
         rows = np.where((wide != "").sum(1) > 0)[0]
@@ -589,5 +596,5 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         blocked = blocked | {rc for p in ice for rc in p.cells}
         pits = [p for p in pits if p not in ice]
     pits = [replace(p, axis=_arrow(_whites(a)[0], grid, p)) for p in pits]
-    sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits))
+    sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits), {p.color for p in pits})
     return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts)

@@ -35,8 +35,11 @@ def _sig(b: Board):
 
 
 class Planner:
-    def __init__(self, solver: Callable[[Board], list] = solve):
+    def __init__(self, solver: Callable[[Board], list] = solve, opening: Optional[Callable[[Board], list]] = None):
+        """opening: the first plan of a level, made before the first drag starts the level clock:
+        it can afford a longer search."""
         self.solver = solver
+        self.opening = opening
         self.queue = deque()           # (pit as it stands before its drag, path of offsets)
         self._ahead = None             # (signature of a predicted board, its plan)
         self._thread = None
@@ -54,7 +57,8 @@ class Planner:
         if self._ahead and self._ahead[0] == _sig(board):
             plan = self._ahead[1]      # solved during the last drag, for exactly this board
         else:
-            plan = self.solver(board)
+            plan = (self.opening or self.solver)(board)
+            self.opening = None
             if plan:
                 print("  board:\n    " + "\n    ".join(board.matrix()) + f"\n  plan: {len(plan)} drags")
         self._ahead = None
