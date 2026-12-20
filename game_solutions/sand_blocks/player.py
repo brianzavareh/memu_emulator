@@ -7,6 +7,7 @@ pit is there, or tells where it stopped so the planner can take over from that s
 """
 import json
 import threading
+from dataclasses import replace
 import time
 from pathlib import Path
 from collections import deque
@@ -31,7 +32,7 @@ def _shape(p: Pit):
 def _sig(b: Board):
     """What a plan depends on: pit spots and blocked cells. Not the sand: it shifts every frame,
     so a plan made during the last drag would never match, and solving twice costs seconds."""
-    return frozenset(b.pits), b.blocked
+    return frozenset(b.pits), b.blocked, b.avoid
 
 
 class Planner:
@@ -40,15 +41,36 @@ class Planner:
         it can afford a longer search."""
         self.solver = solver
         self.opening = opening
+        self.fails = {}                # target cells -> failed drags there; 2: plan around it
+        self.landed = 0                # drags that landed since the last failure (bans expire)
         self.queue = deque()           # (pit as it stands before its drag, path of offsets)
         self._ahead = None             # (signature of a predicted board, its plan)
         self._thread = None
 
     def next(self, board: Board) -> Optional[Move]:
-        """The next drag for this board: the queued one if it still fits, else a fresh plan."""
+        """The next drag for this board: the queued one if it still fits, else a fresh plan.
+        A target a drag already failed to reach once gets another route; twice, another plan."""
+        mv = self._next(replace(board, avoid=frozenset(t for t, n in self.fails.items() if n >= 2)))
+        if mv is not None and self.fails.get(shifted(board.pits[mv[0]], mv[1][-1]).cells) == 1:
+            alt = reachable(board, mv[0], shuffle=True).get(mv[1][-1])
+            mv = (mv[0], alt or mv[1])
+        return mv
+
+    def failed(self, target: Pit) -> None:
+        """A drag didn't reach target."""
+        self.fails[target.cells] = self.fails.get(target.cells, 0) + 1
+        self.landed = 0
+        self.reset()
+
+    def succeeded(self) -> None:
+        self.landed += 1
+        if self.landed >= 6:  # the board has moved on: what failed may work now
+            self.fails.clear()
+
+    def _next(self, board: Board) -> Optional[Move]:
         if self.queue:
             pit, path = self.queue[0]
-            if pit in board.pits:
+            if pit in board.pits and shifted(pit, path[-1]).cells not in board.avoid:
                 i = board.pits.index(pit)
                 free_path = reachable(board, i).get(path[-1])
                 if free_path is not None:

@@ -1,5 +1,6 @@
 """Pick the next pit move: slide a pit (whole-cell steps, around the other pits) so that as many of
 its top cells as possible sit under sand of its own colour."""
+import random
 import time
 from collections import deque
 from typing import List, Optional, Tuple
@@ -31,8 +32,9 @@ def _held(board: Board, k: int, color: str) -> bool:
     return low not in (None, color) and (not board.amounts or board.amounts[k].get(low, 0) >= 100)
 
 
-def reachable(board: Board, i: int):
-    """BFS over whole-cell shifts of pit i; returns {offset: path of offsets}."""
+def reachable(board: Board, i: int, shuffle: bool = False):
+    """BFS over whole-cell shifts of pit i; returns {offset: path of offsets}.
+    shuffle: another of the shortest routes (try a different one after a drag failed)."""
     g, pit = board.grid, board.pits[i]
     free = board.__dict__.get("_free")
     if free is None:  # cells no pit, wall or glass is on: shared by every pit of this board
@@ -41,7 +43,9 @@ def reachable(board: Board, i: int):
                                           if (r, c) not in taken and (r, c) not in g.glass
                                           and (r, c) not in board.blocked}
     own = pit.cells
-    steps = {"h": ((0, 1), (0, -1)), "v": ((1, 0), (-1, 0))}.get(pit.axis, ((1, 0), (-1, 0), (0, 1), (0, -1)))
+    steps = list({"h": ((0, 1), (0, -1)), "v": ((1, 0), (-1, 0))}.get(pit.axis, ((1, 0), (-1, 0), (0, 1), (0, -1))))
+    if shuffle:
+        random.shuffle(steps)
     parent = {(0, 0): None}
     q = deque([(0, 0)])
     while q:
@@ -80,7 +84,7 @@ def _moved(board: Board, i: int, o) -> Board:
     p = pits[i]
     pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells), p.axis)
     return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started,
-                 board.amounts)
+                 board.amounts, board.avoid)
 
 
 def _total(board: Board) -> int:
@@ -131,12 +135,17 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
     t_end = time.time() + max_seconds  # the level clock runs: a good plan now beats a perfect one late
 
     def pick():
-        """Of equally short plans, the one that leaves the other pits the most room: parking a
-        pit in a lane mouth costs extra drags later."""
+        """Of equally short plans, one that leaves the other pits (nearly) the most room: parking a
+        pit in a lane mouth costs extra drags later. Ties go at random: a plan that keeps failing
+        on screen isn't picked every time."""
         def room(c):
             nb, nf = c[1], c[2]
             return sum(len(reachable(nb, j)) for j in range(len(nb.pits)) if j not in nf)
-        return max(cands[:40], key=room)[0] if cands else []
+        if not cands:
+            return []
+        rooms = [(room(c), c) for c in cands[:40]]
+        top = max(r for r, _ in rooms)
+        return random.choice([c for r, c in rooms if r >= 0.9 * top])[0]
 
     # nothing found even with swaps allowed (a deeper swap): search up to 2x longer rather than idle
     late = lambda: time.time() > (t_end if cands or churn_cost else t_end + max_seconds)
@@ -152,6 +161,8 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
                     if o == (0, 0):
                         continue
                     nb = _moved(b, i, o)
+                    if nb.pits[i].cells in board.avoid:
+                        continue
                     k = key(nb)
                     if k in seen:
                         continue
@@ -194,7 +205,10 @@ def _last_grains(board: Board) -> List[Move]:
     for i, p in enumerate(board.pits):
         now = under(p.cells, p.color)
         for o, path in reachable(board, i).items():
-            gain = under({(r + o[0], c + o[1]) for r, c in p.cells}, p.color) - now
+            cells = frozenset((r + o[0], c + o[1]) for r, c in p.cells)
+            if cells in board.avoid:
+                continue
+            gain = under(cells, p.color) - now
             if gain > best:
                 best, move = gain, [(i, path)]
     return move

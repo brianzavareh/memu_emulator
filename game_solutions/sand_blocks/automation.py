@@ -20,7 +20,7 @@ from game_solutions.common.touch import Finger, pause
 
 from .detect import find_grids, read_board
 from . import guide
-from .player import Mover, Planner, Speed
+from .player import Mover, Planner, Speed, shifted
 from .solver import reachable, solve
 
 TRACE = Path(__file__).parent / "traces"
@@ -236,7 +236,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             i, path = mv
             same = same + 1 if (board.pits[i], path[-1]) == last_move else 0
             last_move = (board.pits[i], path[-1])
-            if same >= 4:  # the drag doesn't take: misread board or a new kind of object
+            if same >= 6:  # the drag doesn't take even by other routes and plans: misread board or a new object
                 Image.fromarray(img.astype(np.uint8)).save(TRACE / f"repeat_{time.strftime('%H%M%S')}.png")
                 print("Stuck: the same move keeps failing (screen saved in traces/).")
                 return 1
@@ -246,8 +246,10 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             played += 1
             closes = 0
             if not ok:
-                print(f"  stopped at {sorted(at.cells) if at else '?'}: planning again from there")
-                planner.reset()
+                print(f"  stopped at {sorted(at.cells) if at else '?'}: another route, then another plan")
+                planner.failed(shifted(board.pits[i], path[-1]))
+            else:
+                planner.succeeded()
             idle = time.time()
             continue
         for text, xy in btns:

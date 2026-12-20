@@ -191,3 +191,19 @@ def test_pit_under_another_colours_heap_is_not_placed():
     for i, path in solve(b):
         b = _moved(b, i, path[-1])
     assert {p.color: sorted(p.cells) for p in b.pits} == {"red": [(0, 2)], "green": [(0, 0)]}
+
+
+def test_failed_target_gets_another_route_then_another_plan():
+    """A target a drag failed to reach twice is planned around (equally good plans go at random)."""
+    from game_solutions.sand_blocks.player import Planner, shifted
+    b = board([("red", [(3, 0)])], ["red", "red", None])
+    p = Planner()
+    i, path = p.next(b)
+    target = shifted(b.pits[i], path[-1])
+    p.failed(target)
+    p.next(b)  # once: still allowed (by another route)
+    p.failed(target)
+    for _ in range(10):
+        i, path = p.next(b)
+        assert shifted(b.pits[i], path[-1]).cells != target.cells
+        p.reset()
