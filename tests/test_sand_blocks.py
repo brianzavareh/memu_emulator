@@ -143,3 +143,11 @@ def test_endgame_goes_where_the_last_grains_are():
               started=frozenset({b.pits[0].cells}), amounts=[{"red": 10}, {"red": 60}, {}])
     assert _score({(0, 0)}, "red", b, True) == 0  # a stray grain or two: not where the rest is
     assert _score({(0, 1)}, "red", b, True) == 1  # most of the last red is here
+
+
+def test_last_grains_pull_a_pit_under_them():
+    from game_solutions.sand_blocks.solver import solve
+    b = board([("red", [(0, 0)])], [None, None, None])  # no sand line left: a few red grains in column 2
+    b = Board(b.grid, b.pits, b.sand, amounts=[{}, {}, {"red": 2}])
+    i, path = solve(b)[0]
+    assert path[-1] == (0, 2)

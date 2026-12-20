@@ -165,7 +165,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
     goes on to retry: that is the fixed bot's next try."""
     finger, won, idle, grids, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
-    planners, t0, played, turn, taps = {}, time.time(), 0, 0, 0  # one planner per board
+    planners, t0, played, turn, taps, idle_saved = {}, time.time(), 0, 0, 0, False  # one planner per board
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -208,8 +208,13 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             if mv is not None:
                 break
         if boards and mv is None:
-            time.sleep(0.3)
+            if time.time() - idle > 4 and not idle_saved:  # no move while pits wait: keep the evidence
+                Image.fromarray(img.astype(np.uint8)).save(TRACE / f"idle_{time.strftime('%H%M%S')}.png")
+                print(f"  idle: no move; sand amounts {[b.amounts for _, b in boards]}")
+                idle_saved = True
+            time.sleep(0.1)
             continue
+        idle_saved = False
         if mv is not None:
             turn = k + 1
             i, path = mv

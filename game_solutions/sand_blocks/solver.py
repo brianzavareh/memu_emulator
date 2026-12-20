@@ -18,7 +18,7 @@ def _score(cells, color, board, started: bool = False) -> int:
     # column still holds a fair amount of the colour, else the stalled pit blocks a better one
     # (in the endgame only a few grains are left anywhere: then where most of them lie counts)
     left = sum(m.get(color, 0) for m in board.amounts) if board.amounts else 0
-    some = lambda c: not board.amounts or board.amounts[c].get(color, 0) >= max(15, min(100, 0.25 * left))
+    some = lambda c: not board.amounts or board.amounts[c].get(color, 0) >= max(3, min(100, 0.25 * left))
     return sum(1 for r, c in cells if r == g.top(c) and
                (board.sand[c] == color or (grains is not None and color in grains[c] and some(c))))
 
@@ -166,7 +166,26 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
         frontier = nxt
     if not cands and churn_cost:  # the endgame: any swap that helps beats idling
         return solve(board, max_states, max_seconds, 0)
-    return pick()
+    return pick() or _last_grains(board)
+
+
+def _last_grains(board: Board) -> List[Move]:
+    """Nothing scores (the last few grains lie where no pit is): one drag that puts a pit under
+    more of its colour than it has now, the most such sand first."""
+    if not board.amounts:
+        return []
+    g = board.grid
+
+    def under(cells, color):
+        return sum(board.amounts[c].get(color, 0) for r, c in cells if r == g.top(c))
+    best, move = 0, []
+    for i, p in enumerate(board.pits):
+        now = under(p.cells, p.color)
+        for o, path in reachable(board, i).items():
+            gain = under({(r + o[0], c + o[1]) for r, c in p.cells}, p.color) - now
+            if gain > best:
+                best, move = gain, [(i, path)]
+    return move
 
 
 def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
