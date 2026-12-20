@@ -25,6 +25,7 @@ class Grid:
     rows: int
     cols: int
     glass: frozenset = frozenset()  # cells the glass reaches down into (stepped glasses): no pit goes there
+    walls: frozenset = frozenset()  # wall cells seen at the level's start: walls stay (a pit's shadow can hide a wall's end)
 
     def center(self, r: float, c: float) -> Tuple[float, float]:
         return self.x0 + (c + 0.5) * self.cw, self.y0 + (r + 0.5) * self.ch
@@ -206,7 +207,8 @@ def _empty_cell_pitch(a: np.ndarray, box) -> Optional[float]:
 def find_grids(a: np.ndarray) -> List[Grid]:
     """Every board on screen, top first (from level 11 some levels have two), glass cells read."""
     grids = [g for g in (find_grid(a, box) for box in _board_boxes(a)) if g is not None]
-    return [replace(g, glass=find_glass(a, g) - find_blocked(a, g)) for g in grids]  # bright ice isn't glass
+    return [replace(g, glass=find_glass(a, g) - find_blocked(a, g), walls=find_blocked(a, g, ice=False))
+            for g in grids]  # bright ice isn't glass
 
 
 def find_grid(a: np.ndarray, box=None) -> Optional[Grid]:
@@ -267,7 +269,7 @@ def cell_color(a: np.ndarray, grid: Grid, rc) -> Optional[str]:
     return _majority(names_of(a[y - hy:y + int(hy * 0.6), x - hx:x + hx]).ravel(), 40)
 
 
-def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
+def find_blocked(a: np.ndarray, grid: Grid, ice: bool = True) -> frozenset:
     """Lane walls (from level 10: cells mostly covered by the frame's light lip colour) and ice
     blocks (a big white number on light blue, counting down one per finished pit; gone at 0)."""
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
@@ -286,6 +288,8 @@ def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
             w = int(grid.cw * 0.45)
             if lip[int(y - w):int(y + w), int(x - w):int(x + w)].mean() > 0.5:
                 out.add((rr, cc))
+                continue
+            if not ice:
                 continue
             y -= 0.2 * grid.ch  # drawn raised like pits
             w = int(grid.cw * 0.25)
@@ -594,7 +598,7 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         grid = replace(grid, glass=find_glass(a, grid) - find_blocked(a, grid))  # bright ice isn't glass
     if empty_cells(a, grid) < 1:  # packed boards (level 12) may show just one or two
         return None  # a popup (or a dimmed board under one): no clean empty cells
-    blocked = find_blocked(a, grid)
+    blocked = find_blocked(a, grid) | grid.walls
     pits = read_pits(a, grid, blocked)
     white = label_white(a)
     # pits always show a fill label: cracked ice (its number changing) reads light blue, and a glass
