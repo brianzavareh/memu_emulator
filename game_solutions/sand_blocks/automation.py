@@ -180,7 +180,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
     goes on to retry: that is the fixed bot's next try."""
     finger, won, idle, grids, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
-    planners, t0, played, turn, taps, idle_saved = {}, time.time(), 0, 0, 0, False  # one planner per board
+    planners, t0, played, turn, taps, idle_saved, seen_btns = {}, time.time(), 0, 0, 0, False, []  # one planner per board
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
     while not levels or won < levels:
@@ -277,6 +277,9 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                 idle = time.time()
                 time.sleep(random.uniform(0.8, 1.1))
                 continue
+            if btns and [t for t, _ in btns] != seen_btns:  # buttons the bot won't tap: say so once
+                seen_btns = [t for t, _ in btns]
+                print(f"  {time.time() - t0:6.1f}s buttons not tapped: {seen_btns}")
             x = red_close(img)
             if x and btns and played and not retry:
                 # out of time on a level this run played: stop on the popup (the board stays behind
