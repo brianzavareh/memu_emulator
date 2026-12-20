@@ -125,10 +125,12 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
             return sum(len(reachable(nb, j)) for j in range(len(nb.pits)) if j not in nf)
         return max(cands[:40], key=room)[0] if cands else []
 
-    while frontier and len(seen) < max_states and time.time() < t_end:
+    # nothing found yet (a deeper swap): search up to 3x longer rather than idle
+    late = lambda: time.time() > (t_end if cands else t_end + 2 * max_seconds)
+    while frontier and len(seen) < max_states and not late():
         nxt = []
         for b, fixed, moves in frontier:
-            if time.time() > t_end:
+            if late():
                 break
             for i in range(len(b.pits)):
                 if i in fixed:
@@ -149,7 +151,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
                     # placed pits weighed by the sand of their colour above them: swapping a
                     # stalled pit for one under a big heap pays for moving it
                     placed = sum(1 for v in sc if v > 0) - placed0
-                    rk = (placed + supply(nb, sc) - supply0 - churn, placed, sum(sc) - sum(start), -len(nm))
+                    rk = (placed + supply(nb, sc) - supply0 - 3 * churn, placed, sum(sc) - sum(start), -len(nm))  # 3: no back-and-forth swaps as heaps shift
                     if rk[:3] > best_k[:3]:
                         best_k, cands = rk, [(nm, nb, nf)]
                     elif rk == best_k:
