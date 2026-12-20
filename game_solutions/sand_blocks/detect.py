@@ -300,7 +300,7 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
     def bright(x0, y0, x1, y1):
         return (names_of(a[int(y0):int(y1), int(x0):int(x1)]) != "").mean()
 
-    white = a.min(-1) > 200
+    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
     label = lambda rc: has_label(white, grid, rc)
 
     def joined(p, q):
@@ -402,7 +402,7 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True):
 
 def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
     """Pits whose fill label reads past 0% ("0%" is two characters wide, "37%" three)."""
-    white = a.min(-1) > 200
+    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
     out = set()
     for p in pits:
         r, c = min(p.cells)
@@ -429,22 +429,25 @@ def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
     """Cells under the top line that are full of sand at the level's start (pits start empty):
     the glass stepping down into the grid.
     A filling pit in the top row is full of sand too, but shows its fill label."""
-    white = a.min(-1) > 200
+    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
     out = set()
     for c in range(grid.cols):
         for r in range(grid.rows):
             x, y = grid.center(r, c)
             w = 0.3 * min(grid.cw, grid.ch)
-            if (names_of(a[int(y - w):int(y + w), int(x - w):int(x + w)]) != "").mean() < 0.6:
+            if (names_of(a[int(y - w):int(y + w), int(x - w):int(x + w)]) != "").mean() < 0.6 \
+                    or has_label(white, grid, (r, c)):  # a pit (full of colour too) starts here
                 break
             out.add((r, c))
     # drop the full cells joined to a fill label: they are a filling pit, not glass
-    stack = [rc for rc in out if has_label(white, grid, rc)]
+    # (sideways only: glass can sit right above a pit, level 14)
+    stack = [(r, c + d) for r in range(grid.rows) for c in range(grid.cols) if has_label(white, grid, (r, c))
+             for d in (-1, 1)]
     while stack:
         rr, cc = stack.pop()
-        if (rr, cc) in out:
+        if (rr, cc) in out and not has_label(white, grid, (rr, cc)):
             out.discard((rr, cc))
-            stack += [(rr + 1, cc), (rr - 1, cc), (rr, cc + 1), (rr, cc - 1)]
+            stack += [(rr, cc + 1), (rr, cc - 1)]
     return frozenset(out)
 
 
@@ -459,7 +462,7 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         return None  # a popup (or a dimmed board under one): no clean empty cells
     blocked = find_blocked(a, grid)
     pits = read_pits(a, grid, blocked)
-    white = a.min(-1) > 200
+    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
     ice = [p for p in pits if p.color == "cyan" and not has_label(white, grid, min(p.cells))]
     if ice:  # cracked ice (its number changing) reads light blue: pits always show a fill label
         blocked = blocked | {rc for p in ice for rc in p.cells}
