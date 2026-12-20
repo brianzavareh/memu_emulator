@@ -76,7 +76,7 @@ class Board:
     amounts: List[Dict[str, int]] = field(default_factory=list)  # per column: sand pixels of each colour above it
     avoid: frozenset = frozenset()     # pit cell sets that drags failed to reach twice: plan around them
     recent: frozenset = frozenset()    # cell sets where the last few drags left pits: moving them again costs
-    pools: list = field(default_factory=list)  # glasses lower in the board: {cell touching it: colours it gives there}
+    pools: list = field(default_factory=list)  # glasses lower in the board (Pool)
 
     def matrix(self) -> List[str]:
         """The board as rows of text: '#' glass, 'X' wall or ice, '.' empty, else the pit's colour initial
@@ -476,11 +476,30 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True, colors=None):
     return sand, counts, grains, amounts
 
 
-def read_pools(a: np.ndarray, grid: Grid, colors, sand=None) -> list:
-    """Each glass lower in the board (not hanging from the top, level 22): a pit touching it fills
-    with the grains next to where it touches: under it, the lowest grains of that column (sand,
-    by spout); beside it, the grains along that side at that row (sand slides down as it drains,
-    so these change). [{cell touching the glass: colours it gives there}], colours among colors."""
+@dataclass
+class Pool:
+    """A glass lower in the board (level 22). Its sand as layers from the bottom up (colour,
+    thickness in screen px rows); sand above falls down as any of it drains. The cells touching
+    it, each with the heights (px rows above the sand's floor) it pours from: under it the bottom
+    grains, beside it the grains at that row."""
+    touch: dict
+    layers: list
+
+    def gives(self, cell, th=None) -> set:
+        """Colours a pit on the cell takes now (th: the layers' thicknesses, default as read)."""
+        lo, hi = self.touch.get(cell, (1, 0))
+        out, y = set(), 0.0
+        for (c, _), t in zip(self.layers, th or [t for _, t in self.layers]):
+            if t > 0 and y < hi and y + t > lo:
+                out.add(c)
+            y += max(t, 0)
+        return out
+
+
+def read_pools(a: np.ndarray, grid: Grid, colors) -> List[Pool]:
+    """Each glass lower in the board (not hanging from the top) as a Pool, colours among colors.
+    A colour with a few grains spread through another (level 22's red stars in yellow) is a
+    layer at its middle height, splitting the other."""
     mid = {rc for rc in grid.glass if rc[0] > 0 and not all((r, rc[1]) in grid.glass for r in range(rc[0]))}
     out = []
     while mid:
@@ -492,24 +511,52 @@ def read_pools(a: np.ndarray, grid: Grid, colors, sand=None) -> list:
                 if nb in mid:
                     mid.discard(nb)
                     stack.append(nb)
-        pool = {}
+        r0, r1 = min(r for r, _ in comp), max(r for r, _ in comp)
+        c0, c1 = min(c for _, c in comp), max(c for _, c in comp)
+        ya = int(grid.y0 + (r0 - 0.25) * grid.ch)
+        names = names_of(a[ya:int(grid.y0 + (r1 + 1) * grid.ch - 20),
+                           int(grid.x0 + c0 * grid.cw) + 4:int(grid.x0 + (c1 + 1) * grid.cw) - 4], colors)
+        cols = sorted(set(np.unique(names)) - {""})
+        cnt = np.stack([(names == c).sum(1) for c in cols], 1) if cols else np.zeros((len(names), 0))
+        width = max(1, np.percentile(cnt.sum(1), 95)) if cols else 1
+        rows = [y for y in range(len(names) - 1, -1, -1) if cnt[y].sum() >= 0.3 * width]  # bottom up
+        layers, floor = [], ya + (rows[0] if rows else len(names))
+        seg = []
+        for y in rows + [None]:  # runs of rows with the same main colour
+            if y is not None and (not seg or cnt[y].argmax() == cnt[seg[0]].argmax()):
+                seg.append(y)
+                continue
+            if seg:
+                m = cnt[seg[0]].argmax()
+                tot = cnt[seg].sum(0)
+                cuts = sorted((float(np.average(range(len(seg)), weights=cnt[seg, j])), j)
+                              for j in range(len(cols)) if j != m and tot[j] >= 0.05 * tot.sum())
+                lo = 0
+                for h, j in cuts:  # the main colour below this one's middle, then this one
+                    layers += [(cols[m], cnt[seg[lo:int(h)], m].sum() / width), (cols[j], tot[j] / width)]
+                    lo = int(h)
+                layers.append((cols[m], cnt[seg[lo:], m].sum() / width))
+            seg = [y] if y is not None else []
+        merged = []
+        for c, t in layers:
+            if t < 3:
+                continue  # a wavy border between two layers
+            if merged and merged[-1][0] == c:
+                merged[-1] = (c, merged[-1][1] + t)
+            else:
+                merged.append((str(c), float(t)))
+        height = lambda y: max(0.0, floor - y)
+        touch = {}
         for r, c in comp:
-            for dc in (1, -1):  # beside it: a strip inside the glass along that side, at that row
+            y_top, y_bot = grid.y0 + r * grid.ch, grid.y0 + (r + 1) * grid.ch
+            for dc in (1, -1):
                 rc = (r, c + dc)
-                if rc in comp or rc in grid.glass or rc in grid.walls or not 0 <= rc[1] < grid.cols:
-                    continue
-                xe = grid.x0 + (c + (dc > 0)) * grid.cw  # the glass's side edge
-                xs = sorted((int(xe - dc * 0.08 * grid.cw), int(xe - dc * 0.4 * grid.cw)))
-                nm = names_of(a[int(grid.y0 + (r - 0.3) * grid.ch):int(grid.y0 + (r + 0.7) * grid.ch), xs[0]:xs[1]], colors)
-                v, n = np.unique(nm[nm != ""], return_counts=True)
-                got = frozenset(str(k) for k, m in zip(v, n) if m >= 0.1 * nm.size)
-                if got:
-                    pool[rc] = pool.get(rc, frozenset()) | got
-            rc = (r + 1, c)  # under it: the column's lowest grains
-            k = grid.spout(*rc) if rc not in comp else None
-            if k is not None and sand is not None and sand[k] and rc not in grid.walls:
-                pool[rc] = pool.get(rc, frozenset()) | {sand[k]}
-        out.append(pool)
+                if rc not in grid.glass and rc not in grid.walls and 0 <= rc[1] < grid.cols:
+                    touch[rc] = (height(y_bot), height(y_top))
+            rc = (r + 1, c)
+            if rc not in grid.glass and rc not in grid.walls and rc[0] < grid.rows:
+                touch[rc] = (height(y_bot - 30), height(y_bot - 30) + 2)
+        out.append(Pool(touch, merged))
     return out
 
 
@@ -651,4 +698,4 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
     pits = [replace(p, axis=_arrow(_whites(a)[0], grid, p)) for p in pits]
     sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits), {p.color for p in pits})
     return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts,
-                 pools=read_pools(a, grid, {p.color for p in pits}, sand))
+                 pools=read_pools(a, grid, {p.color for p in pits}))

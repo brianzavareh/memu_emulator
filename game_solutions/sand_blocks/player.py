@@ -41,7 +41,7 @@ def _filling(board: Board, walls: frozenset = frozenset()) -> bool:
     g = board.grid
     return bool(board.blocked - walls - g.glass) or any(
         (g.spout(r, c) is not None and board.sand[g.spout(r, c)] == p.color) or
-        any(p.color in pool.get((r, c), ()) for pool in board.pools)
+        any(p.color in pl.gives((r, c)) for pl in board.pools)
         for p in board.pits for r, c in p.cells)
 
 
@@ -90,7 +90,7 @@ class Planner:
             print(f"  whole-level plan: {len(plan)} drags, {'empties the board' if done else 'not complete'}")
             if done or (pools and plan):
                 pl.deep = True
-                pl.solver = lambda b: deep_solve(b, 4.0, partial=pools)[0] or solve(b)
+                pl.solver = lambda b: deep_solve(b, 1.5 if pools else 4.0, partial=pools)[0] or solve(b)
                 return plan
             return solve(b, 300000, 3.0)
         if not played:
@@ -129,10 +129,27 @@ class Planner:
                 if free_path is not None:
                     self.held = None
                     return i, free_path  # same target, by a path that is free now
-            # a whole-level plan: a pit still filling shuts the way (it vanishes soon): wait for it
-            if self.deep and _filling(board, self.walls) and time.time() - (self.held or time.time()) < 12:
-                self.held = self.held or time.time()
-                return None
+            if self.deep:
+                # a whole-level plan: a pit still filling shuts the way (it vanishes soon): wait for
+                # it, doing meanwhile any later queued drag that fits now (other pits fill side by side)
+                for k, (p2, path2) in enumerate(list(self.queue)[1:6], 1):
+                    if p2 in board.pits and shifted(p2, path2[-1]).cells not in board.avoid:
+                        i2 = board.pits.index(p2)
+                        free2 = reachable(board, i2).get(path2[-1])
+                        if free2 is not None:
+                            del self.queue[k]
+                            self.queue.appendleft((p2, path2))  # started() pops it
+                            return i2, free2
+                g = board.grid
+                busy = [p for p in board.pits if p.cells in board.started
+                        or any(p.color in pl.gives(rc) for pl in board.pools for rc in p.cells)
+                        or any(g.spout(*rc) is not None and board.sand[g.spout(*rc)] == p.color for rc in p.cells)]
+                clear = replace(board, pits=[p for p in board.pits if p not in busy],
+                                blocked=self.walls | (board.blocked & g.glass))
+                if pit in clear.pits and reachable(clear, clear.pits.index(pit)).get(path[-1]) is not None \
+                        and time.time() - (self.held or time.time()) < 8:
+                    self.held = self.held or time.time()
+                    return None
         self.held = None
         self.wait()
         if self._ahead and self._ahead[0] == _sig(board):

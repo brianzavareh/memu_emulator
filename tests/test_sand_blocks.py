@@ -249,3 +249,19 @@ def test_solve_leaves_a_just_moved_pit_alone():
     plain = {b.pits[i].color for i, _ in solve(b)}
     kept = {b.pits[i].color for i, _ in solve(replace(b, recent=frozenset({frozenset({(0, 1)})})))}
     assert "red" in kept and "yellow" not in kept, (plain, kept)
+
+
+def test_deep_solve_follows_a_layered_glass():
+    """Level 22 in small: a glass in the middle of the board, blue sand under red, poured only
+    from below. The red pit can't fill until the blue has gone into the blue pit."""
+    from game_solutions.sand_blocks.detect import Pool
+    from game_solutions.sand_blocks.player import shifted
+    from game_solutions.sand_blocks.solver import deep_solve
+    g = Grid(0, 0, 100, 100, 3, 3, glass=frozenset({(1, 1)}))
+    pool = Pool({(2, 1): (0, 2)}, [("blue", 10.0), ("red", 10.0)])
+    assert pool.gives((2, 1)) == {"blue"} and pool.gives((2, 1), (0, 10.0)) == {"red"}
+    b = Board(g, [Pit("red", frozenset({(0, 0)})), Pit("blue", frozenset({(0, 2)}))],
+              [None] * len(g.spouts()), pools=[pool])
+    plan, done = deep_solve(b, 5.0, partial=True)
+    assert done and [p.color for p, _ in plan] == ["blue", "red"]
+    assert all((2, 1) in shifted(p, path[-1]).cells for p, path in plan)

@@ -1,6 +1,7 @@
 """Pick the next pit move: slide a pit (whole-cell steps, around the other pits) so that as many of
 its top cells as possible sit under sand of its own colour."""
 import heapq
+from dataclasses import replace
 import random
 import time
 from collections import deque
@@ -242,11 +243,37 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
         k = g.spout(*x)
         if k is not None and k < g.cols and board.sand[k]:
             slots.setdefault(board.sand[k], set()).add(x)
-    for pool in board.pools:  # a glass lower in the board: beside it too
-        for x, colors in pool.items():
-            for color in colors:
-                if x in base:
-                    slots.setdefault(color, set()).add(x)
+    pools = board.pools  # glasses lower in the board: what they give changes as they drain
+    cells_of = {}
+    for p in board.pits:
+        cells_of[p.color] = cells_of.get(p.color, 0) + len(p.cells)
+    per_cell = [{c: sum(t for c2, t in pl.layers if c2 == c) / n for c, n in cells_of.items()} for pl in pools]
+    reach = {}  # where a pit may get its colour from a glass at some point (for routes)
+    for pl in pools:
+        for x in pl.touch:
+            if x in base:
+                for c, _ in pl.layers:
+                    reach.setdefault(c, set()).add(x)
+
+    def take(cells, color, th):
+        """Layer thicknesses after a pit on cells fills from a glass, or None if none gives it its colour now."""
+        for q, pl in enumerate(pools):
+            for x in cells & pl.touch.keys():
+                if color in pl.gives(x, th[q]):
+                    t, need = list(th[q]), len(cells) * per_cell[q][color]
+                    lo, hi = pl.touch[x]
+                    y, first = 0.0, None
+                    for i, ((c, _), v) in enumerate(zip(pl.layers, t)):
+                        if first is None and c == color and v > 0 and y < hi and y + v > lo:
+                            first = i
+                        y += max(v, 0)
+                    for i in range(first, len(t)):  # then that colour's layers above (they fall into place)
+                        if pl.layers[i][0] == color and need > 0:
+                            d = min(need, t[i])
+                            t[i], need = round(t[i] - d, 1), need - d
+                    return th[:q] + (tuple(t),) + th[q + 1:]
+        return None
+    th0 = tuple(tuple(round(t, 1) for _, t in pl.layers) for pl in pools)
     kinds, start = [], []  # kind: (colour, shape from its top-left, axis); state: sorted (kind id, anchor)
     for p in board.pits:
         r0, c0 = min(r for r, _ in p.cells), min(c for _, c in p.cells)
@@ -258,13 +285,14 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
              for k in kinds]
     cells_at = lambda kid, a: frozenset((a[0] + dr, a[1] + dc) for dr, dc in kinds[kid][1])
     vanish = lambda kid, a: bool(cells_at(kid, a) & slots.get(kinds[kid][0], set()))
+    fills = lambda kid, a: vanish(kid, a) or bool(cells_at(kid, a) & reach.get(kinds[kid][0], set()))
 
     def route(kid):
         """anchor -> cells to cross to reach a box of its colour on the empty board (one shortest way)."""
         fits = lambda a: cells_at(kid, a) <= base
         nxt, q = {}, deque()
         for a in [(r, c) for r in range(-3, g.rows) for c in range(-3, g.cols) if fits((r, c))]:
-            if vanish(kid, a):
+            if fills(kid, a):
                 nxt[a] = None
                 q.append(a)
         while q:
@@ -290,7 +318,7 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
     def h(st):
         occ = {x: j for j, (k, a) in enumerate(st) for x in cells_at(k, a)}
         blk = {j: {occ[x] for x in routes[k][a] if x in occ}
-               for j, (k, a) in enumerate(st) if a in routes[k] and not vanish(k, a)}
+               for j, (k, a) in enumerate(st) if a in routes[k] and (k, a) not in filling0}
         used, extra = set(), 0
         for j, bs in blk.items():
             if j not in used:
@@ -303,7 +331,7 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
     def moves(st):
         occ = set().union(*(cells_at(k, a) for k, a in st)) if st else set()
         for j, (k, a) in enumerate(st):
-            if vanish(k, a):
+            if (k, a) in filling0:
                 continue  # filling: stays put
             free = (base - occ) | cells_at(k, a)
             par, q = {a: None}, deque([a])
@@ -318,21 +346,31 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
                 if y != a:
                     yield j, y, par
 
-    st0 = tuple(sorted(start))
+    filling0 = {(k, a) for k, a in start if vanish(k, a) or take(cells_at(k, a), kinds[k][0], th0)}
+    st0 = (tuple(sorted(start)), th0)
     t_end, cnt = time.time() + max_seconds, 0
-    h0 = h(st0)
+    h0 = h(st0[0])
     heap, prev, gbest, best = [(w * h0, 0, 0, st0, h0)], {st0: None}, {st0: 0}, (h0, 0, st0)
+    popped = stale = 0
     while heap and time.time() < t_end:
-        _, gm, _, st, hs = heapq.heappop(heap)
-        if gm > gbest[st]:
+        _, gm, _, s, hs = heapq.heappop(heap)
+        if gm > gbest[s]:
             continue
+        st, th = s
+        popped += 1
+        if hs < best[0]:
+            stale = popped
         if (hs, gm) < best[:2]:
-            best = (hs, gm, st)
-        if hs == 0:
-            break
+            best = (hs, gm, s)
+        if hs == 0 or (partial and popped - stale > 3000):
+            break  # partial: pits left that can't be placed now would keep it searching to the deadline
         for j, y, par in moves(st):
             k, a = st[j]
-            ns = st[:j] + st[j + 1:] if vanish(k, y) else tuple(sorted(st[:j] + ((k, y),) + st[j + 1:]))
+            th2 = None if vanish(k, y) or not pools else take(cells_at(k, y), kinds[k][0], th)
+            if vanish(k, y) or th2:
+                ns = (st[:j] + st[j + 1:], th2 or th)
+            else:
+                ns = (tuple(sorted(st[:j] + ((k, y),) + st[j + 1:])), th)
             if gbest.get(ns, 1 << 30) <= gm + 1:
                 continue
             gbest[ns] = gm + 1
@@ -340,8 +378,8 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
             while x is not None:
                 path.append(x)
                 x = par[x]
-            prev[ns] = (st, k, a, path[::-1])
-            hn = h(ns)
+            prev[ns] = (s, k, a, path[::-1])
+            hn = h(ns[0])
             cnt += 1
             heapq.heappush(heap, (gm + 1 + w * hn, gm + 1, -cnt, ns, hn))  # ties: newest (deepest) first
     plan, st = [], best[2]
@@ -349,4 +387,53 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
         ps, k, a, path = prev[st]
         plan.append((Pit(kinds[k][0], cells_at(k, a), kinds[k][2]), [(x[0] - a[0], x[1] - a[1]) for x in path]))
         st = ps
-    return plan[::-1], whole and best[0] == 0
+    allslots = {c: slots.get(c, set()) | reach.get(c, set()) for c in set(slots) | set(reach)}
+    return _interleave(board, plan[::-1], allslots), whole and best[0] == 0
+
+
+def _interleave(board: Board, plan, slots, gap: int = 2):
+    """Reorder a plan so a drag never needs the cells of a pit placed in the last gap drags (on
+    screen it fills there for a few seconds): another drag goes first if the rest of the plan
+    still works after it. Moves straight on instead of waiting for sand."""
+    g = board.grid
+    base = frozenset((r, c) for r in range(g.rows) for c in range(g.cols)
+                     if (r, c) not in g.glass and (r, c) not in board.blocked)
+    shifted = lambda p, o: replace(p, cells=frozenset((r + o[0], c + o[1]) for r, c in p.cells))
+
+    def step(pits, drag):
+        """pits after the drag, the drag's placed pit (or None), or None if the drag can't go."""
+        pit, path = drag
+        if pit not in pits:
+            return None
+        rest = [p for p in pits if p != pit]
+        free = base - set().union(*(p.cells for p in rest)) if rest else base
+        if any(not shifted(pit, d).cells <= free for d in path):
+            return None
+        new = shifted(pit, path[-1])
+        if new.cells & slots.get(new.color, set()):
+            return rest, new
+        return rest + [new], None
+
+    def runs(pits, drags):
+        for d in drags:
+            nxt = step(pits, d)
+            if nxt is None:
+                return False
+            pits = nxt[0]
+        return True
+
+    pits, todo, out, ghosts = list(board.pits), list(plan), [], []
+    while todo:
+        hidden = set().union(*(p.cells for p, n in ghosts if len(out) - n < gap)) if ghosts else set()
+        pick = 0
+        for i, d in enumerate(todo):
+            if not any(shifted(d[0], x).cells & hidden for x in d[1]) and                     (i == 0 or runs(pits, [d] + todo[:i] + todo[i + 1:])):
+                pick = i
+                break
+        d = todo.pop(pick)
+        nxt = step(pits, d)
+        pits = nxt[0]
+        if nxt[1] is not None:
+            ghosts.append((nxt[1], len(out)))
+        out.append(d)
+    return out
