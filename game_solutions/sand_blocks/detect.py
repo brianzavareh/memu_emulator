@@ -416,13 +416,14 @@ def _split_by_labels(comp: set, seeds: set) -> List[frozenset]:
             for x in span:
                 owner[(r, x)] = k
     left = [rc for rc in sorted(comp) if rc not in owner]
+    size = lambda k: sum(1 for v in owner.values() if v == k)
     while left:
         for rc in list(left):
-            for nb in ((rc[0], rc[1] - 1), (rc[0], rc[1] + 1), (rc[0] - 1, rc[1]), (rc[0] + 1, rc[1])):
-                if nb in owner:
-                    owner[rc] = owner[nb]
-                    left.remove(rc)
-                    break
+            nbs = [owner[nb] for nb in ((rc[0], rc[1] - 1), (rc[0], rc[1] + 1), (rc[0] - 1, rc[1]), (rc[0] + 1, rc[1]))
+                   if nb in owner]
+            if nbs:  # to the smaller touching pit: an L's label can sit in its foot (level 22)
+                owner[rc] = min(nbs, key=size)
+                left.remove(rc)
     return [frozenset(rc for rc, k in owner.items() if k == i) for i in range(len(seeds))]
 
 

@@ -221,7 +221,7 @@ def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
     return moves[0] if moves else None
 
 
-def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7):
+def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial: bool = False):
     """The whole level on the board matrix (walls, glass, pits, free cells): each pit goes to a
     cell under sand of its colour, where it fills and vanishes (freeing its cells), parking others
     out of the way as needed. Weighted A* over board states; h = pits left plus a lower bound on
@@ -274,7 +274,8 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7):
             out[a] = frozenset(cs - cells_at(kid, a))
         return out
     routes = [route(k) for k in range(len(kinds))]
-    if not all(a in routes[k] for k, a in start):
+    whole = all(a in routes[k] for k, a in start)
+    if not whole and not partial:
         return [], False  # some pit has no box of its colour yet: not a whole-level search
 
     def h(st):
@@ -339,4 +340,4 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7):
         ps, k, a, path = prev[st]
         plan.append((Pit(kinds[k][0], cells_at(k, a), kinds[k][2]), [(x[0] - a[0], x[1] - a[1]) for x in path]))
         st = ps
-    return plan[::-1], best[0] == 0
+    return plan[::-1], whole and best[0] == 0

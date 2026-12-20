@@ -230,3 +230,11 @@ def test_deep_solve_empties_a_lanes_board():
         home = any(g.spout(r, c) is not None and b.sand[g.spout(r, c)] == pit.color for r, c in moved.cells)
         b = replace(b, pits=[q for q in b.pits if q != pit] + ([] if home else [moved]))
     assert not b.pits
+
+
+def test_label_split_l_with_label_in_its_foot():
+    """Level 22: an L (label at its top) stands on another L whose label sits in its foot."""
+    from game_solutions.sand_blocks.detect import _split_by_labels
+    comp = {(5, 0), (6, 0), (6, 1), (7, 1), (8, 0), (8, 1)}
+    parts = _split_by_labels(comp, {(5, 0), (8, 0)})
+    assert sorted(map(sorted, parts)) == [[(5, 0), (6, 0), (6, 1)], [(7, 1), (8, 0), (8, 1)]]
