@@ -331,8 +331,37 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
                 if nb not in seen and name.get(nb) == nm and joined(rc, nb):
                     seen.add(nb)
                     stack.append(nb)
-        pits.append(Pit(nm, frozenset(comp)))
+        pits += [Pit(nm, cells) for cells in _split_by_labels(comp, {rc for rc in comp if label(rc)})]
     return pits
+
+
+def _split_by_labels(comp: set, seeds: set) -> List[frozenset]:
+    """One colour area holding several fill labels is several pits (a filling pit's sand hides the
+    borders between them): grow a rectangle from each label (its top-left cell), rightwards then
+    down, and give any cell left over to a touching pit, a side neighbour first."""
+    if len(seeds) < 2:
+        return [frozenset(comp)]
+    owner = {}
+    for k, (r, c) in enumerate(sorted(seeds)):
+        free = lambda rc: rc in comp and rc not in owner and (rc == (r, c) or rc not in seeds)
+        span = [c]
+        while free((r, span[-1] + 1)):
+            span.append(span[-1] + 1)
+        rows = [r]
+        while all(free((rows[-1] + 1, x)) for x in span):
+            rows.append(rows[-1] + 1)
+        for y in rows:
+            for x in span:
+                owner[(y, x)] = k
+    left = [rc for rc in sorted(comp) if rc not in owner]
+    while left:
+        for rc in list(left):
+            for nb in ((rc[0], rc[1] - 1), (rc[0], rc[1] + 1), (rc[0] - 1, rc[1]), (rc[0] + 1, rc[1])):
+                if nb in owner:
+                    owner[rc] = owner[nb]
+                    left.remove(rc)
+                    break
+    return [frozenset(rc for rc, k in owner.items() if k == i) for i in range(len(seeds))]
 
 
 def read_sand(a: np.ndarray, grid: Grid, white: bool = True):

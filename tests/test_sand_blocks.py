@@ -126,3 +126,11 @@ def test_two_stacked_boards_and_wide_ice():
     a[:, :6] = (120, 26, 36)  # the background, seen at the screen edge
     a[287 + 70:287 + 140, 130:310] = (85, 200, 245)  # a 2-wide ice block, its number between cells
     assert find_blocked(a, g) == {(1, 0), (1, 1)}
+
+
+def test_labels_split_one_colour_area_into_pits():
+    from game_solutions.sand_blocks.detect import _split_by_labels
+    comp = {(0, 3), (0, 4), (0, 5), (0, 6), (1, 2), (1, 3)}  # three blue pits, staggered
+    parts = _split_by_labels(comp, {(0, 3), (0, 5), (1, 2)})
+    assert sorted(map(sorted, parts)) == [[(0, 3), (0, 4)], [(0, 5), (0, 6)], [(1, 2), (1, 3)]]
+    assert _split_by_labels({(0, 0), (1, 0), (1, 1)}, {(0, 0)}) == [frozenset({(0, 0), (1, 0), (1, 1)})]
