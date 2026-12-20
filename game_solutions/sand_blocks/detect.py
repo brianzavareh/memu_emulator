@@ -489,6 +489,7 @@ class Pool:
     layers: list
     cells: frozenset = frozenset()
     lip: float = 0.42  # the sand's floor over the bottom row's lower edge (cell heights)
+    picture: tuple = ()  # its sand as rows of colour letters, SUB per cell (picture_of), for Bot Studio
 
     def exposed(self, cell, th=None):
         """(layer index, sand above the opening's foot in it) a pit on the cell drains now, or None
@@ -524,10 +525,72 @@ def pool_touch(cells, rows: int, cols: int, closed, lip: float = 0.42) -> dict:
     return touch
 
 
+SUB = 8  # a glass's sand picture: grains per cell side
+CHAR = {"red": "r", "orange": "o", "yellow": "y", "green": "g", "cyan": "c", "blue": "b", "purple": "p",
+        "pink": "k", "white": "w", "teal": "t"}
+NAME = {v: k for k, v in CHAR.items()}
+
+
+def layers_of(cnt: np.ndarray, cols: list, unit: float):
+    """Sand layers from the bottom up as (colour, thickness in cells), from colour counts per
+    row (rows top-down: cnt[row, colour]; unit: rows per cell), and the index of the bottom
+    sand row. A colour with a few grains spread through another (level 22's red stars in
+    yellow) is a layer at its middle height, splitting the other."""
+    width = max(1, np.percentile(cnt.sum(1), 95)) if cols else 1
+    rows = [y for y in range(len(cnt) - 1, -1, -1) if cnt[y].sum() >= 0.3 * width]  # bottom up
+    layers, seg = [], []
+    for y in rows + [None]:  # runs of rows with the same main colour
+        if y is not None and (not seg or cnt[y].argmax() == cnt[seg[0]].argmax()):
+            seg.append(y)
+            continue
+        if seg:
+            m = cnt[seg[0]].argmax()
+            tot = cnt[seg].sum(0)
+            cuts = sorted((float(np.average(range(len(seg)), weights=cnt[seg, j])), j)
+                          for j in range(len(cols)) if j != m and tot[j] >= 0.05 * tot.sum())
+            lo = 0
+            for h, j in cuts:  # the main colour below this one's middle, then this one
+                layers += [(cols[m], cnt[seg[lo:int(h)], m].sum() / width), (cols[j], tot[j] / width)]
+                lo = int(h)
+            layers.append((cols[m], cnt[seg[lo:], m].sum() / width))
+        seg = [y] if y is not None else []
+    merged = []
+    for c, t in layers:
+        if t < 0.04 * unit:
+            continue  # a wavy border between two layers
+        if merged and merged[-1][0] == c:
+            merged[-1] = (c, merged[-1][1] + t)
+        else:
+            merged.append((str(c), float(t)))
+    return [(c, t / unit) for c, t in merged], (rows[0] if rows else len(cnt))
+
+
+def picture_of(names: np.ndarray, nr: int, nc: int) -> tuple:
+    """A glass's sand as rows of colour letters (CHAR, '.' none), SUB per cell side, from the
+    colour names of its pixels (nr x nc cells): each grain is its pixels' main colour."""
+    h, w = names.shape
+    out = []
+    for i in range(nr * SUB):
+        row = ""
+        for j in range(nc * SUB):
+            blk = names[i * h // (nr * SUB):(i + 1) * h // (nr * SUB), j * w // (nc * SUB):(j + 1) * w // (nc * SUB)]
+            v, n = np.unique(blk[blk != ""], return_counts=True)
+            row += CHAR.get(str(v[n.argmax()]), ".") if len(v) and n.max() >= 0.4 * blk.size else "."
+        out.append(row)
+    return tuple(out)
+
+
+def picture_layers(pic) -> Tuple[list, float]:
+    """(layers, lip) of a sand picture (see picture_of), as read_pools gives them."""
+    cols = sorted(set("".join(pic)) - {"."})
+    cnt = np.array([[row.count(c) for c in cols] for row in pic]).reshape(len(pic), len(cols))
+    layers, bottom = layers_of(cnt, [NAME[c] for c in cols], SUB)
+    return layers, (len(pic) - 1 - bottom) / SUB
+
+
 def read_pools(a: np.ndarray, grid: Grid, colors) -> List[Pool]:
-    """Each glass lower in the board (not hanging from the top) as a Pool, colours among colors.
-    A colour with a few grains spread through another (level 22's red stars in yellow) is a
-    layer at its middle height, splitting the other."""
+    """Each glass lower in the board (not hanging from the top) as a Pool, colours among colors,
+    with its sand picture."""
     mid = {rc for rc in grid.glass if rc[0] > 0 and not all((r, rc[1]) in grid.glass for r in range(rc[0]))}
     out = []
     while mid:
@@ -546,36 +609,13 @@ def read_pools(a: np.ndarray, grid: Grid, colors) -> List[Pool]:
                            int(grid.x0 + c0 * grid.cw) + 4:int(grid.x0 + (c1 + 1) * grid.cw) - 4], colors)
         cols = sorted(set(np.unique(names)) - {""})
         cnt = np.stack([(names == c).sum(1) for c in cols], 1) if cols else np.zeros((len(names), 0))
-        width = max(1, np.percentile(cnt.sum(1), 95)) if cols else 1
-        rows = [y for y in range(len(names) - 1, -1, -1) if cnt[y].sum() >= 0.3 * width]  # bottom up
-        layers, floor = [], ya + (rows[0] if rows else len(names))
-        seg = []
-        for y in rows + [None]:  # runs of rows with the same main colour
-            if y is not None and (not seg or cnt[y].argmax() == cnt[seg[0]].argmax()):
-                seg.append(y)
-                continue
-            if seg:
-                m = cnt[seg[0]].argmax()
-                tot = cnt[seg].sum(0)
-                cuts = sorted((float(np.average(range(len(seg)), weights=cnt[seg, j])), j)
-                              for j in range(len(cols)) if j != m and tot[j] >= 0.05 * tot.sum())
-                lo = 0
-                for h, j in cuts:  # the main colour below this one's middle, then this one
-                    layers += [(cols[m], cnt[seg[lo:int(h)], m].sum() / width), (cols[j], tot[j] / width)]
-                    lo = int(h)
-                layers.append((cols[m], cnt[seg[lo:], m].sum() / width))
-            seg = [y] if y is not None else []
-        merged = []
-        for c, t in layers:
-            if t < 0.04 * grid.ch:
-                continue  # a wavy border between two layers
-            if merged and merged[-1][0] == c:
-                merged[-1] = (c, merged[-1][1] + t)
-            else:
-                merged.append((str(c), float(t)))
-        lip = max(0.0, (grid.y0 + (r1 + 1) * grid.ch - floor) / grid.ch)
+        layers, bottom = layers_of(cnt, cols, grid.ch)
+        lip = max(0.0, (grid.y0 + (r1 + 1) * grid.ch - (ya + bottom)) / grid.ch)
+        pic = picture_of(names_of(a[int(grid.y0 + r0 * grid.ch):int(grid.y0 + (r1 + 1) * grid.ch),
+                                    int(grid.x0 + c0 * grid.cw):int(grid.x0 + (c1 + 1) * grid.cw)], colors),
+                         r1 - r0 + 1, c1 - c0 + 1)
         out.append(Pool(pool_touch(comp, grid.rows, grid.cols, grid.glass | grid.walls, lip),
-                        [(c, t / grid.ch) for c, t in merged], frozenset(comp), lip))
+                        layers, frozenset(comp), lip, pic))
     return out
 
 

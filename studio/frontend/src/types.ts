@@ -92,14 +92,17 @@ export type Move = { cell?: number[]; button?: string; taps?: number; drag_to?: 
 
 // ---- Levels tab (game_solutions/<game>/level.py) ----
 export type LevelBlock = { color: string; cells: number[][]; axis: string }
-export type LevelBox = { cells: number[][]; layers: [string, number][]; lip?: number }
-export type LevelMove = { cells: number[][]; to: number[] }
+export type LevelBox = {
+  cells: number[][]; layers: [string, number][]; lip?: number
+  picture?: string[]  // its sand, rows of colour letters, 8 per cell; empty layers = worked out from it
+}
+export type LevelMove = { cells: number[][]; to: number[]; t?: number }  // t: seconds into the try's video
 export type LevelBoard = {
   rows: number; cols: number; frame?: number[]; cells: string[]; top: [string, number][][]
   boxes: LevelBox[]; blocks: LevelBlock[]; moves: LevelMove[]; edited: boolean
   reveals?: (LevelBlock & { after: number })[]  // blocks under ice: out after that many finished blocks
   solution?: { moves: LevelMove[]; seconds: number }  // the bot's fastest win
-  attempts?: { moves: LevelMove[]; seconds: number; won: boolean }[]
+  attempts?: { moves: LevelMove[]; seconds: number; won: boolean; video?: string }[]
 }
 export type LevelFile = { level: number; boards: (LevelBoard | null)[] }
 export type SimResult = {

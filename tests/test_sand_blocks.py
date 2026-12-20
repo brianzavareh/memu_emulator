@@ -370,3 +370,38 @@ def test_unstick_always_finds_a_drag():
     b = Board(g, [Pit("red", frozenset({(1, 0)}))], [None, None])  # no sand of its colour anywhere
     i, path = Planner().unstick(b)
     assert i == 0 and path[-1] != (0, 0)
+
+
+def test_box_picture_keeps_the_stars_off_the_walls_and_gives_layers():
+    """Level 22's red stars sit in the middle of the yellow: the box's picture shows them so, and a
+    picture painted in Bot Studio (layers emptied) gives the box's layers when the file is read."""
+    from game_solutions.sand_blocks import level
+    from game_solutions.sand_blocks.detect import picture_layers
+    pic = ["." * 16] + ["yyyyyrryyyrryyyy"] * 4 + ["yyyyyyyyyyyyyyyy"] * 3 + ["bbbbbbbbbbbbbbbb"] * 4 + ["." * 16] * 4
+    layers, lip = picture_layers(pic)
+    assert [c for c, _ in layers] == ["blue", "yellow", "red", "yellow"] and lip == 0.5
+    assert all(row[0] != "r" and row[-1] != "r" for row in pic)
+    g = Grid(0, 0, 100, 100, 3, 2)
+    d = level.to_json(Board(g, [], [None, None]))
+    d["cells"] = ["##", "##", ".."]
+    d["boxes"] = [{"cells": [[0, 0], [0, 1], [1, 0], [1, 1]], "layers": [], "lip": 0.42, "picture": pic}]
+    b = level.board_of(d)
+    assert [c for c, _ in b.pools[0].layers] == ["blue", "yellow", "red", "yellow"] and b.pools[0].lip == 0.5
+    assert level.tidy({"boards": [d]})["boards"][0]["boxes"][0]["layers"][0][0] == "blue"
+
+
+def test_film_keeps_the_try_on_its_clock(tmp_path):
+    """The try's video runs on the try's clock: frames the bot grabbed, each held till the next."""
+    import time
+    import cv2
+    from game_solutions.sand_blocks.automation import Film
+    f = Film(tmp_path / "1.webm")
+    for v in (0, 120, 240):
+        f.latest = np.full((64, 40, 3), v)
+        time.sleep(0.3)
+    assert f.stop() == "1.webm"
+    cap = cv2.VideoCapture(str(tmp_path / "1.webm"))
+    n = 0
+    while cap.read()[0]:
+        n += 1
+    assert 5 <= n <= 9  # about 0.9 s at 8 frames a second

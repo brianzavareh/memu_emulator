@@ -9,9 +9,11 @@ import random
 from dataclasses import replace
 import re
 import sys
+import threading
 import time
 from typing import Dict, List, Optional, Tuple
 
+import cv2
 import numpy as np
 from pathlib import Path
 from PIL import Image
@@ -28,8 +30,49 @@ TRACE = Path(__file__).parent / "traces"
 DELAY = {"min": 0.05, "max": 0.15}   # pause after a drag (s): the level clock is tight
 
 
+class Film:
+    """A try on video for Bot Studio (levels/<n>.webm, half size): the frames the bot grabs
+    anyway, each held till the next (no second capture of the window), on the try's clock."""
+    FPS = 8
+
+    def __init__(self, path: Path):
+        self.path, self.t0, self.latest, self.on = path, time.time(), None, True
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def t(self) -> float:
+        """Seconds into the video."""
+        return round(time.time() - self.t0, 2)
+
+    def _run(self):
+        out, n = None, 0
+        while self.on:
+            a = self.latest
+            if a is not None:
+                f = cv2.cvtColor(cv2.resize(a.astype(np.uint8), (a.shape[1] // 2, a.shape[0] // 2)), cv2.COLOR_RGB2BGR)
+                if out is None:
+                    out = cv2.VideoWriter(str(self.path), cv2.VideoWriter_fourcc(*"VP80"), self.FPS, (f.shape[1], f.shape[0]))
+                while n <= (time.time() - self.t0) * self.FPS:  # every tick so far, so video time = try time
+                    out.write(f)
+                    n += 1
+            time.sleep(0.5 / self.FPS)
+        if out is not None:
+            out.release()
+
+    def stop(self) -> str:
+        self.on = False
+        self.thread.join(timeout=10)
+        return self.path.name
+
+
+FILM: Optional[Film] = None  # the try being filmed: grab() hands it every frame
+
+
 def grab(c, vm) -> np.ndarray:
-    return np.asarray(c.take_screenshot_image(vm).convert("RGB")).astype(int)
+    a = np.asarray(c.take_screenshot_image(vm).convert("RGB")).astype(int)
+    if FILM is not None:
+        FILM.latest = a
+    return a
 
 
 def wait_still(c, vm, top: int, timeout: float = 10.0, quiet: float = 0.9) -> np.ndarray:
@@ -195,14 +238,18 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
     retry: after running out of time, take the lost life and try again; by default stop (exit 2)
     on the out-of-time popup so the failed try gets studied first. A run started on a fail popup
     goes on to retry: that is the fixed bot's next try."""
+    global FILM
     finger, won, idle, grids, script = Finger(c, vm), 0, time.time(), None, []
     last_move, same, closes, checked = None, 0, 0, 0.0
     planners, t0, played, turn, taps, idle_saved, seen_btns = {}, time.time(), 0, 0, 0, False, []  # one planner per board
     lvl, track = None, {}  # per board: what this try did and found, saved to the level's file at its end
 
     def finish(won_it: bool):
+        global FILM
+        video = FILM.stop() if FILM is not None and track else None
+        FILM = None
         for kk, tr in track.items():
-            level.learn(lvl, kk, tr["log"], tr["seen"], won_it, time.time() - (tr["t0"] or time.time()))
+            level.learn(lvl, kk, tr["log"], tr["seen"], won_it, time.time() - (tr["t0"] or time.time()), video)
         track.clear()
     mover = Mover(lambda: grab(c, vm), lambda b, i, path, **sp: (drag_pit(finger, b, i, path, **sp), pause(DELAY)),
                   Speed())
@@ -210,6 +257,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
         if time.time() - idle > 90:
             Image.fromarray(grab(c, vm).astype(np.uint8)).save(TRACE / f"stuck_{time.strftime('%H%M%S')}.png")
             print("Stuck: nothing to do for 90 s (screen saved in traces/).")
+            finish(False)
             return 1
         if time.time() - checked > 5:  # an adb round trip: not every frame
             if not in_game(c, vm):
@@ -249,6 +297,9 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                 fix = None if played else level.record(lvl, k, board, img)  # the level's start, for Bot Studio
                 planners[k] = Planner.for_level(bool(played), fix and level.opening(fix), fix and level.board_of(fix))
                 if not played:
+                    if FILM is None and lvl:  # film the try, for Bot Studio
+                        level.LEVELS.mkdir(exist_ok=True)
+                        FILM = Film(level.LEVELS / f"{lvl}.webm")
                     track[k] = {"n0": len(board.pits), "ice": board.blocked - grids[k].walls - grids[k].glass,
                                 "prev": board.blocked, "seen": [], "log": [], "t0": None,
                                 "known": [(r["after"], level._pit(r)) for r in (fix or {}).get("reveals", [])]}
@@ -281,16 +332,19 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             if same >= 6:  # the drag doesn't take even by other routes and plans: misread board or a new object
                 Image.fromarray(img.astype(np.uint8)).save(TRACE / f"repeat_{time.strftime('%H%M%S')}.png")
                 print("Stuck: the same move keeps failing (screen saved in traces/).")
+                finish(False)
                 return 1
             print(f"  {time.time() - t0:6.1f}s move {board.pits[i].color} by {path[-1]} (sand {board.sand})")
             planner.started(board, i, path)
+            t_drag = time.time()
             ok, at = mover.execute(board, i, path)
             if k in track:  # the drags this try made, for the level's file
                 tr, p0 = track[k], board.pits[i]
                 tr["t0"] = tr["t0"] or time.time()
                 to = path[-1] if ok else (min(at.cells)[0] - min(p0.cells)[0], min(at.cells)[1] - min(p0.cells)[1]) if at else None
                 if to and to != (0, 0):
-                    tr["log"].append({"cells": sorted(map(list, p0.cells)), "to": list(to)})
+                    tr["log"].append({"cells": sorted(map(list, p0.cells)), "to": list(to),
+                                      **({"t": round(t_drag - FILM.t0, 2)} if FILM is not None else {})})
             played += 1
             closes = 0
             if not ok:

@@ -6,7 +6,8 @@ its recorded moves open the level.
 A board: rows, cols, frame [x0, y0, width, height] on screen, cells (rows of text: '.' path,
 'X' wall, '*' ice, '#' box), top (per column, the box above the board: [[colour, sand px], ...],
 lowest first), boxes (boxes inside the board: cells, layers [[colour, height in cells]] from
-the bottom up, lip), blocks ([{color, cells, axis}]), moves ([{cells, to}]: a block's cells,
+the bottom up, lip, picture: its sand as rows of colour letters, 8 per cell (detect.picture_of);
+empty layers are worked out from the picture), blocks ([{color, cells, axis}]), moves ([{cells, to}]: a block's cells,
 then the offset it goes to; Brian's, from Studio), reveals (blocks found under ice: [{after,
 color, cells, axis}], after = finished blocks it takes to break that ice), solution ({moves,
 seconds}: the bot's drags on its fastest win, replayed next time), attempts (the last tries)."""
@@ -15,7 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
-from .detect import Board, Grid, Pit, Pool, pool_touch
+from .detect import Board, Grid, Pit, Pool, picture_layers, pool_touch
 from .solver import deep_solve, full_need, pour_rates, reachable, settle
 
 LEVELS = Path(__file__).parent / "levels"
@@ -34,7 +35,7 @@ def to_json(board: Board) -> dict:
     return {"rows": g.rows, "cols": g.cols, "frame": [round(g.x0), round(g.y0), round(g.cols * g.cw), round(g.rows * g.ch)],
             "cells": cells, "top": top,
             "boxes": [{"cells": sorted(map(list, pl.cells)), "layers": [[c, round(t, 3)] for c, t in pl.layers],
-                       "lip": round(pl.lip, 3)} for pl in board.pools],
+                       "lip": round(pl.lip, 3), "picture": list(pl.picture)} for pl in board.pools],
             "blocks": [{"color": p.color, "cells": sorted(map(list, p.cells)), "axis": p.axis} for p in board.pits],
             "moves": [], "reveals": [], "edited": False}
 
@@ -50,12 +51,25 @@ def grid_of(d: dict, grid: Optional[Grid] = None) -> Grid:
     return Grid(x0, y0, w / d["cols"], h / d["rows"], d["rows"], d["cols"], at("#"), at("X"))
 
 
+def tidy(d: dict) -> dict:
+    """A level file as Bot Studio saves it: a box painted in its picture (layers emptied) gets
+    its layers and lip from the picture."""
+    for b in d.get("boards", []):
+        for box in (b or {}).get("boxes", []):
+            if not box.get("layers") and box.get("picture"):
+                layers, lip = picture_layers(box["picture"])
+                box["layers"], box["lip"] = [[c, round(t, 3)] for c, t in layers], round(lip, 3)
+    return d
+
+
 def board_of(d: dict) -> Board:
     """The board at the level's start, from its file."""
+    d = tidy({"boards": [json.loads(json.dumps(d))]})["boards"][0]
     g = grid_of(d)
     ice = frozenset((r, c) for r, row in enumerate(d["cells"]) for c, x in enumerate(row) if x == "*")
     pools = [Pool(pool_touch(frozenset(map(tuple, b["cells"])), g.rows, g.cols, g.glass | g.walls, b.get("lip", 0.42)),
-                  [tuple(l) for l in b["layers"]], frozenset(map(tuple, b["cells"])), b.get("lip", 0.42))
+                  [tuple(l) for l in b["layers"]], frozenset(map(tuple, b["cells"])), b.get("lip", 0.42),
+                  tuple(b.get("picture", ())))
              for b in d.get("boxes", [])]
     sand, amounts = [], []
     for k, (r, c) in enumerate(g.spouts()):
@@ -167,9 +181,11 @@ def opening(d: dict) -> list:
     return out
 
 
-def learn(level: Optional[int], k: int, moves: list, reveals: list, won: bool, seconds: float) -> None:
+def learn(level: Optional[int], k: int, moves: list, reveals: list, won: bool, seconds: float,
+          video: Optional[str] = None) -> None:
     """After a try of the level: keep the blocks that came out from under ice, the drags as the
-    solution if it won faster than the saved one, and the try among the last few."""
+    solution if it won faster than the saved one, and the try among the last few (moves with
+    their time "t" in the try's video, if it was filmed)."""
     d = load(level)
     if not d or k >= len(d["boards"]) or not d["boards"][k]:
         return
@@ -178,5 +194,6 @@ def learn(level: Optional[int], k: int, moves: list, reveals: list, won: bool, s
     b["reveals"] = b.get("reveals", []) + [r for r in reveals if frozenset(map(tuple, r["cells"])) not in seen]
     if won and moves and seconds < (b.get("solution") or {}).get("seconds", 1e9):
         b["solution"] = {"moves": moves, "seconds": round(seconds, 1)}
-    b["attempts"] = (b.get("attempts", []) + [{"moves": moves, "seconds": round(seconds, 1), "won": won}])[-3:]
+    b["attempts"] = (b.get("attempts", []) + [{"moves": moves, "seconds": round(seconds, 1), "won": won,
+                                               **({"video": video} if video else {})}])[-3:]
     path(level).write_text(json.dumps(d, indent=1))

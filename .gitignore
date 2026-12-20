@@ -42,3 +42,6 @@ Thumbs.db
 *.tmp
 
 game_solutions/top_lords/timelines/tries/
+
+# Bot Studio: videos of the bot's tries (big, local only)
+game_solutions/*/levels/*.webm

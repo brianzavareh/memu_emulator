@@ -44,13 +44,21 @@ def get_level(game: str, n: int):
 def put_level(game: str, n: int, body: Dict[str, Any]):
     if not isinstance(body.get("boards"), list):
         raise HTTPException(400, "A level needs its boards")
-    (_module(game).LEVELS / f"{int(n)}.json").write_text(json.dumps(body, indent=1))
-    return {"ok": True}
+    m = _module(game)
+    body = m.tidy(body) if hasattr(m, "tidy") else body  # e.g. a box's layers from its painted picture
+    (m.LEVELS / f"{int(n)}.json").write_text(json.dumps(body, indent=1))
+    return body
 
 
 @router.get("/{n}/image")
 def level_image(game: str, n: int):
     return FileResponse(_file(game, n, "png"))
+
+
+@router.get("/{n}/video")
+def level_video(game: str, n: int):
+    """The level's latest try on video (the bot films each try)."""
+    return FileResponse(_file(game, n, "webm"), media_type="video/webm")
 
 
 class Replay(BaseModel):

@@ -62,8 +62,9 @@ export const api = {
 
   levels: (game: string) => req<number[]>('GET', `${g(game)}/levels`),
   level: (game: string, n: number) => req<LevelFile>('GET', `${g(game)}/levels/${n}`),
-  saveLevel: (game: string, n: number, d: LevelFile) => req('PUT', `${g(game)}/levels/${n}`, d),
+  saveLevel: (game: string, n: number, d: LevelFile) => req<LevelFile>('PUT', `${g(game)}/levels/${n}`, d),
   levelImage: (game: string, n: number) => `/api${g(game)}/levels/${n}/image`,
+  levelVideo: (game: string, n: number) => `/api${g(game)}/levels/${n}/video`,
   simulate: (game: string, n: number, board: LevelBoard, moves: LevelMove[]) =>
     req<SimResult>('POST', `${g(game)}/levels/${n}/simulate`, { board, moves }),
   levelPlan: (game: string, n: number, board: LevelBoard) =>

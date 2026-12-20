@@ -270,3 +270,6 @@ polyline { fill: none; stroke-width: 2.5; }
 .lv-target { position: absolute; border: 3px dashed #fff; pointer-events: none; z-index: 2; }
 .lv-screen { max-height: 620px; max-width: 45%; border-radius: 8px; border: 1px solid var(--line); }
 .lv-block.lv-hidden { opacity: .45; border-style: dashed; color: #000; font-size: 12px; }
+.lv-pic { image-rendering: pixelated; opacity: 1; }
+.lv-moves li { cursor: default; }
+.lv-moves li.lv-cur { color: var(--accent, #6ea8fe); font-weight: 600; }

@@ -9,9 +9,49 @@ const COLORS: Record<string, string> = {
   blue: '#3b82f6', purple: '#8e4ec6', pink: '#e93d82', white: '#f1f5f9',
 }
 const CELL = 46
-type Mode = 'edit' | 'play' | 'plan'
-type Tool = 'select' | 'block' | '.' | 'X' | '*' | '#'
-const TOOLS: [Tool, string][] = [['select', 'Select block'], ['block', 'Paint block'], ['.', 'Path'], ['X', 'Wall'], ['*', 'Ice'], ['#', 'Box']]
+type Mode = 'edit' | 'play' | 'plan' | 'try'
+type Tool = 'select' | 'block' | '.' | 'X' | '*' | '#' | 'sand'
+const TOOLS: [Tool, string][] = [['select', 'Select block'], ['block', 'Paint block'], ['.', 'Path'], ['X', 'Wall'], ['*', 'Ice'], ['#', 'Box'], ['sand', 'Paint sand']]
+// a box's sand picture: one letter per grain (detect.CHAR), 8 grains per cell side
+const LETTER: Record<string, string> = { red: 'r', orange: 'o', yellow: 'y', green: 'g', cyan: 'c', blue: 'b', purple: 'p', pink: 'k', white: 'w', teal: 't' }
+const NAME = Object.fromEntries(Object.entries(LETTER).map(([n, l]) => [l, n]))
+
+/** A box's sand as the game shows it. drop: cells of sand drained since the start (taken off the
+ * bottom of every column). onPaint: paint grains with the mouse (Edit, "Paint sand"). */
+function SandPicture({ pic, drop, style, onPaint }: {
+  pic: string[]; drop: number; style: React.CSSProperties; onPaint?: (i: number, j: number) => void
+}) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const painting = useRef(false)
+  const rows = pic.length, cols = pic[0]?.length ?? 0
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, cols, rows)
+    const floor = pic.reduce((f, row, i) => (/[^.]/.test(row) ? i : f), rows - 1)
+    const cut = Math.round(drop * 8)
+    for (let j = 0; j < cols; j++) {
+      const grains = pic.map(row => row[j]).filter(x => x !== '.')
+      const left = grains.slice(0, Math.max(0, grains.length - cut))
+      left.forEach((x, i) => {
+        ctx.fillStyle = COLORS[NAME[x]] ?? '#888'
+        ctx.fillRect(j, floor - (left.length - 1 - i), 1, 1)
+      })
+    }
+  }, [pic, drop])
+  const at = (e: React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    onPaint?.(Math.floor((e.clientY - r.top) / r.height * rows), Math.floor((e.clientX - r.left) / r.width * cols))
+  }
+  return (
+    <canvas ref={ref} width={cols} height={rows} className="lv-sandbox lv-pic"
+      style={{ ...style, pointerEvents: onPaint ? 'auto' : 'none', cursor: onPaint ? 'crosshair' : undefined }}
+      onMouseDown={e => { if (!onPaint) return; e.stopPropagation(); painting.current = true; at(e) }}
+      onMouseMove={e => { if (painting.current) at(e) }}
+      onMouseUp={e => { e.stopPropagation(); painting.current = false }}
+      onMouseLeave={() => { painting.current = false }} />
+  )
+}
 
 const k = (r: number, c: number) => `${r},${c}`
 const has = (cells: number[][], r: number, c: number) => cells.some(([a, b]) => a === r && b === c)
@@ -37,7 +77,9 @@ function boxesOf(cells: string[], old: LevelBox[]): LevelBox[] {
       }
     }
     const was = old.find(b => b.cells.some(([r, c]) => has(comp, r, c)))
-    out.push({ cells: comp.sort((a, b) => a[0] - b[0] || a[1] - b[1]), layers: was?.layers ?? [], lip: was?.lip ?? 0.42 })
+    const sorted = comp.sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    const same = was && was.cells.length === sorted.length && sorted.every(([r, c]) => has(was.cells, r, c))
+    out.push({ cells: sorted, layers: was?.layers ?? [], lip: was?.lip ?? 0.42, ...(same && was.picture ? { picture: was.picture } : {}) })
   }
   return out
 }
@@ -58,7 +100,18 @@ export default function LevelsView() {
   const [plan, setPlan] = useState<{ moves: LevelMove[]; done: boolean } | null>(null)
   const [step, setStep] = useState(0)
   const [sim, setSim] = useState<SimResult | null>(null)
+  const [planning, setPlanning] = useState<number | null>(null)  // since when (ms) a plan is being worked out
+  const [, tick] = useState(0)
+  const [tstep, setTstep] = useState(0)  // Last try: drags done at the video's time
+  const [trySim, setTrySim] = useState<SimResult | null>(null)
+  const [noVideo, setNoVideo] = useState(false)
   const grab = useRef<{ cells: number[][]; at: number[] } | null>(null)
+  const video = useRef<HTMLVideoElement>(null)
+  useEffect(() => {
+    if (planning === null) return
+    const t = setInterval(() => tick(x => x + 1), 500)
+    return () => clearInterval(t)
+  }, [planning])
 
   useEffect(() => {
     api.levels(game).then(l => { setLevels(l); setN(l[0] ?? null) }).catch(err => notify(err.message, true))
@@ -69,15 +122,21 @@ export default function LevelsView() {
   }, [game, n])
   useEffect(() => {
     const b = file?.boards[bi] ?? null
-    setBoard(b); setMoves(b?.moves ?? []); setDirty(false); setSel(null); setPlan(null); setStep(0)
+    setBoard(b); setMoves(b?.moves ?? []); setDirty(false); setSel(null); setPlan(null); setStep(0); setTstep(0); setNoVideo(false)
   }, [file, bi])
 
-  // the board after the moves being looked at (yours in Play, the bot's in Bot plan)
-  const shown = mode === 'play' ? moves : mode === 'plan' && plan ? plan.moves.slice(0, step) : null
+  const last = board?.attempts?.at(-1) ?? null
+  // the board after the moves being looked at (yours in Play, the bot's in Bot plan / Last try)
+  const shown = mode === 'play' ? moves : mode === 'plan' && plan ? plan.moves.slice(0, step)
+    : mode === 'try' && last ? last.moves.slice(0, tstep) : null
   useEffect(() => {
     if (!board || n === null || !shown) { setSim(null); return }
     api.simulate(game, n, board, shown).then(setSim).catch(err => notify(err.message, true))
-  }, [board, mode, moves, plan, step])
+  }, [board, mode, moves, plan, step, tstep])
+  useEffect(() => {  // the whole try once, for each drag's colour and where the replica parts from it
+    if (mode !== 'try' || !board || n === null || !last) { setTrySim(null); return }
+    api.simulate(game, n, board, last.moves).then(setTrySim).catch(() => setTrySim(null))
+  }, [mode, board, last])
 
   if (!levels.length) return <div className="empty">No levels saved yet: the bot saves each level's board when it starts playing it.</div>
   if (!board || n === null) return null
@@ -86,7 +145,7 @@ export default function LevelsView() {
   const save = async (b: LevelBoard = { ...board, moves }) => {
     if (!file) return
     const f = { ...file, boards: file.boards.map((x, i) => (i === bi ? { ...b, edited: true } : x)) }
-    try { await api.saveLevel(game, n, f); setFile(f); notify(`Level ${n} saved: the bot uses it from now on`) } catch (err) { notify((err as Error).message, true) }
+    try { setFile(await api.saveLevel(game, n, f)); notify(`Level ${n} saved: the bot uses it from now on`) } catch (err) { notify((err as Error).message, true) }
   }
 
   // ---- editing the matrix ----
@@ -134,6 +193,25 @@ export default function LevelsView() {
   }
   const setLayers = (i: number, layers: [string, number][]) =>
     change({ ...board, boxes: board.boxes.map((b, j) => (j === i ? { ...b, layers } : b)) })
+  const paintSand = (bx: number, i: number, j: number) => {  // a 2x2 brush; the box's layers then come from the picture
+    const ch = paint === 'empty' ? '.' : LETTER[paint] ?? '.'
+    setBoard(prev => {  // (from the latest board: mouse moves come faster than renders)
+      const b = prev?.boxes[bx]
+      if (!prev || !b?.picture) return prev
+      const picture = b.picture.map((row, y) => (y < i || y > i + 1 ? row
+        : [...row].map((x, z) => (z >= j && z <= j + 1 ? ch : x)).join('')))
+      return { ...prev, boxes: prev.boxes.map((x, y) => (y === bx ? { ...x, picture, layers: [] } : x)) }
+    })
+    setDirty(true); setPlan(null)
+  }
+  const newPicture = (bx: number) => {  // a picture to paint, from the box's layers
+    const b = board.boxes[bx], rs = b.cells.map(x => x[0]), cs = b.cells.map(x => x[1])
+    const h = (Math.max(...rs) - Math.min(...rs) + 1) * 8, w = (Math.max(...cs) - Math.min(...cs) + 1) * 8
+    const rows: string[] = Array(h).fill('.'.repeat(w))
+    let y = h - 1 - Math.round((b.lip ?? 0.42) * 8)
+    for (const [color, t] of b.layers) for (let n = 0; n < Math.round(t * 8) && y >= 0; n++) rows[y--] = (LETTER[color] ?? '.').repeat(w)
+    change({ ...board, boxes: board.boxes.map((x, i) => (i === bx ? { ...x, picture: rows } : x)) })
+  }
 
   // ---- mouse on the board ----
   const cellAt = (e: React.MouseEvent) => {
@@ -169,7 +247,8 @@ export default function LevelsView() {
 
   // ---- drawing ----
   const layersNow = sim?.layers ?? board.boxes.map(b => b.layers)
-  const next = mode === 'plan' && plan ? plan.moves[step] : null
+  const total = (l: [string, number][]) => l.reduce((s, [, t]) => s + Math.max(t, 0), 0)
+  const next = mode === 'plan' && plan ? plan.moves[step] : mode === 'try' && last ? last.moves[tstep] ?? null : null
   const target = next ? next.cells.map(([r, c]) => [r + next.to[0], c + next.to[1]]) : []
   const boxStyle = (b: LevelBox, layers: [string, number][]) => {
     const rs = b.cells.map(x => x[0]), cs = b.cells.map(x => x[1])
@@ -203,8 +282,8 @@ export default function LevelsView() {
           {board.edited && <span className="chip" title="The bot uses this board instead of its own read">edited</span>}
         </div>
         <div className="seg lv-modes">
-          {(['edit', 'play', 'plan'] as Mode[]).map(m => (
-            <button key={m} className={m === mode ? 'primary' : ''} onClick={() => setMode(m)}>{{ edit: 'Edit', play: 'Play', plan: 'Bot plan' }[m]}</button>
+          {(['edit', 'play', 'plan', 'try'] as Mode[]).map(m => (
+            <button key={m} className={m === mode ? 'primary' : ''} onClick={() => setMode(m)}>{{ edit: 'Edit', play: 'Play', plan: 'Bot plan', try: 'Last try' }[m]}</button>
           ))}
         </div>
 
@@ -217,6 +296,14 @@ export default function LevelsView() {
               <select value={paint} onChange={e => setPaint(e.target.value)}>{colorList.map(c => <option key={c}>{c}</option>)}</select>
             </label>
           )}
+          {tool === 'sand' && <>
+            <label className="inline">Sand colour
+              <select value={paint} onChange={e => setPaint(e.target.value)}>
+                {colorList.map(c => <option key={c}>{c}</option>)}<option value="empty">no sand</option>
+              </select>
+            </label>
+            <div className="muted small">Paint the box's sand like the game shows it. Its layers are worked out from the picture when you save.</div>
+          </>}
           {sel !== null && board.blocks[sel] && (
             <div className="lv-panel">
               <div className="row"><b>Block {sel + 1}</b><span className="spacer" /><button className="link" onClick={() => setSel(null)}>done</button></div>
@@ -241,6 +328,8 @@ export default function LevelsView() {
           {board.boxes.map((b, i) => (
             <div key={i} className="lv-panel">
               <b>Box {i + 1}: sand from the bottom up</b>
+              {b.picture && !b.layers.length && <div className="muted small">From the picture you painted: save to see the layers.</div>}
+              {!b.picture && <button className="link" onClick={() => newPicture(i)}>Paint this box's sand as a picture</button>}
               {b.layers.map(([color, h], j) => (
                 <div key={j} className="row">
                   <select value={color} onChange={e => setLayers(i, b.layers.map((l, x) => (x === j ? [e.target.value, l[1]] : l)))}>
@@ -293,8 +382,13 @@ export default function LevelsView() {
         </>}
 
         {mode === 'plan' && <>
-          <button className="primary" onClick={() => api.levelPlan(game, n, board).then(p => { setPlan(p); setStep(0) }).catch(err => notify(err.message, true))}>
-            Plan this board
+          <div className="muted small">Works out the bot's plan for the whole level on this board as it is here (your edits included):
+            the same search the bot runs before its first drag, while the game's clock still waits. It can take up to 45 s.</div>
+          <button className="primary" disabled={planning !== null} onClick={() => {
+            setPlanning(Date.now())
+            api.levelPlan(game, n, board).then(p => { setPlan(p); setStep(0) }).catch(err => notify(err.message, true)).finally(() => setPlanning(null))
+          }}>
+            {planning !== null ? `Planning… ${Math.round((Date.now() - planning) / 1000)} s` : 'Plan this board'}
           </button>
           {plan && <>
             <div>{plan.moves.length} drags{plan.done ? ', clears the board' : ', does not clear the board'}</div>
@@ -308,6 +402,23 @@ export default function LevelsView() {
             <button onClick={() => { setMoves(plan.moves.slice(0, step)); setMode('play') }}>Take the first {step} as my moves</button>
           </>}
         </>}
+        {mode === 'try' && (!last ? <div className="muted small">No try saved for this board yet. The bot films every try from now on.</div> : <>
+          <div>{last.won ? 'Won' : 'Lost'} in {last.seconds} s, {last.moves.length} drags</div>
+          <div className="muted small">Click a drag to see the video and the board just before it. The dashed outline is where it went.</div>
+          <ol className="lv-moves">
+            {last.moves.map((m, i) => (
+              <li key={i} className={i === tstep ? 'lv-cur' : ''} onClick={() => {
+                setTstep(i)
+                if (video.current && m.t !== undefined) video.current.currentTime = Math.max(0, m.t - 0.3)
+              }}>
+                {m.t !== undefined ? `${m.t.toFixed(1)} s · ` : ''}{trySim?.steps[i]?.color ?? 'block'} at {m.cells[0].join(',')} by {m.to.join(', ')}
+              </li>
+            ))}
+          </ol>
+          {trySim?.error && <div className="muted small">The replica parts from the game at {trySim.error.split(':')[0]}: the board or its sand needs a fix there.</div>}
+          <button onClick={() => { setMoves(last.moves.slice(0, tstep).map(({ cells, to }) => ({ cells, to }))); setMode('play') }}>
+            Take the {tstep} drags before this one as my moves</button>
+        </>)}
         {sim?.error && <div className="lv-error">{sim.error}</div>}
       </aside>
 
@@ -329,7 +440,14 @@ export default function LevelsView() {
                 <div key={k(r, c)} className={`lv-cell t${{ '.': 'path', X: 'wall', '*': 'ice', '#': 'box' }[x] ?? 'path'}`}
                   style={{ left: c * CELL, top: r * CELL, width: CELL, height: CELL }}>{x === '*' ? '❄' : ''}</div>
               )))}
-              {board.boxes.map((b, i) => <div key={i} className="lv-sandbox" style={boxStyle(b, layersNow[i] ?? b.layers)} />)}
+              {board.boxes.map((b, i) => {
+                const st = boxStyle(b, layersNow[i] ?? b.layers)
+                return b.picture?.length
+                  ? <SandPicture key={i} pic={b.picture} style={{ left: st.left, top: st.top, width: st.width, height: st.height }}
+                    drop={b.layers.length && layersNow[i] ? Math.max(0, total(b.layers) - total(layersNow[i])) : 0}
+                    onPaint={mode === 'edit' && tool === 'sand' ? (y, x) => paintSand(i, y, x) : undefined} />
+                  : <div key={i} className="lv-sandbox" style={st} />
+              })}
               {blocksNow.map((b, i) => b.cells.map(([r, c]) => (
                 <div key={`${i}:${k(r, c)}`} className={`lv-block${mode === 'edit' && i === sel ? ' sel' : ''}`}
                   style={{ left: c * CELL, top: r * CELL, width: CELL, height: CELL, background: COLORS[b.color] ?? '#888', ...sideBorder(b.cells, r, c) }}>
@@ -347,7 +465,10 @@ export default function LevelsView() {
               {target.map(([r, c]) => <div key={`t${k(r, c)}`} className="lv-target" style={{ left: c * CELL, top: r * CELL, width: CELL, height: CELL }} />)}
             </div>
           </div>
-          <img className="lv-screen" src={api.levelImage(game, n)} alt={`level ${n} at its start`} title="The screen the bot read this level from" />
+          {mode === 'try' && last?.video && !noVideo
+            ? <video ref={video} className="lv-screen" src={api.levelVideo(game, n)} controls onError={() => setNoVideo(true)}
+              onTimeUpdate={e => { const t = e.currentTarget.currentTime; setTstep(last.moves.filter(m => (m.t ?? 0) <= t).length) }} />
+            : <img className="lv-screen" src={api.levelImage(game, n)} alt={`level ${n} at its start`} title="The screen the bot read this level from" />}
         </div>
       </section>
     </div>
