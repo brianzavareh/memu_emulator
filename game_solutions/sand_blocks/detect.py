@@ -149,8 +149,10 @@ def _board_boxes(a: np.ndarray) -> List[Tuple[int, int, int, int]]:
             sp = [w for w in _spans(np.where(lip[y])[0], 2) if w[1] - w[0] >= 4]
             if len(sp) >= 2:
                 walls.append((sp[0][1] + 1, sp[-1][0]))
-        if walls:
-            boxes.append((int(np.median([w[0] for w in walls])), top, int(np.median([w[1] for w in walls])), bottom))
+        if walls:  # the widest extent seen twice: some boards narrow towards the bottom
+            ls, rs = [w[0] for w in walls], [w[1] for w in walls]
+            boxes.append((min(v for v in ls if ls.count(v) > 1 or ls.count(v - 1) or ls.count(v + 1)) if len(ls) > 1 else ls[0], top,
+                          max(v for v in rs if rs.count(v) > 1 or rs.count(v - 1) or rs.count(v + 1)) if len(rs) > 1 else rs[0], bottom))
         prev = end
     return boxes
 
@@ -243,8 +245,14 @@ def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
     white = a.min(-1) > 215
     out = set()
     for rr in range(grid.rows):
+        # the frame's side walls at this row: some boards narrow towards the bottom (level 12)
+        sp = [w for w in _spans(np.where(lip[int(grid.center(rr, 0)[1])])[0], 2) if w[1] - w[0] >= 4]
+        inside = (sp[0][1], sp[-1][0]) if len(sp) >= 2 else (0, a.shape[1])
         for cc in range(grid.cols):
             x, y = grid.center(rr, cc)
+            if not inside[0] < x < inside[1]:
+                out.add((rr, cc))
+                continue
             w = int(grid.cw * 0.45)
             if lip[int(y - w):int(y + w), int(x - w):int(x + w)].mean() > 0.5:
                 out.add((rr, cc))
@@ -418,7 +426,7 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         if grid is None:
             return None
         grid = replace(grid, glass=find_glass(a, grid) - find_blocked(a, grid))  # bright ice isn't glass
-    if empty_cells(a, grid) < max(2, 0.08 * grid.rows * grid.cols):
+    if empty_cells(a, grid) < 1:  # packed boards (level 12) may show just one or two
         return None  # a popup (or a dimmed board under one): no clean empty cells
     blocked = find_blocked(a, grid)
     pits = read_pits(a, grid, blocked)

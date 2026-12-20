@@ -123,5 +123,6 @@ def test_two_stacked_boards_and_wide_ice():
     boxes = _board_boxes(a)
     assert [(t, b) for _, t, _, b in boxes] == [(287, 500), (787, 1000)]  # cells start 28 px under the glass lip
     g = Grid(130, 287, 90, 70, 3, 6)
+    a[:, :6] = (120, 26, 36)  # the background, seen at the screen edge
     a[287 + 70:287 + 140, 130:310] = (85, 200, 245)  # a 2-wide ice block, its number between cells
     assert find_blocked(a, g) == {(1, 0), (1, 1)}
