@@ -19,7 +19,7 @@ from .solver import Move, _moved, reachable, solve
 
 
 def shifted(p: Pit, o) -> Pit:
-    return Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
+    return Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells), p.axis)
 
 
 def _shape(p: Pit):

@@ -18,9 +18,10 @@ def _score(cells, color, board, started: bool = False) -> int:
     # column still holds a fair amount of the colour, else the stalled pit blocks a better one
     # (in the endgame only a few grains are left anywhere: then where most of them lie counts)
     left = sum(m.get(color, 0) for m in board.amounts) if board.amounts else 0
-    some = lambda c: not board.amounts or board.amounts[c].get(color, 0) >= max(3, min(100, 0.25 * left))
-    return sum(1 for r, c in cells if r == g.top(c) and
-               (board.sand[c] == color or (grains is not None and color in grains[c] and some(c))))
+    some = lambda k: not board.amounts or board.amounts[k].get(color, 0) >= max(3, min(100, 0.25 * left))
+    ks = [g.spout(r, c) for r, c in cells]
+    return sum(1 for k in ks if k is not None and
+               (board.sand[k] == color or (grains is not None and color in grains[k] and some(k))))
 
 
 def reachable(board: Board, i: int):
@@ -33,11 +34,12 @@ def reachable(board: Board, i: int):
                                           if (r, c) not in taken and (r, c) not in g.glass
                                           and (r, c) not in board.blocked}
     own = pit.cells
+    steps = {"h": ((0, 1), (0, -1)), "v": ((1, 0), (-1, 0))}.get(pit.axis, ((1, 0), (-1, 0), (0, 1), (0, -1)))
     parent = {(0, 0): None}
     q = deque([(0, 0)])
     while q:
         dr, dc = q.popleft()
-        for sr, sc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        for sr, sc in steps:
             o = (dr + sr, dc + sc)
             if o in parent:
                 continue
@@ -69,7 +71,7 @@ def best_move(board: Board) -> Optional[Move]:
 def _moved(board: Board, i: int, o) -> Board:
     pits = list(board.pits)
     p = pits[i]
-    pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells))
+    pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells), p.axis)
     return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started,
                  board.amounts)
 
@@ -104,7 +106,8 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
         tot = 0
         for p, v in zip(b.pits, sc):
             if v > 0:
-                tot += min(10, sum(b.amounts[c].get(p.color, 0) for c in {c for _, c in p.cells}) // 500)
+                ks = {b.grid.spout(r, c) for r, c in p.cells} - {None}
+                tot += min(10, sum(b.amounts[k].get(p.color, 0) for k in ks) // 500)
         return tot
 
     supply0 = supply(board, start)
@@ -177,7 +180,7 @@ def _last_grains(board: Board) -> List[Move]:
     g = board.grid
 
     def under(cells, color):
-        return sum(board.amounts[c].get(color, 0) for r, c in cells if r == g.top(c))
+        return sum(board.amounts[g.spout(r, c)].get(color, 0) for r, c in cells if g.spout(r, c) is not None)
     best, move = 0, []
     for i, p in enumerate(board.pits):
         now = under(p.cells, p.color)

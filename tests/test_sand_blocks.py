@@ -151,3 +151,14 @@ def test_last_grains_pull_a_pit_under_them():
     b = Board(b.grid, b.pits, b.sand, amounts=[{}, {}, {"red": 2}])
     i, path = solve(b)[0]
     assert path[-1] == (0, 2)
+
+
+def test_mid_board_glass_and_arrow_pits():
+    """Level 18: a second glass lower in the board pours into the cell under it; a pit with a
+    white double arrow slides only sideways; dark teal is a colour."""
+    g = Grid(0, 0, 100, 100, 4, 3, glass=frozenset({(2, 2)}))
+    assert g.spouts() == [(0, 0), (0, 1), (0, 2), (3, 2)] and g.spout(3, 2) == 3
+    b = Board(g, [Pit("red", frozenset({(3, 0)}), "h")], [None, None, None, "red"])
+    assert set(reachable(b, 0)) == {(0, 0), (0, 1), (0, 2)}  # never up: arrow pits keep their row
+    assert plan(b)[1][-1] == (0, 2)
+    assert list(names_of(np.array([[5, 110, 92], [19, 69, 57]]))) == ["teal", ""]  # sand; a pit's dark inside

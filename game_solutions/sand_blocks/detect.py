@@ -29,25 +29,44 @@ class Grid:
         return self.x0 + (c + 0.5) * self.cw, self.y0 + (r + 0.5) * self.ch
 
     def top(self, c: int) -> int:
-        """First pit row of column c: right under the glass."""
-        tops = self.__dict__.get("_tops")
-        if tops is None:  # called a lot by the planner
-            tops = self.__dict__["_tops"] = [1 + max((r for r, cc in self.glass if cc == k), default=-1)
-                                             for k in range(self.cols)]
-        return tops[c]
+        """First pit row of column c: right under the top glass."""
+        return self.spouts()[c][0]
+
+    def spouts(self) -> List[Tuple[int, int]]:
+        """Cells right under glass, where pits fill: column c's spout under the top glass at index c,
+        then those under glasses lower in the board (from level 18). Board.sand etc. use this order."""
+        sp = self.__dict__.get("_spouts")
+        if sp is None:  # called a lot by the planner
+            sp = []
+            for c in range(self.cols):
+                r = 0
+                while (r, c) in self.glass:
+                    r += 1
+                sp.append((r, c))
+            sp += sorted((r + 1, c) for r, c in self.glass
+                         if (r + 1, c) not in self.glass and r + 1 < self.rows and (r + 1, c) not in sp)
+            self.__dict__["_spouts"] = sp
+            self.__dict__["_spout"] = {rc: k for k, rc in enumerate(sp)}
+        return sp
+
+    def spout(self, r: int, c: int) -> Optional[int]:
+        """Index of the spout at cell (r, c), None if no glass pours there."""
+        self.spouts()
+        return self._spout.get((r, c))
 
 
 @dataclass(frozen=True)
 class Pit:
     color: str
     cells: frozenset  # {(r, c)}
+    axis: str = ""    # "h": a white double arrow, slides only sideways; "v": only up and down (from level 18)
 
 
 @dataclass
 class Board:
     grid: Grid
     pits: List[Pit]
-    sand: List[Optional[str]]          # lowest sand colour above each column (None: no sand)
+    sand: List[Optional[str]]          # lowest sand colour over each spout (Grid.spouts; None: no sand)
     colors_left: Dict[str, int] = field(default_factory=dict)  # sand pixels per colour in the glass
     blocked: frozenset = frozenset()   # cells no pit can enter: lane walls, numbered ice blocks
     grains: List[frozenset] = field(default_factory=list)  # per column: colours of any grains at the bottom (stray dots too)
@@ -61,7 +80,7 @@ class Board:
         rows = [["#" if (r, c) in g.glass else "X" if (r, c) in self.blocked else "."
                  for c in range(g.cols)] for r in range(g.rows)]
         for p in self.pits:
-            filling = any(r == g.top(c) and self.sand[c] == p.color for r, c in p.cells)
+            filling = any(g.spout(r, c) is not None and self.sand[g.spout(r, c)] == p.color for r, c in p.cells)
             for r, c in p.cells:
                 rows[r][c] = p.color[0].upper() if filling else p.color[0]
         return ["".join((s or " ")[0] for s in self.sand)] + ["".join(r) for r in rows]
@@ -84,7 +103,9 @@ def names_of(px: np.ndarray) -> np.ndarray:
     ok &= ~((out == "purple") & (s < 0.9) & (mx < 0.95))
     # white/grey sand and pits (from level 9): light and colourless; the frame's light lip is lavender (s > 0.27)
     white = (mx >= 0.6) & (s < 0.18)
-    return np.where(white, "white", np.where(ok, out, ""))
+    # dark teal sand and pits (from level 18): too dark for the rule above; dark pit insides are darker
+    teal = (mx >= 0.38) & (mx < 0.65) & (s >= 0.7) & (h > 150) & (h < 185)
+    return np.where(white, "white", np.where(ok, out, np.where(teal, "teal", "")))
 
 
 def color_name(rgb) -> Optional[str]:
@@ -263,7 +284,9 @@ def find_blocked(a: np.ndarray, grid: Grid) -> frozenset:
             # shortcut: a white pit full of white sand may read as ice; check pit borders if that bites
             win = a[int(y - w):int(y + w), int(x - w):int(x + w)]
             # ice: a number on it (white), or (wide ice, number between cells) its plain sky blue
-            if white[int(y - w):int(y + w), int(x - w):int(x + w)].mean() > 0.12 or \
+            wh = white[int(y - w):int(y + w), int(x - w):int(x + w)]
+            rest = win[~wh].mean(0) if (~wh).any() else np.zeros(3)
+            if (wh.mean() > 0.12 and rest[2] - rest[0] > 60) or \
                     np.abs(win.reshape(-1, 3).mean(0) - (90, 198, 240)).max() < 35:
                 out.add((rr, cc))
     return frozenset(out)
@@ -291,7 +314,8 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
             inside[(rr, cc)] = p
             hx, hy = int(grid.cw * 0.42), int(grid.ch * 0.42)  # not the neighbours' borders
             # the pit below shows its raised top edge in the lower part of this cell: skip that
-            name[(rr, cc)] = _majority(names_of(a[y - hy:y + int(hy * 0.6), x - hx:x + hx]).ravel(), 40)
+            nm = names_of(a[y - hy:y + int(hy * 0.6), x - hx:x + hx]).ravel()
+            name[(rr, cc)] = _majority(nm[nm != "white"], 40) or _majority(nm, 40)  # arrow pits: white on colour
     # a cell with no border of its own (the middle of a big pit) joins a neighbour that looks alike
     for rc in [k for k, v in name.items() if v is None]:
         for nb in ((rc[0] + 1, rc[1]), (rc[0] - 1, rc[1]), (rc[0], rc[1] + 1), (rc[0], rc[1] - 1)):
@@ -388,14 +412,19 @@ def _split_by_labels(comp: set, seeds: set) -> List[frozenset]:
 
 
 def read_sand(a: np.ndarray, grid: Grid, white: bool = True):
-    """Scan up from the glass's bottom (per column: a stepped glass reaches into the grid) for the
+    """Scan up from each glass bottom (per spout: a stepped glass reaches into the grid) for the
     first sand grains above each column; also every colour with a few grains in the column's lowest
     band (stray dots left after a colour drained: a nearly full pit needs exactly those)."""
     counts: Dict[str, int] = {}
     sand, grains, amounts = [], [], []
-    for c in range(grid.cols):
-        y_hi = int(grid.y0 + grid.top(c) * grid.ch) - 33  # down to the glass floor (its lip starts ~32 px above the cells), above the pits' raised tops
-        y_lo = max(0, int(grid.y0) - 365)
+    for k, (r, c) in enumerate(grid.spouts()):
+        y_hi = int(grid.y0 + r * grid.ch) - 33  # down to the glass floor (its lip starts ~32 px above the cells), above the pits' raised tops
+        y_lo = max(150, int(grid.y0) - 365)  # not the timer and coins bar
+        if k >= grid.cols:  # a glass lower in the board: just its own cells
+            r0 = r - 1
+            while (r0 - 1, c) in grid.glass:
+                r0 -= 1
+            y_lo = int(grid.y0 + (r0 - 0.4) * grid.ch)
         x0 = int(grid.x0 + c * grid.cw + grid.cw * 0.3)
         x1 = int(grid.x0 + (c + 1) * grid.cw - grid.cw * 0.3)
         names = names_of(a[y_lo:y_hi, x0:x1])
@@ -461,29 +490,50 @@ def _label_rows(grid: Grid, r: int) -> slice:
 
 
 def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
-    """Cells under the top line that are full of sand at the level's start (pits start empty):
-    the glass stepping down into the grid.
+    """Cells full of sand at the level's start (pits start empty): the glass stepping down into
+    the grid, and glasses lower in the board.
     A filling pit in the top row is full of sand too, but shows its fill label."""
     white = label_white(a)
     out = set()
     for c in range(grid.cols):
+        top = True  # still in the run down from the top
         for r in range(grid.rows):
             x, y = grid.center(r, c)
             w = 0.3 * min(grid.cw, grid.ch)
-            if (names_of(a[int(y - w):int(y + w), int(x - w):int(x + w)]) != "").mean() < 0.6 \
-                    or has_label(white, grid, (r, c)):  # a pit (full of colour too) starts here
-                break
-            out.add((r, c))
+            win = a[int(y - w):int(y + w), int(x - w):int(x + w)]
+            nm = names_of(win)
+            full = (nm != "").mean() >= 0.6 and not has_label(white, grid, (r, c))  # a pit full of colour shows its label
+            # lower in the board (level 18), also grainy (a blue pit's plain inside reads as colour too)
+            # and not white (an arrow on a pit). shortcut: misses a mid-board glass of white sand
+            if full and (top or ((nm != "") & (nm != "white")).mean() >= 0.6
+                         and np.abs(np.diff(win.sum(-1), axis=1)).mean() > 2.5):
+                out.add((r, c))
+            else:
+                top = False
     # drop the full cells joined to a fill label: they are a filling pit, not glass
-    # (sideways only: glass can sit right above a pit, level 14)
-    stack = [(r, c + d) for r in range(grid.rows) for c in range(grid.cols) if has_label(white, grid, (r, c))
-             for d in (-1, 1)]
+    # (sideways and down only: glass can sit right above a pit, level 14)
+    stack = [(r + dr, c + dc) for r in range(grid.rows) for c in range(grid.cols) if has_label(white, grid, (r, c))
+             for dr, dc in ((0, -1), (0, 1), (1, 0))]
     while stack:
         rr, cc = stack.pop()
         if (rr, cc) in out and not has_label(white, grid, (rr, cc)):
             out.discard((rr, cc))
-            stack += [(rr, cc + 1), (rr, cc - 1)]
+            stack += [(rr, cc + 1), (rr, cc - 1), (rr + 1, cc)]
     return frozenset(out)
+
+
+def _arrow(white: np.ndarray, grid: Grid, p: Pit) -> str:
+    """'h'/'v' when the pit's face carries a white double arrow (it slides only that way), else ''."""
+    if p.color == "white":
+        return ""
+    rs, cs = [r for r, _ in p.cells], [c for _, c in p.cells]
+    y0 = int(grid.y0 + (min(rs) - 0.2 + 0.25) * grid.ch)  # raised face, below the fill label
+    y1 = int(grid.y0 + (max(rs) + 1 - 0.2 - 0.15) * grid.ch)
+    x0, x1 = int(grid.x0 + (min(cs) + 0.15) * grid.cw), int(grid.x0 + (max(cs) + 0.85) * grid.cw)
+    ys, xs = np.nonzero(white[y0:y1, x0:x1])
+    if len(ys) < 0.03 * (y1 - y0) * (x1 - x0):
+        return ""
+    return "h" if np.ptp(xs) > 1.5 * np.ptp(ys) else "v" if np.ptp(ys) > 1.5 * np.ptp(xs) else ""
 
 
 def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
@@ -502,5 +552,6 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
     if ice:  # cracked ice (its number changing) reads light blue: pits always show a fill label
         blocked = blocked | {rc for p in ice for rc in p.cells}
         pits = [p for p in pits if p not in ice]
+    pits = [replace(p, axis=_arrow(white, grid, p)) for p in pits]
     sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits))
     return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts)
