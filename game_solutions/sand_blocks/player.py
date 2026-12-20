@@ -73,7 +73,7 @@ class Planner:
     def for_level(cls, played: bool) -> "Planner":
         """Before the first drag (the level clock is still stopped) try the whole-level search; if it
         empties the board, follow it (and plan again with it), else the quick solver."""
-        pl = cls(lambda b: solve(b) or solve(b, 300000, 3.0))  # no quick plan: search longer, don't idle
+        pl = cls(solve)  # quick: on a big layered board (level 22) longer searches only stalled the clock
 
         def opening(b):
             if not _one_colour(b):
