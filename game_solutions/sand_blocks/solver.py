@@ -85,7 +85,7 @@ def _moved(board: Board, i: int, o) -> Board:
     p = pits[i]
     pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells), p.axis)
     return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started,
-                 board.amounts, board.avoid, board.recent)
+                 board.amounts, board.avoid, board.recent, board.pools)
 
 
 def _total(board: Board) -> int:
@@ -240,8 +240,13 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
     slots = {}
     for x in base:
         k = g.spout(*x)
-        if k is not None and board.sand[k]:
+        if k is not None and k < g.cols and board.sand[k]:
             slots.setdefault(board.sand[k], set()).add(x)
+    for pool in board.pools:  # a glass lower in the board: beside it too
+        for x, colors in pool.items():
+            for color in colors:
+                if x in base:
+                    slots.setdefault(color, set()).add(x)
     kinds, start = [], []  # kind: (colour, shape from its top-left, axis); state: sorted (kind id, anchor)
     for p in board.pits:
         r0, c0 = min(r for r, _ in p.cells), min(c for _, c in p.cells)

@@ -39,14 +39,18 @@ def _filling(board: Board, walls: frozenset = frozenset()) -> bool:
     """Some pit sits under sand of its colour (it vanishes once full). A filling pit may also
     read as blocked (its label changes as it fills): blocked cells beyond the level's walls."""
     g = board.grid
-    return bool(board.blocked - walls) or any(g.spout(r, c) is not None and board.sand[g.spout(r, c)] == p.color
-                                              for p in board.pits for r, c in p.cells)
+    return bool(board.blocked - walls - g.glass) or any(
+        (g.spout(r, c) is not None and board.sand[g.spout(r, c)] == p.color) or
+        any(p.color in pool.get((r, c), ()) for pool in board.pools)
+        for p in board.pits for r, c in p.cells)
 
 
 def _one_colour(board: Board) -> bool:
     """Each glass holds one colour (level 20): what pours where is known for the whole level.
     Layered glass shows its next colour only later, so a whole-level plan would go stale."""
-    for sp, m in zip(board.grid.spouts(), board.amounts):
+    for k, (sp, m) in enumerate(zip(board.grid.spouts(), board.amounts)):
+        if k >= board.grid.cols:
+            continue  # a glass lower in the board is a pool (read_pools): any touching pit takes its colour
         if sp not in board.blocked and m:
             top = sorted(m.values(), reverse=True)
             if len(top) > 1 and top[1] > 0.03 * top[0]:
@@ -79,11 +83,14 @@ class Planner:
         def opening(b):
             if not _one_colour(b):
                 return solve(b, 300000, 3.0)
-            plan, done = deep_solve(b, 20.0)
+            # a glass lower in the board (level 22) shows new colours as it drains: plan all that
+            # can be placed now in one go, and again as the sand moves
+            pools = bool(b.pools)
+            plan, done = deep_solve(b, 20.0, partial=pools)
             print(f"  whole-level plan: {len(plan)} drags, {'empties the board' if done else 'not complete'}")
-            if done:
+            if done or (pools and plan):
                 pl.deep = True
-                pl.solver = lambda b: deep_solve(b, 4.0)[0] or solve(b)
+                pl.solver = lambda b: deep_solve(b, 4.0, partial=pools)[0] or solve(b)
                 return plan
             return solve(b, 300000, 3.0)
         if not played:

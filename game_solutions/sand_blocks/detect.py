@@ -76,6 +76,7 @@ class Board:
     amounts: List[Dict[str, int]] = field(default_factory=list)  # per column: sand pixels of each colour above it
     avoid: frozenset = frozenset()     # pit cell sets that drags failed to reach twice: plan around them
     recent: frozenset = frozenset()    # cell sets where the last few drags left pits: moving them again costs
+    pools: list = field(default_factory=list)  # glasses lower in the board: {cell touching it: colours it gives there}
 
     def matrix(self) -> List[str]:
         """The board as rows of text: '#' glass, 'X' wall or ice, '.' empty, else the pit's colour initial
@@ -475,6 +476,43 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True, colors=None):
     return sand, counts, grains, amounts
 
 
+def read_pools(a: np.ndarray, grid: Grid, colors, sand=None) -> list:
+    """Each glass lower in the board (not hanging from the top, level 22): a pit touching it fills
+    with the grains next to where it touches: under it, the lowest grains of that column (sand,
+    by spout); beside it, the grains along that side at that row (sand slides down as it drains,
+    so these change). [{cell touching the glass: colours it gives there}], colours among colors."""
+    mid = {rc for rc in grid.glass if rc[0] > 0 and not all((r, rc[1]) in grid.glass for r in range(rc[0]))}
+    out = []
+    while mid:
+        comp, stack = set(), [mid.pop()]
+        while stack:
+            rc = stack.pop()
+            comp.add(rc)
+            for nb in ((rc[0] + 1, rc[1]), (rc[0] - 1, rc[1]), (rc[0], rc[1] + 1), (rc[0], rc[1] - 1)):
+                if nb in mid:
+                    mid.discard(nb)
+                    stack.append(nb)
+        pool = {}
+        for r, c in comp:
+            for dc in (1, -1):  # beside it: a strip inside the glass along that side, at that row
+                rc = (r, c + dc)
+                if rc in comp or rc in grid.glass or rc in grid.walls or not 0 <= rc[1] < grid.cols:
+                    continue
+                xe = grid.x0 + (c + (dc > 0)) * grid.cw  # the glass's side edge
+                xs = sorted((int(xe - dc * 0.08 * grid.cw), int(xe - dc * 0.4 * grid.cw)))
+                nm = names_of(a[int(grid.y0 + (r - 0.3) * grid.ch):int(grid.y0 + (r + 0.7) * grid.ch), xs[0]:xs[1]], colors)
+                v, n = np.unique(nm[nm != ""], return_counts=True)
+                got = frozenset(str(k) for k, m in zip(v, n) if m >= 0.1 * nm.size)
+                if got:
+                    pool[rc] = pool.get(rc, frozenset()) | got
+            rc = (r + 1, c)  # under it: the column's lowest grains
+            k = grid.spout(*rc) if rc not in comp else None
+            if k is not None and sand is not None and sand[k] and rc not in grid.walls:
+                pool[rc] = pool.get(rc, frozenset()) | {sand[k]}
+        out.append(pool)
+    return out
+
+
 def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
     """Pits whose fill label reads past 0% ("0%" is two characters wide, "37%" three)."""
     white = label_white(a)
@@ -612,4 +650,5 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         pits = [p for p in pits if p not in ice]
     pits = [replace(p, axis=_arrow(_whites(a)[0], grid, p)) for p in pits]
     sand, counts, grains, amounts = read_sand(a, grid, any(p.color == "white" for p in pits), {p.color for p in pits})
-    return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts)
+    return Board(grid, pits, sand, counts, blocked, grains, started_pits(a, grid, pits), amounts,
+                 pools=read_pools(a, grid, {p.color for p in pits}, sand))
