@@ -127,8 +127,8 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
             return sum(len(reachable(nb, j)) for j in range(len(nb.pits)) if j not in nf)
         return max(cands[:40], key=room)[0] if cands else []
 
-    # nothing found yet (a deeper swap): search up to 3x longer rather than idle
-    late = lambda: time.time() > (t_end if cands else t_end + 2 * max_seconds)
+    # nothing found even with swaps allowed (a deeper swap): search up to 3x longer rather than idle
+    late = lambda: time.time() > (t_end if cands or churn_cost else t_end + 2 * max_seconds)
     while frontier and len(seen) < max_states and not late():
         nxt = []
         for b, fixed, moves in frontier:
