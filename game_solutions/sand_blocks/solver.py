@@ -85,7 +85,7 @@ def _moved(board: Board, i: int, o) -> Board:
     p = pits[i]
     pits[i] = Pit(p.color, frozenset((r + o[0], c + o[1]) for r, c in p.cells), p.axis)
     return Board(board.grid, pits, board.sand, board.colors_left, board.blocked, board.grains, board.started,
-                 board.amounts, board.avoid)
+                 board.amounts, board.avoid, board.recent)
 
 
 def _total(board: Board) -> int:
@@ -102,6 +102,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
     shortcut: only the lowest sand colour per column is known; sand under it shows up later,
     so the caller solves again on the live board after each drag."""
     begun = {i for i, p in enumerate(board.pits) if p.cells in board.started}
+    recent = {i for i, p in enumerate(board.pits) if p.cells in board.recent}
 
     def score(b):
         return [_score(p.cells, p.color, b, i in begun) for i, p in enumerate(b.pits)]
@@ -173,10 +174,13 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
                     nm = moves + [(i, path)]
                     # moving a pit that is already filling only pays if it lets more pits fill
                     churn = len({j for j, _ in nm if start[j] > 0})
+                    # a pit dragged a moment ago, or already taking sand, moved again and still not
+                    # placed: shuffling it back and forth wastes drags (level 22's yellow)
+                    churn2 = len({j for j, _ in nm if (j in recent or j in begun) and sc[j] == 0})
                     # placed pits weighed by the sand of their colour above them: swapping a
                     # stalled pit for one under a big heap pays for moving it
                     placed = sum(1 for v in sc if v > 0) - placed0
-                    rk = (placed + supply(nb, sc) - supply0 - churn_cost * churn, placed, sum(sc) - sum(start), -len(nm))  # no back-and-forth swaps as heaps shift
+                    rk = (placed + supply(nb, sc) - supply0 - churn_cost * churn - churn2, placed, sum(sc) - sum(start), -len(nm))  # no back-and-forth swaps as heaps shift
                     if rk[:3] > best_k[:3]:
                         best_k, cands = rk, [(nm, nb, nf)]
                     elif rk == best_k:

@@ -75,6 +75,7 @@ class Board:
     started: frozenset = frozenset()   # cell sets of the pits that have begun filling (label past 0%)
     amounts: List[Dict[str, int]] = field(default_factory=list)  # per column: sand pixels of each colour above it
     avoid: frozenset = frozenset()     # pit cell sets that drags failed to reach twice: plan around them
+    recent: frozenset = frozenset()    # cell sets where the last few drags left pits: moving them again costs
 
     def matrix(self) -> List[str]:
         """The board as rows of text: '#' glass, 'X' wall or ice, '.' empty, else the pit's colour initial

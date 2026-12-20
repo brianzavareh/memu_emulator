@@ -238,3 +238,14 @@ def test_label_split_l_with_label_in_its_foot():
     comp = {(5, 0), (6, 0), (6, 1), (7, 1), (8, 0), (8, 1)}
     parts = _split_by_labels(comp, {(5, 0), (8, 0)})
     assert sorted(map(sorted, parts)) == [[(5, 0), (6, 0), (6, 1)], [(7, 1), (8, 0), (8, 1)]]
+
+
+def test_solve_leaves_a_just_moved_pit_alone():
+    """Two ways to clear the spot under the red sand: move the yellow pit that was just parked
+    there (again), or the blue one. Level 22 shuffled the same yellow back and forth."""
+    from game_solutions.sand_blocks.solver import solve
+    b = board([("red", [(3, 0)]), ("yellow", [(0, 1)]), ("blue", [(1, 1)])], ["green", "red", "red"])
+    b = replace(b, pits=[b.pits[0], b.pits[1], Pit("blue", frozenset({(0, 2)}))])
+    plain = {b.pits[i].color for i, _ in solve(b)}
+    kept = {b.pits[i].color for i, _ in solve(replace(b, recent=frozenset({frozenset({(0, 1)})})))}
+    assert "red" in kept and "yellow" not in kept, (plain, kept)

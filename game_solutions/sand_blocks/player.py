@@ -68,6 +68,7 @@ class Planner:
         self.deep = False              # following a whole-level plan (deep_solve emptied the board on paper)
         self.held = None               # since when the queued drag waits for a filling pit to clear its way
         self.walls = None              # blocked cells of the level's first board
+        self.recent = deque(maxlen=4)  # cells of the pits the last drags moved
 
     @classmethod
     def for_level(cls, played: bool) -> "Planner":
@@ -92,7 +93,8 @@ class Planner:
     def next(self, board: Board) -> Optional[Move]:
         """The next drag for this board: the queued one if it still fits, else a fresh plan.
         A target a drag already failed to reach once gets another route; twice, another plan."""
-        mv = self._next(replace(board, avoid=frozenset(t for t, n in self.fails.items() if n >= 2)))
+        mv = self._next(replace(board, avoid=frozenset(t for t, n in self.fails.items() if n >= 2),
+                                recent=frozenset(self.recent)))
         if mv is not None and self.fails.get(shifted(board.pits[mv[0]], mv[1][-1]).cells) == 1:
             alt = reachable(board, mv[0], shuffle=True).get(mv[1][-1])
             mv = (mv[0], alt or mv[1])
@@ -142,13 +144,15 @@ class Planner:
     def started(self, board: Board, i: int, path) -> None:
         """A drag began: pop it, and if the queue runs dry after it, plan the board it should
         leave behind while the finger moves (the drag waits on adb, so this thread gets the CPU)."""
+        self.recent.append(shifted(board.pits[i], path[-1]).cells)
         if self.queue and self.queue[0][0] == board.pits[i]:
             self.queue.popleft()
         else:
             self.queue.clear()
         if self.queue:
             return
-        after = _moved(board, i, path[-1])
+        after = replace(_moved(board, i, path[-1]), recent=frozenset(self.recent),
+                        avoid=frozenset(t for t, n in self.fails.items() if n >= 2))
 
         def work():
             self._ahead = (_sig(after), self.solver(after))
