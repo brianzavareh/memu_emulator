@@ -94,7 +94,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
     placed0 = sum(1 for s in start if s > 0)
 
     def supply(b, sc):
-        """Sand of its colour above each placed pit, in steps of about a tenth of a column: a pit
+        """Sand of its colour above each placed pit, in steps of ~500 px (capped): a pit
         under a big heap of its colour drains it (and uncovers what's below) faster than one
         under a few stray grains."""
         if not b.amounts:
@@ -102,7 +102,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
         tot = 0
         for p, v in zip(b.pits, sc):
             if v > 0:
-                tot += sum(b.amounts[c].get(p.color, 0) for c in {c for _, c in p.cells}) // 2500
+                tot += min(10, sum(b.amounts[c].get(p.color, 0) for c in {c for _, c in p.cells}) // 500)
         return tot
 
     supply0 = supply(board, start)
@@ -112,7 +112,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
     fixed0 = frozenset()  # a filling pit may move once if that clears the way (it keeps its sand)
     key = lambda b: tuple(p.cells for p in b.pits)
     seen = {key(board)}
-    best_k, cands = (0, 0, 0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
+    best_k, cands = (0, 0, 0, 0), []  # cands: equally good plans of the fewest drags, with their end boards
     frontier = [(board, fixed0, [])]
     extra = 0
     t_end = time.time() + max_seconds  # the level clock runs: a good plan now beats a perfect one late
@@ -146,14 +146,16 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
                     nm = moves + [(i, path)]
                     # moving a pit that is already filling only pays if it lets more pits fill
                     churn = len({j for j, _ in nm if start[j] > 0})
-                    rk = (sum(1 for v in sc if v > 0) - placed0, -churn, supply(nb, sc) - supply0,
-                          sum(sc) - sum(start), -len(nm))
-                    if rk[:4] > best_k[:4]:
+                    # placed pits weighed by the sand of their colour above them: swapping a
+                    # stalled pit for one under a big heap pays for moving it
+                    placed = sum(1 for v in sc if v > 0) - placed0
+                    rk = (placed + supply(nb, sc) - supply0 - churn, placed, sum(sc) - sum(start), -len(nm))
+                    if rk[:3] > best_k[:3]:
                         best_k, cands = rk, [(nm, nb, nf)]
                     elif rk == best_k:
                         cands.append((nm, nb, nf))
                     nxt.append((nb, nf, nm))
-        if cands and best_k[0] == want:
+        if cands and best_k[1] == want:
             extra += 1  # every pit that can is placed: a couple more drags may still buy a bigger heap
             if extra > 5:
                 return pick()
