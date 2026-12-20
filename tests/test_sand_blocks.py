@@ -59,7 +59,7 @@ def test_solve_plans_the_whole_level():
     b = board([("red", [(3, 0)]), ("blue", [(3, 2)])], ["blue", "red", "red"])
     moves = solve(b)
     placed = {b.pits[i].color: path[-1] for i, path in moves}
-    assert placed == {"red": (-3, 1), "blue": (-3, -2)}
+    assert placed["blue"] == (-3, -2) and placed["red"] in ((-3, 1), (-3, 2))  # equal spots: picked at random
     assert b.matrix() == ["brr", "...", "...", "...", "r.b"]
 
 
@@ -207,3 +207,26 @@ def test_failed_target_gets_another_route_then_another_plan():
         i, path = p.next(b)
         assert shifted(b.pits[i], path[-1]).cells != target.cells
         p.reset()
+
+
+def test_deep_solve_empties_a_lanes_board():
+    """Level 20 in small: blues sit in the red lane and reds in the blue lane, walls between the
+    lanes, one open row below and an empty side lane to park in. The whole-level plan has to park
+    pits to swap them; replayed drag by drag (each path free, a pit at its box vanishes) it
+    empties the board."""
+    from game_solutions.sand_blocks.player import shifted
+    from game_solutions.sand_blocks.solver import deep_solve
+    g = Grid(0, 0, 100, 100, 4, 5, glass=frozenset({(0, 0), (0, 2)}))
+    walls = frozenset({(0, 1), (1, 1), (2, 1), (0, 3), (1, 3), (2, 3)})
+    b = Board(g, [Pit("blue", frozenset({(1, 0)})), Pit("blue", frozenset({(2, 0)})),
+                  Pit("red", frozenset({(1, 2)})), Pit("red", frozenset({(2, 2)}))],
+              ["red", None, "blue", None, None], blocked=walls)
+    plan, done = deep_solve(b, 5.0)
+    assert done
+    for pit, path in plan:
+        i = b.pits.index(pit)
+        assert reachable(b, i).get(path[-1]) == path
+        moved = shifted(pit, path[-1])
+        home = any(g.spout(r, c) is not None and b.sand[g.spout(r, c)] == pit.color for r, c in moved.cells)
+        b = replace(b, pits=[q for q in b.pits if q != pit] + ([] if home else [moved]))
+    assert not b.pits

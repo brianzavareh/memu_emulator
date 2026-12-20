@@ -1,5 +1,6 @@
 """Pick the next pit move: slide a pit (whole-cell steps, around the other pits) so that as many of
 its top cells as possible sit under sand of its own colour."""
+import heapq
 import random
 import time
 from collections import deque
@@ -218,3 +219,123 @@ def plan(board: Board, max_states: int = 30000) -> Optional[Move]:
     """First drag of solve()."""
     moves = solve(board, max_states)
     return moves[0] if moves else None
+
+
+def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7):
+    """The whole level on the board matrix (walls, glass, pits, free cells): each pit goes to a
+    cell under sand of its colour, where it fills and vanishes (freeing its cells), parking others
+    out of the way as needed. Weighted A* over board states; h = pits left plus a lower bound on
+    the parking drags (pairs of pits that stand on each other's route can't both go straight).
+    Returns (drags as (pit before the drag, path of offsets), done: every pit has a box and the
+    plan empties the board). Not done: the drags to the best state found in time.
+    shortcut: a pit vanishes the moment it is placed (on screen it fills for a while: the
+    caller waits for the cell), and sand amounts are taken as enough for every pit."""
+    g = board.grid
+    base = frozenset((r, c) for r in range(g.rows) for c in range(g.cols)
+                     if (r, c) not in g.glass and (r, c) not in board.blocked)
+    slots = {}
+    for x in base:
+        k = g.spout(*x)
+        if k is not None and board.sand[k]:
+            slots.setdefault(board.sand[k], set()).add(x)
+    kinds, start = [], []  # kind: (colour, shape from its top-left, axis); state: sorted (kind id, anchor)
+    for p in board.pits:
+        r0, c0 = min(r for r, _ in p.cells), min(c for _, c in p.cells)
+        kind = (p.color, frozenset((r - r0, c - c0) for r, c in p.cells), p.axis)
+        if kind not in kinds:
+            kinds.append(kind)
+        start.append((kinds.index(kind), (r0, c0)))
+    steps = [{"h": ((0, 1), (0, -1)), "v": ((1, 0), (-1, 0))}.get(k[2], ((1, 0), (-1, 0), (0, 1), (0, -1)))
+             for k in kinds]
+    cells_at = lambda kid, a: frozenset((a[0] + dr, a[1] + dc) for dr, dc in kinds[kid][1])
+    vanish = lambda kid, a: bool(cells_at(kid, a) & slots.get(kinds[kid][0], set()))
+
+    def route(kid):
+        """anchor -> cells to cross to reach a box of its colour on the empty board (one shortest way)."""
+        fits = lambda a: cells_at(kid, a) <= base
+        nxt, q = {}, deque()
+        for a in [(r, c) for r in range(-3, g.rows) for c in range(-3, g.cols) if fits((r, c))]:
+            if vanish(kid, a):
+                nxt[a] = None
+                q.append(a)
+        while q:
+            a = q.popleft()
+            for sr, sc in steps[kid]:
+                b = (a[0] - sr, a[1] - sc)
+                if b not in nxt and fits(b):
+                    nxt[b] = a
+                    q.append(b)
+        out = {}
+        for a in nxt:
+            cs, b = set(), nxt[a]
+            while b is not None:
+                cs |= cells_at(kid, b)
+                b = nxt[b]
+            out[a] = frozenset(cs - cells_at(kid, a))
+        return out
+    routes = [route(k) for k in range(len(kinds))]
+    done = all(a in routes[k] for k, a in start)
+
+    def h(st):
+        occ = {x: j for j, (k, a) in enumerate(st) for x in cells_at(k, a)}
+        blk = {j: {occ[x] for x in routes[k][a] if x in occ}
+               for j, (k, a) in enumerate(st) if a in routes[k] and not vanish(k, a)}
+        used, extra = set(), 0
+        for j, bs in blk.items():
+            if j not in used:
+                q = next((q for q in bs if q not in used and q in blk and j in blk[q]), None)
+                if q is not None:
+                    used |= {j, q}
+                    extra += 1
+        return len(blk) + extra
+
+    def moves(st):
+        occ = set().union(*(cells_at(k, a) for k, a in st)) if st else set()
+        for j, (k, a) in enumerate(st):
+            if vanish(k, a):
+                continue  # filling: stays put
+            free = (base - occ) | cells_at(k, a)
+            par, q = {a: None}, deque([a])
+            while q:
+                x = q.popleft()
+                for sr, sc in steps[k]:
+                    y = (x[0] + sr, x[1] + sc)
+                    if y not in par and cells_at(k, y) <= free:
+                        par[y] = x
+                        q.append(y)
+            for y in par:
+                if y != a:
+                    yield j, y, par
+
+    st0 = tuple(sorted(start))
+    t_end, cnt = time.time() + max_seconds, 0
+    h0 = h(st0)
+    heap, prev, gbest, best = [(w * h0, 0, 0, st0, h0)], {st0: None}, {st0: 0}, (h0, 0, st0)
+    while heap and time.time() < t_end:
+        _, gm, _, st, hs = heapq.heappop(heap)
+        if gm > gbest[st]:
+            continue
+        if (hs, gm) < best[:2]:
+            best = (hs, gm, st)
+        if hs == 0:
+            break
+        for j, y, par in moves(st):
+            k, a = st[j]
+            ns = st[:j] + st[j + 1:] if vanish(k, y) else tuple(sorted(st[:j] + ((k, y),) + st[j + 1:]))
+            if gbest.get(ns, 1 << 30) <= gm + 1:
+                continue
+            gbest[ns] = gm + 1
+            path, x = [], y
+            while x is not None:
+                path.append(x)
+                x = par[x]
+            prev[ns] = (st, k, a, path[::-1])
+            hn = h(ns)
+            cnt += 1
+            heapq.heappush(heap, (gm + 1 + w * hn, gm + 1, -cnt, ns, hn))  # ties: newest (deepest) first
+    plan, st = [], best[2]
+    while prev[st] is not None:
+        ps, k, a, path = prev[st]
+        plan.append((Pit(kinds[k][0], cells_at(k, a), kinds[k][2]), [(x[0] - a[0], x[1] - a[1]) for x in path]))
+        st = ps
+    return plan[::-1], done and best[0] == 0

@@ -16,7 +16,7 @@ from typing import Callable, Optional, Tuple
 import numpy as np
 
 from .detect import Board, Pit, cell_color, read_board
-from .solver import Move, _moved, reachable, solve
+from .solver import Move, _moved, deep_solve, reachable, solve
 
 
 def shifted(p: Pit, o) -> Pit:
@@ -35,6 +35,24 @@ def _sig(b: Board):
     return frozenset(b.pits), b.blocked, b.avoid
 
 
+def _filling(board: Board) -> bool:
+    """Some pit sits under sand of its colour (it vanishes once full)."""
+    g = board.grid
+    return any(g.spout(r, c) is not None and board.sand[g.spout(r, c)] == p.color
+               for p in board.pits for r, c in p.cells)
+
+
+def _one_colour(board: Board) -> bool:
+    """Each glass holds one colour (level 20): what pours where is known for the whole level.
+    Layered glass shows its next colour only later, so a whole-level plan would go stale."""
+    for sp, m in zip(board.grid.spouts(), board.amounts):
+        if sp not in board.blocked and m:
+            top = sorted(m.values(), reverse=True)
+            if len(top) > 1 and top[1] > 0.03 * top[0]:
+                return False
+    return bool(board.amounts)
+
+
 class Planner:
     def __init__(self, solver: Callable[[Board], list] = solve, opening: Optional[Callable[[Board], list]] = None):
         """opening: the first plan of a level, made before the first drag starts the level clock:
@@ -46,6 +64,28 @@ class Planner:
         self.queue = deque()           # (pit as it stands before its drag, path of offsets)
         self._ahead = None             # (signature of a predicted board, its plan)
         self._thread = None
+        self.deep = False              # following a whole-level plan (deep_solve emptied the board on paper)
+        self.held = None               # since when the queued drag waits for a filling pit to clear its way
+
+    @classmethod
+    def for_level(cls, played: bool) -> "Planner":
+        """Before the first drag (the level clock is still stopped) try the whole-level search; if it
+        empties the board, follow it (and plan again with it), else the quick solver."""
+        pl = cls(lambda b: solve(b) or solve(b, 300000, 3.0))  # no quick plan: search longer, don't idle
+
+        def opening(b):
+            if not _one_colour(b):
+                return solve(b, 300000, 3.0)
+            plan, done = deep_solve(b, 20.0)
+            print(f"  whole-level plan: {len(plan)} drags, {'empties the board' if done else 'not complete'}")
+            if done:
+                pl.deep = True
+                pl.solver = lambda b: deep_solve(b, 6.0)[0] or solve(b)
+                return plan
+            return solve(b, 300000, 3.0)
+        if not played:
+            pl.opening = opening
+        return pl
 
     def next(self, board: Board) -> Optional[Move]:
         """The next drag for this board: the queued one if it still fits, else a fresh plan.
@@ -74,7 +114,13 @@ class Planner:
                 i = board.pits.index(pit)
                 free_path = reachable(board, i).get(path[-1])
                 if free_path is not None:
+                    self.held = None
                     return i, free_path  # same target, by a path that is free now
+                # a whole-level plan: a pit still filling shuts the way (it vanishes soon): wait for it
+                if self.deep and _filling(board) and time.time() - (self.held or time.time()) < 12:
+                    self.held = self.held or time.time()
+                    return None
+        self.held = None
         self.wait()
         if self._ahead and self._ahead[0] == _sig(board):
             plan = self._ahead[1]      # solved during the last drag, for exactly this board
@@ -84,7 +130,7 @@ class Planner:
             if plan:
                 print("  board:\n    " + "\n    ".join(board.matrix()) + f"\n  plan: {len(plan)} drags")
         self._ahead = None
-        self.queue = deque((board.pits[i], path) for i, path in plan)
+        self.queue = deque((board.pits[i] if isinstance(i, int) else i, path) for i, path in plan)
         if not self.queue:
             return None
         return board.pits.index(self.queue[0][0]), self.queue[0][1]

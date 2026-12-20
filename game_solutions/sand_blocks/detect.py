@@ -220,9 +220,8 @@ def find_grid(a: np.ndarray, box=None) -> Optional[Grid]:
     spans = [(left + x0, left + x1) for x0, x1 in _spans(np.where(groove[top:bottom, left:right].sum(0) > 50)[0])
              if x1 - x0 >= 2]  # inside the frame: dark edges outside it aren't grooves
     cw = _pitch([(x0 + x1) / 2 for x0, x1 in spans]) if len(spans) >= 2 else None
-    ec = _empty_cell_pitch(a, box)
-    if not cw or (ec and abs(cw - ec) > 0.3 * ec):  # lane walls' shadows aren't grooves (level 20)
-        cw = ec
+    # the empty cells' own width decides when seen: lane walls' shadows look like grooves (level 20)
+    cw = _empty_cell_pitch(a, box) or cw
     if cw:
         cols = round((right - left) / cw)
     else:
