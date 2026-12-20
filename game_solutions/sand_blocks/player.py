@@ -35,11 +35,12 @@ def _sig(b: Board):
     return frozenset(b.pits), b.blocked, b.avoid
 
 
-def _filling(board: Board) -> bool:
-    """Some pit sits under sand of its colour (it vanishes once full)."""
+def _filling(board: Board, walls: frozenset = frozenset()) -> bool:
+    """Some pit sits under sand of its colour (it vanishes once full). A filling pit may also
+    read as blocked (its label changes as it fills): blocked cells beyond the level's walls."""
     g = board.grid
-    return any(g.spout(r, c) is not None and board.sand[g.spout(r, c)] == p.color
-               for p in board.pits for r, c in p.cells)
+    return bool(board.blocked - walls) or any(g.spout(r, c) is not None and board.sand[g.spout(r, c)] == p.color
+                                              for p in board.pits for r, c in p.cells)
 
 
 def _one_colour(board: Board) -> bool:
@@ -66,6 +67,7 @@ class Planner:
         self._thread = None
         self.deep = False              # following a whole-level plan (deep_solve emptied the board on paper)
         self.held = None               # since when the queued drag waits for a filling pit to clear its way
+        self.walls = None              # blocked cells of the level's first board
 
     @classmethod
     def for_level(cls, played: bool) -> "Planner":
@@ -80,7 +82,7 @@ class Planner:
             print(f"  whole-level plan: {len(plan)} drags, {'empties the board' if done else 'not complete'}")
             if done:
                 pl.deep = True
-                pl.solver = lambda b: deep_solve(b, 6.0)[0] or solve(b)
+                pl.solver = lambda b: deep_solve(b, 4.0)[0] or solve(b)
                 return plan
             return solve(b, 300000, 3.0)
         if not played:
@@ -108,6 +110,8 @@ class Planner:
             self.fails.clear()
 
     def _next(self, board: Board) -> Optional[Move]:
+        if self.walls is None:
+            self.walls = board.blocked
         if self.queue:
             pit, path = self.queue[0]
             if pit in board.pits and shifted(pit, path[-1]).cells not in board.avoid:
@@ -116,10 +120,10 @@ class Planner:
                 if free_path is not None:
                     self.held = None
                     return i, free_path  # same target, by a path that is free now
-                # a whole-level plan: a pit still filling shuts the way (it vanishes soon): wait for it
-                if self.deep and _filling(board) and time.time() - (self.held or time.time()) < 12:
-                    self.held = self.held or time.time()
-                    return None
+            # a whole-level plan: a pit still filling shuts the way (it vanishes soon): wait for it
+            if self.deep and _filling(board, self.walls) and time.time() - (self.held or time.time()) < 12:
+                self.held = self.held or time.time()
+                return None
         self.held = None
         self.wait()
         if self._ahead and self._ahead[0] == _sig(board):
