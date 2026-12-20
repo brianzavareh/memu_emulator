@@ -162,3 +162,11 @@ def test_mid_board_glass_and_arrow_pits():
     assert set(reachable(b, 0)) == {(0, 0), (0, 1), (0, 2)}  # never up: arrow pits keep their row
     assert plan(b)[1][-1] == (0, 2)
     assert list(names_of(np.array([[5, 110, 92], [19, 69, 57]]))) == ["teal", ""]  # sand; a pit's dark inside
+
+
+def test_label_split_tall_pit_over_wide_pit():
+    """Level 19: a 1x2 pit standing on a 2x2 of the same colour, labels at (0,1) and (2,0)."""
+    from game_solutions.sand_blocks.detect import _split_by_labels
+    comp = {(0, 1), (1, 1), (2, 0), (2, 1), (3, 0), (3, 1)}
+    parts = sorted(map(sorted, _split_by_labels(comp, {(0, 1), (2, 0)})))
+    assert parts == [[(0, 1), (1, 1)], [(2, 0), (2, 1), (3, 0), (3, 1)]]
