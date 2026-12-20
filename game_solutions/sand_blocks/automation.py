@@ -56,7 +56,8 @@ def buttons(img: np.ndarray) -> List[Tuple[str, Tuple[int, int]]]:
     green = ((g > 170) & (r < 140) & (b < 110)).astype(np.uint8)
     red = ((r > 180) & (g < 80) & (b < 90)).astype(np.uint8)  # a hard level's "LEVEL 12" button
     out = []
-    for m in (green, red):
+    grey = ((img.max(-1) < 115) & (img.min(-1) > 45) & (np.ptp(img, -1) < 30)).astype(np.uint8)  # "very hard"
+    for m in (green, red, grey):
         m[:400] = 0
         _, _, stats, _ = cv2.connectedComponentsWithStats(m)
         out += [(t, xy) for t, xy in _read_buttons(img, stats) if m is green or LEVEL_BUTTON.fullmatch(t)]
