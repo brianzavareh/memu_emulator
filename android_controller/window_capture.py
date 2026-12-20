@@ -200,7 +200,10 @@ def capture_window(title: str, device_size: Tuple[int, int], child_class: str = 
     long_side, short_side = max(device_size), min(device_size)
     size = (long_side, short_side) if w >= h else (short_side, long_side)
     if (w, h) != size:
-        buf = cv2.resize(buf, size, interpolation=cv2.INTER_AREA)
+        # a window bigger than the device is an upscale of the device frame: sample it (nearest)
+        # instead of averaging, which blends neighbouring small dots into colours that aren't there
+        bigger = w >= size[0] and h >= size[1]
+        buf = cv2.resize(buf, size, interpolation=cv2.INTER_NEAREST if bigger else cv2.INTER_AREA)
     buf = cv2.cvtColor(buf, cv2.COLOR_BGRA2RGBA)
     buf[:, :, 3] = 255
     return Image.fromarray(buf, "RGBA")
