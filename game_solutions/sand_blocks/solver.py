@@ -76,7 +76,7 @@ def _total(board: Board) -> int:
     return sum(_score(p.cells, p.color, board) for p in board.pits)
 
 
-def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> List[Move]:
+def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn_cost: int = 3) -> List[Move]:
     """Whole-level drag sequence on the live board: breadth-first over whole-board states, so the
     first plan found for a result has the fewest drags. A pit placed under sand of its colour
     stays put while it fills (an obstacle for later drags); a pit already filling moves only when
@@ -151,7 +151,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
                     # placed pits weighed by the sand of their colour above them: swapping a
                     # stalled pit for one under a big heap pays for moving it
                     placed = sum(1 for v in sc if v > 0) - placed0
-                    rk = (placed + supply(nb, sc) - supply0 - 3 * churn, placed, sum(sc) - sum(start), -len(nm))  # 3: no back-and-forth swaps as heaps shift
+                    rk = (placed + supply(nb, sc) - supply0 - churn_cost * churn, placed, sum(sc) - sum(start), -len(nm))  # no back-and-forth swaps as heaps shift
                     if rk[:3] > best_k[:3]:
                         best_k, cands = rk, [(nm, nb, nf)]
                     elif rk == best_k:
@@ -162,6 +162,8 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> Li
             if extra > 5:
                 return pick()
         frontier = nxt
+    if not cands and churn_cost:  # the endgame: any swap that helps beats idling
+        return solve(board, max_states, max_seconds, 0)
     return pick()
 
 
