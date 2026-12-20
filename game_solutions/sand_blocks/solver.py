@@ -14,8 +14,11 @@ def _score(cells, color, board, started: bool = False) -> int:
     grains of its colour (they finish it); an empty pit would only stall on them."""
     g = board.grid
     grains = board.grains if started and board.grains else None
+    # in a mixed heap every colour shows a grain or two at the bottom: count those only when the
+    # column still holds a fair amount of the colour, else the stalled pit blocks a better one
+    some = lambda c: not board.amounts or board.amounts[c].get(color, 0) >= 100
     return sum(1 for r, c in cells if r == g.top(c) and
-               (board.sand[c] == color or (grains is not None and color in grains[c])))
+               (board.sand[c] == color or (grains is not None and color in grains[c] and some(c))))
 
 
 def reachable(board: Board, i: int):
