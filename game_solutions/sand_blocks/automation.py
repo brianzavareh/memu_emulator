@@ -86,6 +86,21 @@ def _read_buttons(img, stats):
     return out
 
 
+def tap_to_claim(img: np.ndarray) -> Optional[Tuple[int, int]]:
+    """Where a free reward screen says "Tap to claim!" (white text near the bottom), else None."""
+    from studio.puzzle import _tesseract
+    h = img.shape[0]
+    band = img[int(h * 0.82):int(h * 0.92)]
+    text_px = band.min(2) > 200
+    if text_px.mean() < 0.003:
+        return None
+    gray = np.where(text_px, 0, 255).astype(np.uint8)
+    if "tap to claim" not in _tesseract().image_to_string(gray, config="--psm 6").lower():
+        return None
+    ys, xs = np.nonzero(text_px)
+    return int(xs.mean()), int(h * 0.82 + ys.mean())
+
+
 def in_game(c, vm) -> bool:
     """Back out of anything that isn't the game (the Play Store purchase sheet, an ad page)."""
     focus = c.execute_adb_command(vm, "dumpsys window | grep mCurrentFocus") or ""
@@ -255,6 +270,13 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                 idle = time.time()
                 break
         else:
+            claim = None if btns or boards or time.time() - idle < 2 else tap_to_claim(img)
+            if claim:  # a free reward screen ("Adventure Rewards: Tap to claim!"): it takes nothing
+                print(f"  {time.time() - t0:6.1f}s tap 'tap to claim'")
+                c.tap(vm, claim[0] + random.randint(-20, 20), claim[1] + random.randint(-5, 5))
+                idle = time.time()
+                time.sleep(random.uniform(0.8, 1.1))
+                continue
             x = red_close(img)
             if x and btns and played and not retry:
                 # out of time on a level this run played: stop on the popup (the board stays behind
