@@ -21,7 +21,14 @@ def _score(cells, color, board, started: bool = False) -> int:
     some = lambda k: not board.amounts or board.amounts[k].get(color, 0) >= max(3, min(100, 0.25 * left))
     ks = [g.spout(r, c) for r, c in cells]
     return sum(1 for k in ks if k is not None and
-               (board.sand[k] == color or (grains is not None and color in grains[k] and some(k))))
+               (board.sand[k] == color or (grains is not None and color in grains[k] and some(k)
+                                           and not _held(board, k, color))))
+
+
+def _held(board: Board, k: int, color: str) -> bool:
+    """A heap of another colour at the bottom of spout k holds back the grains of this one (they drip, at best)."""
+    low = board.sand[k]
+    return low not in (None, color) and (not board.amounts or board.amounts[k].get(low, 0) >= 100)
 
 
 def reachable(board: Board, i: int):
@@ -107,6 +114,7 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
         for p, v in zip(b.pits, sc):
             if v > 0:
                 ks = {b.grid.spout(r, c) for r, c in p.cells} - {None}
+                ks = [k for k in ks if b.sand[k] in (None, p.color)]  # sand under another colour can't pour yet
                 tot += min(10, sum(b.amounts[k].get(p.color, 0) for k in ks) // 500)
         return tot
 
@@ -130,8 +138,8 @@ def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5, churn
             return sum(len(reachable(nb, j)) for j in range(len(nb.pits)) if j not in nf)
         return max(cands[:40], key=room)[0] if cands else []
 
-    # nothing found even with swaps allowed (a deeper swap): search up to 3x longer rather than idle
-    late = lambda: time.time() > (t_end if cands or churn_cost else t_end + 2 * max_seconds)
+    # nothing found even with swaps allowed (a deeper swap): search up to 2x longer rather than idle
+    late = lambda: time.time() > (t_end if cands or churn_cost else t_end + max_seconds)
     while frontier and len(seen) < max_states and not late():
         nxt = []
         for b, fixed, moves in frontier:
@@ -180,7 +188,8 @@ def _last_grains(board: Board) -> List[Move]:
     g = board.grid
 
     def under(cells, color):
-        return sum(board.amounts[g.spout(r, c)].get(color, 0) for r, c in cells if g.spout(r, c) is not None)
+        ks = {g.spout(r, c) for r, c in cells} - {None}
+        return sum(board.amounts[k].get(color, 0) for k in ks if not _held(board, k, color))
     best, move = 0, []
     for i, p in enumerate(board.pits):
         now = under(p.cells, p.color)

@@ -177,3 +177,17 @@ def test_blended_grain_goes_to_a_pit_colour():
     px = np.array([[235, 110, 40], [235, 61, 62]])
     assert list(names_of(px)) == ["orange", "red"]
     assert list(names_of(px, {"red", "yellow"})) == ["red", "red"]
+
+
+def test_pit_under_another_colours_heap_is_not_placed():
+    """Level 15 dead end: a filling red pit sat under a green heap (red only on top of it), the
+    green pit sat elsewhere, and the bot waited. The green heap holds the red back: swap them."""
+    from game_solutions.sand_blocks.solver import solve
+    b = board([("red", [(0, 0)]), ("green", [(0, 2)])], ["green", None, "red"])
+    b = Board(b.grid, b.pits, b.sand, grains=[frozenset({"green", "red"}), frozenset(), frozenset({"red"})],
+              started=frozenset(p.cells for p in b.pits),
+              amounts=[{"green": 900, "red": 900}, {}, {"red": 600}])
+    from game_solutions.sand_blocks.solver import _moved
+    for i, path in solve(b):
+        b = _moved(b, i, path[-1])
+    assert {p.color: sorted(p.cells) for p in b.pits} == {"red": [(0, 2)], "green": [(0, 0)]}
