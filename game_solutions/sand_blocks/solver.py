@@ -16,7 +16,9 @@ def _score(cells, color, board, started: bool = False) -> int:
     grains = board.grains if started and board.grains else None
     # in a mixed heap every colour shows a grain or two at the bottom: count those only when the
     # column still holds a fair amount of the colour, else the stalled pit blocks a better one
-    some = lambda c: not board.amounts or board.amounts[c].get(color, 0) >= 100
+    # (in the endgame only a few grains are left anywhere: then where most of them lie counts)
+    left = sum(m.get(color, 0) for m in board.amounts) if board.amounts else 0
+    some = lambda c: not board.amounts or board.amounts[c].get(color, 0) >= max(15, min(100, 0.25 * left))
     return sum(1 for r, c in cells if r == g.top(c) and
                (board.sand[c] == color or (grains is not None and color in grains[c] and some(c))))
 

@@ -241,7 +241,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                     Image.fromarray(img.astype(np.uint8)).save(TRACE / f"loop_{time.strftime('%H%M%S')}.png")
                     print("Stuck: tapping buttons doesn't start a level (out of lives?); screen saved in traces/.")
                     return 1
-                print(f"  tap '{text}'")
+                print(f"  {time.time() - t0:6.1f}s tap '{text}'")
                 for p in planners.values():
                     p.reset()
                 planners.clear()
@@ -265,9 +265,9 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
                     return 1
                 print("  close popup (out of time?)")
                 c.tap(vm, *x)
-                time.sleep(1.5)  # let it animate away before looking again
+                time.sleep(random.uniform(0.8, 1.1))  # let it animate away before looking again
                 idle = time.time()
-        time.sleep(random.uniform(1.0, 1.6))
+        time.sleep(random.uniform(0.3, 0.6))  # popups and screens: look again soon, every second counts
     return 0
 
 

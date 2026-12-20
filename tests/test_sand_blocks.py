@@ -134,3 +134,12 @@ def test_labels_split_one_colour_area_into_pits():
     parts = _split_by_labels(comp, {(0, 3), (0, 5), (1, 2)})
     assert sorted(map(sorted, parts)) == [[(0, 3), (0, 4)], [(0, 5), (0, 6)], [(1, 2), (1, 3)]]
     assert _split_by_labels({(0, 0), (1, 0), (1, 1)}, {(0, 0)}) == [frozenset({(0, 0), (1, 0), (1, 1)})]
+
+
+def test_endgame_goes_where_the_last_grains_are():
+    from game_solutions.sand_blocks.solver import _score
+    b = board([("red", [(0, 0)])], [None, None, None])
+    b = Board(b.grid, b.pits, b.sand, blocked=frozenset(), grains=[{"red"}, {"red"}, set()],
+              started=frozenset({b.pits[0].cells}), amounts=[{"red": 10}, {"red": 60}, {}])
+    assert _score({(0, 0)}, "red", b, True) == 0  # a stray grain or two: not where the rest is
+    assert _score({(0, 1)}, "red", b, True) == 1  # most of the last red is here
