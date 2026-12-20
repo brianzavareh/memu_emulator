@@ -232,7 +232,7 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             # no digits (a price or coin cost), except the home screen's "LEVEL 11" play button
             if (any(w in text for w in SAFE_WORDS) and not any(ch.isdigit() for ch in text)) or \
                     LEVEL_BUTTON.fullmatch(text):
-                if "continue" in text:
+                if "continue" in text and played:  # (a new booster's intro has a Continue too)
                     won += 1
                     print(f"level won ({won})")
                 taps = taps + 1 if not played else 0
