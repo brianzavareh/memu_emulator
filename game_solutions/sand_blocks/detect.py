@@ -188,7 +188,8 @@ def find_grid(a: np.ndarray, box=None) -> Optional[Grid]:
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     groove = (r < 32) & (g < 32) & (b > 50) & (b < 90)   # dark lines between empty cells
     # lines are 3+ px wide; big pits can hide most of a line, so a low bar plus the width test
-    spans = [sp for sp in _spans(np.where(groove[top:bottom].sum(0) > 50)[0]) if sp[1] - sp[0] >= 2]
+    spans = [(left + x0, left + x1) for x0, x1 in _spans(np.where(groove[top:bottom, left:right].sum(0) > 50)[0])
+             if x1 - x0 >= 2]  # inside the frame: dark edges outside it aren't grooves
     cw = _pitch([(x0 + x1) / 2 for x0, x1 in spans]) if len(spans) >= 2 else None
     if not cw:
         cw = _empty_cell_pitch(a, box)
