@@ -276,6 +276,11 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             if grids and len(grids) > 1:
                 print(f"  {len(grids)} boards")
             lvl = level_number(img) if grids else None
+            for _ in range(6 if grids else 0):  # the badge can still be fading in: the level's file and film need it
+                if lvl:
+                    break
+                time.sleep(0.3)
+                lvl = level_number(grab(c, vm))
             saved = level.load(lvl) or {"boards": []}
             edits = [d if d and d.get("edited") else None for d in saved["boards"]]
             if grids and any(edits):

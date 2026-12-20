@@ -153,13 +153,13 @@ def record(level: Optional[int], k: int, board: Board, screen=None) -> Optional[
     old = d["boards"][k] or {}
     if old.get("edited"):
         return old
-    d["boards"][k] = {**to_json(board), **{f: old[f] for f in ("reveals", "solution", "attempts") if f in old}}
+    d["boards"][k] = {**to_json(board), **{f: old[f] for f in ("reveals", "solution", "attempts", "plan") if f in old}}
     LEVELS.mkdir(exist_ok=True)
     path(level).write_text(json.dumps(d, indent=1))
     if screen is not None:
         from PIL import Image
         Image.fromarray(screen.astype("uint8")).save(LEVELS / f"{level}.png")
-    return d["boards"][k] if old.get("solution") or old.get("reveals") else None
+    return d["boards"][k] if old.get("solution") or old.get("reveals") or old.get("plan") else None
 
 
 def opening(d: dict) -> list:
@@ -167,7 +167,7 @@ def opening(d: dict) -> list:
     finds the free way to the offset on the screen): Brian's from Studio, else the bot's fastest
     win. Followed by cells only, not by the sand model: a block that filled later than the model
     says still matches."""
-    moves = d.get("moves") or (d.get("solution") or {}).get("moves") or []
+    moves = d.get("moves") or (d.get("solution") or {}).get("moves") or (d.get("plan") or {}).get("moves") or []
     at = {frozenset(map(tuple, b["cells"])): _pit(b) for b in d["blocks"] + d.get("reveals", [])}
     out = []
     for mv in moves:
