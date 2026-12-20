@@ -258,6 +258,11 @@ def run(c, vm, levels: int = 1, use_guide: bool = False, retry: bool = False) ->
             mv = guide_move(board, script) if script else None
             if mv is None:
                 mv = planner.next(board)  # the queued drag if it still fits the board, else a new plan
+            if mv is None and played and time.time() - idle > 12:
+                print("  nothing to do for 12 s: a fresh plan or another drag")
+                mv = planner.unstick(board)  # never sit out the clock
+                if mv is None:
+                    idle = time.time() - 6  # no drag at all: look again in a few seconds
             if mv is not None:
                 break
         if boards and mv is None:

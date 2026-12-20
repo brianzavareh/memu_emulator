@@ -6,6 +6,7 @@ Mover follows one queued path exactly, then watches the target cells and returns
 pit is there, or tells where it stopped so the planner can take over from that spot.
 """
 import json
+import random
 import threading
 from dataclasses import replace
 import time
@@ -97,7 +98,7 @@ class Planner:
                 return solve(b, 300000, 3.0)
             # a glass lower in the board (level 22) shows new colours as it drains: plan all that
             # can be placed now in one go, and again as the sand moves
-            plan, done = deep_solve(b, 20.0, partial=pools)
+            plan, done = deep_solve(b, 45.0, partial=pools)  # the clock waits for the first drag
             print(f"  whole-level plan: {len(plan)} drags, {'empties the board' if done else 'not complete'}")
             if done or (pools and plan):
                 pl.deep = True
@@ -177,6 +178,24 @@ class Planner:
             return None  # (a saved queue whose first block isn't here yet: the next call holds or re-plans)
         i, path = board.pits.index(self.queue[0][0]), self.queue[0][1]
         return i, reachable(board, i).get(path[-1], path)  # saved queues keep only where each block goes
+
+    def unstick(self, board: Board) -> Optional[Move]:
+        """No drag for a while with the clock running (level 22, try 4: it waited for pits that
+        never filled, then quit): drop the queue and plan afresh; else a drag that puts a pit by
+        sand of its colour; else any free drag (another way, Brian's rule), never nothing."""
+        self.queue.clear()
+        self.held, self._ahead, self.opening = None, None, None
+        plan = solve(board)
+        if plan:
+            i, path = plan[0]
+            return (i if isinstance(i, int) else board.pits.index(i)), path
+        g = board.grid
+        gets = lambda p: any(p.color in pl.gives(x) for pl in board.pools for x in p.cells) or \
+            any(g.spout(*x) is not None and g.spout(*x) < g.cols and board.sand[g.spout(*x)] == p.color for x in p.cells)
+        moves = [(i, path) for i in range(len(board.pits)) for o, path in reachable(board, i).items()
+                 if o != (0, 0) and shifted(board.pits[i], o).cells not in self.recent]
+        good = [m for m in moves if gets(shifted(board.pits[m[0]], m[1][-1]))]
+        return random.choice(good or moves) if moves else None
 
     def started(self, board: Board, i: int, path) -> None:
         """A drag began: pop it, and if the queue runs dry after it, plan the board it should

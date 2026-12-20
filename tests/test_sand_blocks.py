@@ -338,3 +338,35 @@ def test_saved_queue_waits_for_the_block_under_the_ice():
     after = Board(g, [blue], ["red", None, "blue"])
     i, path = p.next(after)
     assert after.pits[i] == blue and path[-1] == (-2, 0)
+
+
+def test_glass_opening_gives_only_the_colour_at_its_foot():
+    """Level 22, try 4: a yellow pit beside the glass where red sits at the foot of its opening
+    got 11% and stopped. Beside a row: the layer at that row's foot; under the glass: the bottom."""
+    from game_solutions.sand_blocks.detect import Pool
+    pl = Pool(touch={(0, 1): (0.6, 1.6), (1, 0): (0.0, 0.03)},
+              layers=[("blue", 0.5), ("red", 0.3), ("yellow", 0.5)])
+    assert pl.gives((0, 1)) == {"red"} and pl.gives((1, 0)) == {"blue"}
+    assert pl.gives((0, 1), [0.0, 0.3, 0.5]) == {"yellow"}  # the blue drained: red sank below that foot
+
+
+def test_settle_fills_a_pit_partly_and_finishes_it_when_its_colour_comes_back():
+    """A blue pit under the glass takes the bottom blue and waits; a white pit drains the white
+    above it; the blue on top sinks and the waiting pit fills up."""
+    from game_solutions.sand_blocks.detect import Pool
+    from game_solutions.sand_blocks.solver import settle
+    pl = Pool(touch={(3, 0): (0.0, 0.03), (3, 1): (0.0, 0.03)}, layers=[("blue", 0.2), ("white", 0.1), ("blue", 0.2)])
+    th = ((0.2, 0.1, 0.2),)
+    out, th = settle([pl], th, [("b", frozenset({(3, 0)}), "blue", 0.4, 0.4)])
+    assert [(k, left) for k, _, _, left, _ in out] == [("b", 0.2)] and th == ((0.0, 0.1, 0.2),)
+    out, th = settle([pl], th, [("b", frozenset({(3, 0)}), "blue", 0.2, 0.4), ("w", frozenset({(3, 1)}), "white", 0.1, 0.1)])
+    assert out == [] and th == ((0.0, 0.0, 0.0),)
+
+
+def test_unstick_always_finds_a_drag():
+    """With the clock running the bot never sits idle: no plan still gives some free drag."""
+    from game_solutions.sand_blocks.player import Planner
+    g = Grid(0, 0, 100, 100, 2, 2)
+    b = Board(g, [Pit("red", frozenset({(1, 0)}))], [None, None])  # no sand of its colour anywhere
+    i, path = Planner().unstick(b)
+    assert i == 0 and path[-1] != (0, 0)

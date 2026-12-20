@@ -481,22 +481,31 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True, colors=None):
 class Pool:
     """A glass lower in the board (level 22). Its sand as layers from the bottom up (colour,
     thickness in cell heights); sand above falls down as any of it drains. The cells touching
-    it, each with the heights (cell heights above the sand's floor) it pours from: under it the
-    bottom grains, beside it the grains at that row."""
+    it, each with the heights (cell heights above the sand's floor) of its opening. Only the
+    grains at the bottom of an opening come out (level 22, try 4: a yellow pit beside a row whose
+    opening starts in red got 11% and stopped): under it the bottom layer, beside it the layer
+    at the foot of that row."""
     touch: dict
     layers: list
     cells: frozenset = frozenset()
     lip: float = 0.42  # the sand's floor over the bottom row's lower edge (cell heights)
 
-    def gives(self, cell, th=None) -> set:
-        """Colours a pit on the cell takes now (th: the layers' thicknesses, default as read)."""
-        lo, hi = self.touch.get(cell, (1, 0))
-        out, y = set(), 0.0
-        for (c, _), t in zip(self.layers, th or [t for _, t in self.layers]):
-            if t > 0 and y < hi and y + t > lo:
-                out.add(c)
+    def exposed(self, cell, th=None):
+        """(layer index, sand above the opening's foot in it) a pit on the cell drains now, or None
+        (th: the layers' thicknesses, default as read)."""
+        if cell not in self.touch:
+            return None
+        lo, y = self.touch[cell][0], 0.0
+        for i, t in enumerate(th or [t for _, t in self.layers]):
+            if t > 0.005 and y + t > lo + 1e-6:  # (thinner: crumbs a full pit left, they don't block)
+                return i, y + t - max(y, lo)
             y += max(t, 0)
-        return out
+        return None  # the sand is below the opening
+
+    def gives(self, cell, th=None) -> set:
+        """Colours a pit on the cell takes now."""
+        e = self.exposed(cell, th)
+        return {self.layers[e[0]][0]} if e else set()
 
 
 def pool_touch(cells, rows: int, cols: int, closed, lip: float = 0.42) -> dict:

@@ -358,6 +358,46 @@
     }
    ],
    "moves": [],
+   "reveals": [
+    {
+     "after": 7,
+     "color": "white",
+     "cells": [
+      [
+       2,
+       3
+      ],
+      [
+       2,
+       4
+      ],
+      [
+       3,
+       3
+      ]
+     ],
+     "axis": ""
+    },
+    {
+     "after": 8,
+     "color": "yellow",
+     "cells": [
+      [
+       2,
+       5
+      ],
+      [
+       3,
+       4
+      ],
+      [
+       3,
+       5
+      ]
+     ],
+     "axis": ""
+    }
+   ],
    "edited": false
   }
  ]

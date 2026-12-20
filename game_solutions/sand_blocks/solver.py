@@ -237,25 +237,54 @@ def pour_rates(board: Board) -> list:
     return [{c: sum(t for c2, t in pl.layers if c2 == c) / n for c, n in cells_of.items()} for pl in board.pools]
 
 
-def pour(pools, per_cell, cells, color, th):
-    """Layer thicknesses (per glass) after a pit on cells fills from a glass in the board, or
-    None if none gives it its colour there now."""
-    for q, pl in enumerate(pools):
-        for x in cells & pl.touch.keys():
-            if color in pl.gives(x, th[q]):
-                t, need = list(th[q]), len(cells) * per_cell[q][color]
-                lo, hi = pl.touch[x]
-                y, first = 0.0, None
-                for i, ((c, _), v) in enumerate(zip(pl.layers, t)):
-                    if first is None and c == color and v > 0 and y < hi and y + v > lo:
-                        first = i
-                    y += max(v, 0)
-                for i in range(first, len(t)):  # then that colour's layers above (they fall into place)
-                    if pl.layers[i][0] == color and need > 0:
-                        d = min(need, t[i])
-                        t[i], need = round(t[i] - d, 3), need - d
-                return th[:q] + (tuple(t),) + th[q + 1:]
-    return None
+def drain(pl, t: list, x, color, need: float) -> float:
+    """Sand of the colour a pit on cell x takes from glass pl (its layers' thicknesses t, changed
+    in place), at most need: the layer at the opening's foot, then the next ones while they are
+    that colour (they sink onto it)."""
+    e = pl.exposed(x, t)
+    if not e or pl.layers[e[0]][0] != color:
+        return 0.0
+    i, room, got = e[0], e[1], 0.0
+    while need - got > 1e-6 and i < len(t):
+        if t[i] > 0:
+            if pl.layers[i][0] != color:
+                break
+            d = min(need - got, room)
+            t[i], got = round(t[i] - d, 3), got + d
+        i += 1
+        room = t[i] if i < len(t) else 0
+    return got
+
+
+def settle(pools, th: tuple, pits: list):
+    """Glass sand pours into the pits at its openings, lowest opening first, again and again
+    while any takes some (a drained layer can bare the colour another pit waits for).
+    pits: [(key, cells, colour, left, full)]; a pit goes when full (all but crumbs: a pit
+    let go early would leave sand nothing else takes, under the next colours).
+    Returns (pits still there, left updated; layers)."""
+    t = [list(x) for x in th]
+    pits = list(pits)
+    foot = lambda e: min((pl.touch[x][0] for pl in pools for x in e[1] if x in pl.touch), default=99)
+    again = True
+    while again:
+        again = False
+        for n, (key, cells, color, left, full) in sorted(enumerate(pits), key=lambda e: foot(e[1])):
+            got = 0.0
+            for q, pl in enumerate(pools):
+                for x in sorted(cells & pl.touch.keys(), key=lambda x: pl.touch[x][0]):
+                    got += drain(pl, t[q], x, color, left - got)
+            if got > 1e-3:
+                left = round(left - got, 3)
+                pits[n] = (key, cells, color, left, full)
+                if left <= 0.02 * full + 2e-3:
+                    del pits[n]
+                again = True
+                break
+    return pits, tuple(tuple(x) for x in t)
+
+
+def full_need(pools, per_cell, cells, color) -> float:
+    return round(len(cells) * max((r.get(color, 0) for r in per_cell), default=0), 3) if pools else 0.0
 
 
 def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial: bool = False):
@@ -286,7 +315,6 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
                 for c, _ in pl.layers:
                     reach.setdefault(c, set()).add(x)
 
-    take = lambda cells, color, th: pour(pools, per_cell, cells, color, th)
     th0 = tuple(tuple(round(t, 3) for _, t in pl.layers) for pl in pools)
     kinds, start = [], []  # kind: (colour, shape from its top-left, axis); state: sorted (kind id, anchor)
 
@@ -296,8 +324,11 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
         if kind not in kinds:
             kinds.append(kind)
         return kinds.index(kind), (r0, c0)
+    full = lambda kid, a=(0, 0): full_need(pools, per_cell, kinds[kid][1], kinds[kid][0])
+    # a pit: (kind, anchor, sand it still needs from a glass; 0 without glasses)
     start = [kind_of(p) for p in board.pits]
-    later = [kind_of(p) for _, p in reveals]
+    start = [(k, a, full(k)) for k, a in start]
+    later = [(k, a, full(k)) for k, a in (kind_of(p) for _, p in reveals)]
     steps = [{"h": ((0, 1), (0, -1)), "v": ((1, 0), (-1, 0))}.get(k[2], ((1, 0), (-1, 0), (0, 1), (0, -1)))
              for k in kinds]
     cells_at = lambda kid, a: frozenset((a[0] + dr, a[1] + dc) for dr, dc in kinds[kid][1])
@@ -328,14 +359,14 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
             out[a] = frozenset(cs - cells_at(kid, a))
         return out
     routes = [route(k) for k in range(len(kinds))]
-    whole = all(a in routes[k] for k, a in start + later)
+    whole = all(a in routes[k] for k, a, _ in start + later)
     if not whole and not partial:
         return [], False  # some pit has no box of its colour yet: not a whole-level search
 
     def h(st):
-        occ = {x: j for j, (k, a) in enumerate(st) for x in cells_at(k, a)}
+        occ = {x: j for j, (k, a, _) in enumerate(st) for x in cells_at(k, a)}
         blk = {j: {occ[x] for x in routes[k][a] if x in occ}
-               for j, (k, a) in enumerate(st) if a in routes[k] and (k, a) not in filling0}
+               for j, (k, a, _) in enumerate(st) if a in routes[k] and (k, a) not in filling0}
         used, extra = set(), 0
         for j, bs in blk.items():
             if j not in used:
@@ -346,8 +377,8 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
         return len(blk) + extra
 
     def moves(st, nrev):
-        occ = set().union(hidden[nrev], *(cells_at(k, a) for k, a in st))
-        for j, (k, a) in enumerate(st):
+        occ = set().union(hidden[nrev], *(cells_at(k, a) for k, a, _ in st))
+        for j, (k, a, _) in enumerate(st):
             if (k, a) in filling0:
                 continue  # filling: stays put
             free = (base - occ) | cells_at(k, a)
@@ -363,52 +394,69 @@ def deep_solve(board: Board, max_seconds: float = 30.0, w: float = 1.7, partial:
                 if y != a:
                     yield j, y, par
 
-    filling0 = {(k, a) for k, a in start if vanish(k, a) or take(cells_at(k, a), kinds[k][0], th0)}
+    filling0 = {(k, a) for k, a, _ in start  # filling as read: stays put till it goes
+                if vanish(k, a) or any(kinds[k][0] in pl.gives(x, th0[q]) for q, pl in enumerate(pools) for x in cells_at(k, a))}
     st0 = (tuple(sorted(start)), th0, 0)  # pits, glass layers, pits come out from under the ice so far
     t_end, cnt = time.time() + max_seconds, 0
-    h0 = h(st0[0]) + len(reveals)
-    heap, prev, gbest, best = [(w * h0, 0, 0, st0, h0)], {st0: None}, {st0: 0}, (h0, 0, st0)
-    popped = stale = 0
-    while heap and time.time() < t_end:
-        _, gm, _, s, hs = heapq.heappop(heap)
-        if gm > gbest[s]:
-            continue
-        st, th, nrev = s
-        popped += 1
-        if hs < best[0]:
-            stale = popped
-        if (hs, gm) < best[:2]:
-            best = (hs, gm, s)
-        if hs == 0 or (partial and popped - stale > 3000):
-            break  # partial: pits left that can't be placed now would keep it searching to the deadline
-        for j, y, par in moves(st, nrev):
-            k, a = st[j]
-            th2 = None if vanish(k, y) or not pools else take(cells_at(k, y), kinds[k][0], th)
-            if vanish(k, y) or th2:
-                pits, nr = st[:j] + st[j + 1:], nrev
+
+    def search(root):
+        """Weighted A* from root till the goal, the deadline, or 3000 pops with no pit closer."""
+        nonlocal cnt
+        h0 = h(root[0]) + len(reveals) - root[2]
+        heap, prev, gbest, best = [(w * h0, 0, 0, root, h0)], {root: None}, {root: 0}, (h0, 0, root)
+        popped = stale = 0
+        while heap and time.time() < t_end:
+            _, gm, _, s, hs = heapq.heappop(heap)
+            if gm > gbest[s]:
+                continue
+            st, th, nrev = s
+            popped += 1
+            if hs < best[0]:
+                stale = popped
+            if (hs, gm) < best[:2]:
+                best = (hs, gm, s)
+            if hs == 0 or popped - stale > 3000:
+                break  # pits left that can't be placed from here would keep it searching to the deadline
+            for j, y, par in moves(st, nrev):
+                k, a, left = st[j]
+                pits, th2 = st[:j] + st[j + 1:], th
+                if not vanish(k, y):
+                    pits += ((k, y, left),)
+                    if pools:  # sand pours into it now, or into pits waiting for what its draining bares
+                        out, th2 = settle(pools, th, [(e, cells_at(*e[:2]), kinds[e[0]][0], e[2], full(e[0]))
+                                                      for e in pits if e[:2] not in filling0])
+                        pits = tuple(e for e in pits if e[:2] in filling0) + tuple((e[0], e[1], lf) for (e, _, _, lf, _) in out)
+                nr = nrev
                 while nr < len(reveals) and reveals[nr][0] <= len(start) + nr - len(pits) + len(filling0):
                     pits, nr = pits + (later[nr],), nr + 1  # its ice is gone: that many pits are finished
-                ns = (tuple(sorted(pits)), th2 or th, nr)
-            else:
-                ns = (tuple(sorted(st[:j] + ((k, y),) + st[j + 1:])), th, nrev)
-            if gbest.get(ns, 1 << 30) <= gm + 1:
-                continue
-            gbest[ns] = gm + 1
-            path, x = [], y
-            while x is not None:
-                path.append(x)
-                x = par[x]
-            prev[ns] = (s, k, a, path[::-1])
-            hn = h(ns[0]) + len(reveals) - ns[2]
-            cnt += 1
-            heapq.heappush(heap, (gm + 1 + w * hn, gm + 1, -cnt, ns, hn))  # ties: newest (deepest) first
-    plan, st = [], best[2]
-    while prev[st] is not None:
-        ps, k, a, path = prev[st]
-        plan.append((Pit(kinds[k][0], cells_at(k, a), kinds[k][2]), [(x[0] - a[0], x[1] - a[1]) for x in path]))
-        st = ps
+                ns = (tuple(sorted(pits)), th2, nr)
+                if gbest.get(ns, 1 << 30) <= gm + 1:
+                    continue
+                gbest[ns] = gm + 1
+                path, x = [], y
+                while x is not None:
+                    path.append(x)
+                    x = par[x]
+                prev[ns] = (s, k, a, path[::-1])
+                hn = h(ns[0]) + len(reveals) - ns[2]
+                cnt += 1
+                heapq.heappush(heap, (gm + 1 + w * hn, gm + 1, -cnt, ns, hn))  # ties: newest (deepest) first
+        return best, prev
+
+    plan, root = [], st0
+    while True:
+        best, prev = search(root)
+        part, st = [], best[2]
+        while prev[st] is not None:
+            ps, k, a, path = prev[st]
+            part.append((Pit(kinds[k][0], cells_at(k, a), kinds[k][2]), [(x[0] - a[0], x[1] - a[1]) for x in path]))
+            st = ps
+        plan += part[::-1]
+        if best[0] == 0 or best[2] == root or time.time() >= t_end:
+            break
+        root = best[2]  # stuck short of the goal: keep the drags to the best board so far, search on from it
     allslots = {c: slots.get(c, set()) | reach.get(c, set()) for c in set(slots) | set(reach)}
-    return _interleave(board, plan[::-1], allslots), whole and best[0] == 0
+    return _interleave(board, plan, allslots), whole and best[0] == 0
 
 
 def _interleave(board: Board, plan, slots, gap: int = 2):
@@ -454,6 +502,8 @@ def _interleave(board: Board, plan, slots, gap: int = 2):
                 break
         d = todo.pop(pick)
         nxt = step(pits, d)
+        if nxt is None:  # shortcut: glass pours aren't modelled here (a pit by a glass stays): keep the rest as planned
+            return out + [d] + todo
         pits = nxt[0]
         if nxt[1] is not None:
             ghosts.append((nxt[1], len(out)))

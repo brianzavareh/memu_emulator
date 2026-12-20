@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Optional
 
 from .detect import Board, Grid, Pit, Pool, pool_touch
-from .solver import deep_solve, pour, pour_rates, reachable
+from .solver import deep_solve, full_need, pour_rates, reachable, settle
 
 LEVELS = Path(__file__).parent / "levels"
 
@@ -78,6 +78,8 @@ def simulate(d: dict, moves: list) -> dict:
     b = board_of(d)
     rates = pour_rates(b)
     th = tuple(tuple(t for _, t in pl.layers) for pl in b.pools)
+    need = lambda p: full_need(b.pools, rates, p.cells, p.color)
+    left = {p: need(p) for p in b.pits}  # sand each pit still takes from a glass
     steps, error, fills, hidden = [], None, 0, sorted(b.reveals, key=lambda x: x[0])
     for n, mv in enumerate(moves, 1):
         cells, to = frozenset(map(tuple, mv["cells"])), tuple(mv["to"])
@@ -88,22 +90,29 @@ def simulate(d: dict, moves: list) -> dict:
             break
         p = b.pits[i]
         new = Pit(p.color, frozenset((r + to[0], c + to[1]) for r, c in p.cells), p.axis)
-        th2 = pour(b.pools, rates, new.cells, new.color, th) if b.pools else None
+        left[new] = left.pop(p)
         top = any(b.grid.spout(r, c) is not None and b.grid.spout(r, c) < b.grid.cols
                   and b.sand[b.grid.spout(r, c)] == new.color for r, c in new.cells)
-        th = th2 or th
-        b = replace(b, pits=[q for q in b.pits if q != p] + ([] if th2 or top else [new]),
-                    pools=[replace(pl, layers=[(c, t) for (c, _), t in zip(pl.layers, th[q])]) for q, pl in enumerate(b.pools)])
-        fills += bool(th2 or top)
+        pits = [q for q in b.pits if q != p] + ([] if top else [new])
+        if b.pools:
+            out, th = settle(b.pools, th, [(q, q.cells, q.color, left[q], need(q)) for q in pits])
+            left.update({q: lf for q, _, _, lf, _ in out})
+            pits = [q for q, *_ in out]
+        gone = len(b.pits) - len(pits)
+        b = replace(b, pits=pits, pools=[replace(pl, layers=[(c, t) for (c, _), t in zip(pl.layers, th[q])])
+                                         for q, pl in enumerate(b.pools)])
+        fills += gone
         while hidden and hidden[0][0] <= fills:  # its ice breaks: the block under it comes out
             q = hidden.pop(0)[1]
+            left[q] = need(q)
             b = replace(b, pits=b.pits + [q], blocked=b.blocked - q.cells)
-        steps.append({"path": [list(o) for o in path], "filled": bool(th2 or top), "color": p.color})
+        steps.append({"path": [list(o) for o in path], "filled": new not in pits, "color": p.color,
+                      "gone": gone, "left": round(1 - left.get(new, 0) / (need(new) or 1), 2) if new in pits else 1})
     return {"blocks": [{"color": p.color, "cells": sorted(map(list, p.cells)), "axis": p.axis} for p in b.pits],
             "layers": [[[c, round(t, 3)] for c, t in pl.layers] for pl in b.pools], "steps": steps, "error": error}
 
 
-def plan(d: dict, seconds: float = 10.0) -> dict:
+def plan(d: dict, seconds: float = 45.0) -> dict:
     """The bot's whole-level plan for the board in the file (searched like the bot does)."""
     b = board_of(d)
     moves, done = deep_solve(b, seconds, partial=bool(b.pools))
