@@ -301,7 +301,7 @@ def read_pits(a: np.ndarray, grid: Grid, blocked: frozenset = frozenset()) -> Li
     def bright(x0, y0, x1, y1):
         return (names_of(a[int(y0):int(y1), int(x0):int(x1)]) != "").mean()
 
-    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
+    white = label_white(a)
     label = lambda rc: has_label(white, grid, rc)
 
     def joined(p, q):
@@ -411,7 +411,7 @@ def read_sand(a: np.ndarray, grid: Grid, white: bool = True):
 
 def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
     """Pits whose fill label reads past 0% ("0%" is two characters wide, "37%" three)."""
-    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
+    white = label_white(a)
     out = set()
     for p in pits:
         r, c = min(p.cells)
@@ -420,6 +420,18 @@ def started_pits(a: np.ndarray, grid: Grid, pits: List["Pit"]) -> frozenset:
         if len(cols) and cols.max() - cols.min() + 1 > 0.31 * grid.cw:  # 0%: ~24 px of a 94 px cell, 37%: ~34
             out.add(p.cells)
     return frozenset(out)
+
+
+_white_cache: list = [None, None]
+
+
+def label_white(a: np.ndarray) -> np.ndarray:
+    """Pure white pixels (labels; the glass lip is lavender), once per screenshot: it's a whole-image pass."""
+    k = (id(a), a.shape, int(a[::61, ::53].sum()))
+    if _white_cache[0] != k:
+        lo, hi = a.min(-1), a.max(-1)
+        _white_cache[:] = [k, (lo > 200) & (hi - lo < 35)]
+    return _white_cache[1]
 
 
 def has_label(white: np.ndarray, grid: Grid, rc) -> bool:
@@ -438,7 +450,7 @@ def find_glass(a: np.ndarray, grid: Grid) -> frozenset:
     """Cells under the top line that are full of sand at the level's start (pits start empty):
     the glass stepping down into the grid.
     A filling pit in the top row is full of sand too, but shows its fill label."""
-    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
+    white = label_white(a)
     out = set()
     for c in range(grid.cols):
         for r in range(grid.rows):
@@ -471,7 +483,7 @@ def read_board(a: np.ndarray, grid: Optional[Grid] = None) -> Optional[Board]:
         return None  # a popup (or a dimmed board under one): no clean empty cells
     blocked = find_blocked(a, grid)
     pits = read_pits(a, grid, blocked)
-    white = (a.min(-1) > 200) & (np.ptp(a, -1) < 35)  # labels are pure white; the glass lip is lavender
+    white = label_white(a)
     ice = [p for p in pits if p.color == "cyan" and not has_label(white, grid, min(p.cells))]
     if ice:  # cracked ice (its number changing) reads light blue: pits always show a fill label
         blocked = blocked | {rc for p in ice for rc in p.cells}

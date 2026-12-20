@@ -76,7 +76,7 @@ def _total(board: Board) -> int:
     return sum(_score(p.cells, p.color, board) for p in board.pits)
 
 
-def solve(board: Board, max_states: int = 30000, max_seconds: float = 1.2) -> List[Move]:
+def solve(board: Board, max_states: int = 30000, max_seconds: float = 0.5) -> List[Move]:
     """Whole-level drag sequence on the live board: breadth-first over whole-board states, so the
     first plan found for a result has the fewest drags. A pit placed under sand of its colour
     stays put while it fills (an obstacle for later drags); a pit already filling moves only when
