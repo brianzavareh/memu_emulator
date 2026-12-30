@@ -1,0 +1,40 @@
+{
+ "stage": 1,
+ "difficulty": "sunday",
+ "plan": "plan_world.csv",
+ "run": "14086267",
+ "env": {
+  "STEP": "17",
+  "RATIO": "1.26",
+  "HOLDUNTIL": "6",
+  "WALL": "0.08",
+  "DODGE": "1",
+  "ENDT": "99",
+  "ENDSIDE": "1",
+  "EARLY": "0.25",
+  "WALLGUIDE": "1",
+  "DODGEGUIDE": "1",
+  "CLAMP": "1",
+  "ROADC": "0",
+  "ARMYW": "0",
+  "MOVES": "..\\videos\\lvl1s_w27s1\\moves.json"
+ },
+ "meta": {
+  "crop": [
+   0.0,
+   1.0
+  ],
+  "t0": 0.0,
+  "battle_len": 21.866666666666667,
+  "roadc": false,
+  "fixcam": true,
+  "roadw": null,
+  "halfw": null,
+  "wallpan": true,
+  "endt": 99,
+  "end_side": 1,
+  "guide": "w27s1",
+  "moves": "..\\videos\\lvl1s_w27s1\\moves.json",
+  "clockref": "..\\videos\\lvl1s_b27s1\\lvl1s_b27s1.mp4"
+ }
+}

@@ -102,7 +102,12 @@ SKIPTAP = os.environ.get("SKIPTAP") == "1"; skipped = False  # try to skip the i
 def try_again_shown(f):  # yellow Try Again button at (270,1100) of 800x1280
     H, W = f.shape[:2]; b, g, r = f[int(.84*H):int(.875*H), int(.27*W):int(.40*W)].reshape(-1, 3).mean(0)
     b2, g2, r2 = f[int(.84*H):int(.875*H), int(.60*W):int(.73*W)].reshape(-1, 3).mean(0)  # and the cyan Return beside it (b 208 g 196 r 111):
-    return r > 190 and g > 150 and r - b > 50 and b2 > 170 and g2 > 160 and r2 < 150  # a yellow patch alone was the city screen: a blind tap sent a caravan
+    return sunday_defeat(f) or r > 190 and g > 150 and r - b > 50 and b2 > 170 and g2 > 160 and r2 < 150  # a yellow patch alone was the city screen: a blind tap sent a caravan
+def sunday_defeat(f):  # Sunday Breakout or helping a teammate: one Try Again at (400,1100), dark overlay on both sides of it
+    H, W = f.shape[:2]; m = lambda x0, x1: f[int(.84*H):int(.875*H), int(x0*W):int(x1*W)].reshape(-1, 3).mean(0)
+    (b, g, r), sl, sr = m(.40, .60), m(.20, .33), m(.67, .80)
+    gb, gg, gr = f[int(.532*H):int(.551*H), int(.70*W):int(.735*W)].reshape(-1, 3).mean(0)  # cyan Go button: a $4.99 offer popup also has a yellow picture at (400,1100)
+    return r > 190 and g > 150 and r - b > 50 and sl.max() < 90 and sr.max() < 90 and gb > 170 and gg > 160 and gr < 160
 w0 = time.perf_counter()
 START = os.environ.get("STARTTAP")  # "x,y": start from the stage map node instead of the Try Again button
 while not START and not try_again_shown(grab()):
@@ -112,7 +117,7 @@ while not START and not try_again_shown(grab()):
 from recorder import Recorder, DeviceRecorder, first_after
 REC = DeviceRecorder(A, "127.0.0.1:21503", f"{out}/game.mp4").begin()  # the game display itself, from the tap to the result screen
 if not REC.proc: REC = Recorder(f"{out}/game.mp4", LAST_F).begin()  # no screenrecord: the grabbed frames at 30 fps
-c.tap(0, *(map(int, START.split(","))) if START else (270, 1100)); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
+c.tap(0, *(map(int, START.split(","))) if START else ((400, 1100) if sunday_defeat(LAST_F[0]) else (270, 1100))); tap_t = time.perf_counter(); print("tapped Try Again"); seen = False
 while True:
     ga = time.perf_counter(); f = grab(); sp = splash(f); seen |= sp
     if seen and not sp: break
